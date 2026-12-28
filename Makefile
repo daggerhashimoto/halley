@@ -20,7 +20,7 @@ help:
 	@echo "make check         fmt-check + clippy + build-wasm + test, both workspaces"
 	@echo "make build-wasm    optimized contracts into $(WASM_DIR)/"
 	@echo "make test          all tests (builds the WASM they load first)"
-	@echo "make bench-budget  print the 8-asset WASM resource table"
+	@echo "make bench-budget  print the 8-asset WASM resource tables, V1 and V2"
 
 check: fmt-check clippy build-wasm test
 
@@ -40,7 +40,7 @@ clippy-root:
 clippy-adapter:
 	cargo clippy --locked --manifest-path $(ADAPTER_MANIFEST) --all-targets -- -D warnings
 
-# The vault's budget and adapter-integration tests load the compiled WASM.
+# The V1 budget and adapter tests and all tranche-vault tests load compiled WASM.
 test: test-root test-adapter
 
 test-root: build-wasm
@@ -51,12 +51,15 @@ test-adapter:
 
 bench-budget: build-wasm
 	cargo test --locked -p elastic-vault budget -- --nocapture --test-threads=1
+	cargo test --locked -p tranche-vault budget -- --nocapture --test-threads=1
 
 build-wasm: build-wasm-root build-wasm-adapter
 
 build-wasm-root: mock-token mock-faucet mock-oracle
 	$(BUILD) --package elastic-vault --out-dir $(WASM_DIR)
 	$(BUILD) --package weusd-wrapper --out-dir $(WASM_DIR)
+	$(BUILD) --package xbasket-token --out-dir $(WASM_DIR)
+	$(BUILD) --package tranche-vault --out-dir $(WASM_DIR)
 
 # mock-rwa-faucet holds three contracts, each built with only its own feature.
 # They share one Cargo output file, so they must never be built concurrently.

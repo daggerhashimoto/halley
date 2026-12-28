@@ -1,0 +1,297 @@
+//! Crash protection, positive-only rebases, and the black-swan fallback.
+
+use soroban_sdk::{testutils::Events as _, Event as _};
+
+use super::common::*;
+use crate::{events, EpochOutcome, EpochPreview, Error, ValuationStatus, REBASE_CR_BPS};
+
+/// $100 / $50 of seed plus Alice's $10 of sUSD and Bob's $5 of xBASKET: 150%.
+struct Demo {
+    world: World,
+    alice: soroban_sdk::Address,
+    bob: soroban_sdk::Address,
+}
+
+fn demo() -> Demo {
+    let world = World::new();
+    let bob = world.junior_holder(5 * DOLLAR);
+    let alice = world.senior_holder(10 * DOLLAR);
+    assert_eq!(world.vault.tranche_state().cr_bps, 15_000);
+    Demo { world, alice, bob }
+}
+
+#[test]
+fn a_crash_leaves_senior_whole_and_lands_on_junior() {
+    let Demo { world, alice, bob } = demo();
+    let vault = &world.vault;
+    assert_eq!(world.junior_value(&bob), 5 * USD);
+
+    // Equities are 40% of the basket, so -25% costs the basket 10%.
+    world.move_equities(-2_500);
+    assert_eq!(world.weusd.convert_to_assets(&DOLLAR), 9_000_000);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+
+    assert_eq!(vault.balance(&alice), 10 * USD);
+    assert_eq!(vault.total_supply(), 110 * USD);
+    // All $16.50 of the loss came out of junior's $55: -10% at 3x leverage.
+    let state = vault.tranche_state();
+    assert_eq!(state.total_nav_usd, 148_5000000);
+    assert_eq!(state.junior_nav_usd, 38_5000000);
+    assert_eq!(world.junior_value(&bob), 3_5000000);
+    assert_eq!(state.cr_bps, 13_500);
+
+    // Alice's $10 is real: she can leave with $10 of weUSD.
+    vault.redeem_senior_all(&alice, &alice, &0);
+    assert!((10 * USD - 1..=10 * USD).contains(&world.weusd_value(&alice)));
+}
+
+#[test]
+fn a_rally_rebases_senior_up_without_touching_holders() {
+    let Demo { world, alice, bob } = demo();
+    let vault = &world.vault;
+    let shares = vault.shares_of(&alice);
+
+    world.move_equities(1_000);
+    assert_eq!(world.weusd.convert_to_assets(&DOLLAR), 10_400_000);
+    assert_eq!(vault.balance(&alice), 10 * USD);
+    let expected = EpochPreview {
+        outcome: EpochOutcome::PositiveRebase,
+        senior_nav_usd: 112_6400000,
+        hwm_rate: 10_400_000,
+    };
+    assert_eq!(vault.preview_sync_epoch(), expected);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+
+    // 60% of the basket's 4% gain, by changing one stored number.
+    assert_eq!(vault.shares_of(&alice), shares);
+    assert_eq!(vault.balance(&alice), 10_2400000);
+    assert_eq!(vault.total_supply(), 112_6400000);
+    // Junior keeps the other 40% on top of the gain on its own slice.
+    assert_eq!(vault.tranche_state().junior_nav_usd, 58_9600000);
+    assert_eq!(world.junior_value(&bob), 5_3600000);
+    assert_eq!(vault.tranche_state().hwm_rate, 10_400_000);
+
+    // The same gain is never shared twice.
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    assert_eq!(vault.total_supply(), 112_6400000);
+}
+
+#[test]
+fn oscillating_below_the_high_water_mark_never_bleeds_junior() {
+    let Demo { world, alice, .. } = demo();
+    let vault = &world.vault;
+    world.move_equities(1_000);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+    let peak = vault.tranche_state();
+
+    for _ in 0..4 {
+        for bps in [-500, 500] {
+            world.move_equities(bps);
+            assert!(world.weusd.convert_to_assets(&DOLLAR) < peak.hwm_rate);
+            assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+            assert_eq!(vault.balance(&alice), 10_2400000);
+        }
+    }
+    let state = vault.tranche_state();
+    assert_eq!(state.senior_nav_usd, peak.senior_nav_usd);
+    assert_eq!(state.hwm_rate, peak.hwm_rate);
+    // Junior's change is the market's alone.
+    assert_eq!(
+        peak.junior_nav_usd - state.junior_nav_usd,
+        peak.total_nav_usd - state.total_nav_usd
+    );
+
+    // Past the old peak, only the part above it is new.
+    world.move_equities(1_000);
+    let rate = world.weusd.convert_to_assets(&DOLLAR);
+    assert!(rate > peak.hwm_rate);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+    let gained = vault.total_supply() - peak.senior_nav_usd;
+    assert_eq!(
+        gained,
+        peak.senior_nav_usd * (rate - peak.hwm_rate) * 6_000 / (peak.hwm_rate * 10_000)
+    );
+}
+
+#[test]
+fn a_rebase_never_takes_the_ratio_below_135_percent() {
+    let world = World::new();
+    let user = world.funded_user(70 * DOLLAR);
+    let vault = &world.vault;
+    vault.mint_senior(&user, &(61 * DOLLAR), &0);
+    assert_eq!(vault.tranche_state().cr_bps, 13_105);
+    world.move_equities(1_000);
+    let before = vault.tranche_state();
+    let uncapped = before.senior_nav_usd * 24 / 1_000;
+
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+    let after = vault.tranche_state();
+    let applied = after.senior_nav_usd - before.senior_nav_usd;
+    assert!(applied > 0 && applied < uncapped);
+    // Paid to within one step of the rate, which is worth about 97 stroops here.
+    let limit = i128::from(REBASE_CR_BPS);
+    assert!(after.total_nav_usd * 10_000 >= after.senior_nav_usd * limit);
+    assert!(after.total_nav_usd * 10_000 < (after.senior_nav_usd + 100) * limit);
+
+    // The mark only covers what was paid. A thicker buffer releases the rest,
+    // less a little because the two parts do not compound.
+    assert!((10_000_001..10_400_000).contains(&after.hwm_rate));
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    world.junior_holder(30 * DOLLAR);
+    let paid = vault.total_supply() - before.senior_nav_usd;
+    assert!((uncapped - USD / 50..=uncapped).contains(&paid), "{paid}");
+    assert_eq!(vault.tranche_state().hwm_rate, 10_400_000);
+}
+
+#[test]
+fn a_thin_buffer_defers_the_rebase_without_losing_it() {
+    let world = World::new();
+    let vault = &world.vault;
+    let user = world.funded_user(70 * DOLLAR);
+    vault.mint_senior(&user, &(65 * DOLLAR), &0);
+    world.move_equities(200);
+    let state = vault.tranche_state();
+    assert!(state.cr_bps < 13_500 && state.current_weusd_rate > state.hwm_rate);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    assert_eq!(vault.tranche_state().hwm_rate, state.hwm_rate);
+
+    // 60% of 0.8% on $165, paid as soon as a deposit makes room for it.
+    world.junior_holder(30 * DOLLAR);
+    assert_eq!(vault.total_supply(), 165_7920000);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+}
+
+#[test]
+fn the_buffer_absorbs_losses_until_it_is_gone() {
+    let Demo { world, alice, .. } = demo();
+    let vault = &world.vault;
+    world.move_equities(-8_200);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    let state = vault.tranche_state();
+    assert_eq!(state.cr_bps, 10_080);
+    assert_eq!(state.junior_nav_usd, 8800000);
+    assert_eq!(vault.balance(&alice), 10 * USD);
+}
+
+#[test]
+fn a_black_swan_is_shared_equally_before_any_epoch_runs() {
+    let world = World::new();
+    let alice = world.senior_holder(10 * DOLLAR);
+    let dave = world.senior_holder(10 * DOLLAR);
+    let bob = world.junior_holder(10 * DOLLAR);
+    let vault = &world.vault;
+
+    world.move_equities(-8_500);
+    let state = vault.tranche_state();
+    assert_eq!(state.total_nav_usd, 118_8000000);
+    assert_eq!(state.senior_nav_usd, 120 * USD);
+    assert_eq!(state.eff_senior_nav_usd, 118_8000000);
+    assert_eq!(state.junior_nav_usd, 0);
+    assert_eq!(state.junior_leverage_bps, u32::MAX);
+    assert_eq!(state.cr_bps, 9_900);
+    assert!(!state.mint_senior_allowed && !state.redeem_junior_allowed);
+
+    // 99 cents each, whoever runs first, whether or not an epoch ran between.
+    assert_eq!(vault.balance(&alice), 9_9000000);
+    assert_eq!(vault.total_supply(), 118_8000000);
+    vault.redeem_senior_all(&alice, &alice, &0);
+    assert!((9_8999999..=9_9000000).contains(&world.weusd_value(&alice)));
+    assert!((9_8999999..=9_9000000).contains(&vault.balance(&dave)));
+    assert_eq!(vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
+    assert!((9_8999999..=9_9000000).contains(&vault.balance(&dave)));
+    vault.redeem_senior_amount(&dave, &vault.balance(&dave), &dave, &0);
+    assert!((9_8999998..=9_9000000).contains(&world.weusd_value(&dave)));
+
+    assert_eq!(world.junior_value(&bob), 0);
+    assert!(vault.try_redeem_junior(&bob, &DOLLAR, &bob, &0).is_err());
+}
+
+#[test]
+fn an_insolvent_pool_refuses_new_money() {
+    let world = World::new();
+    let user = world.funded_user(10 * DOLLAR);
+    let vault = &world.vault;
+    let junior_insolvent = Err(Ok(Error::JuniorInsolvent));
+    world.move_equities(-8_500);
+    assert_eq!(
+        vault.try_mint_senior(&user, &DOLLAR, &0),
+        Err(Ok(Error::SeniorInsolvent))
+    );
+    assert_eq!(vault.try_mint_junior(&user, &DOLLAR, &0), junior_insolvent);
+
+    let old_senior_nav_usd = vault.tranche_state().senior_nav_usd;
+    assert_eq!(vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
+    let haircut = events::EmergencyHaircut {
+        old_senior_nav_usd,
+        new_senior_nav_usd: 99 * USD,
+    };
+    assert_eq!(
+        world.env.events().all(),
+        std::vec![haircut.to_xdr(&world.env, &vault.address)]
+    );
+    // The write-down is final, but the pool is still at exactly 100%.
+    assert_eq!(vault.tranche_state().cr_bps, 10_000);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    assert_eq!(
+        vault.try_mint_senior(&user, &DOLLAR, &0),
+        Err(Ok(Error::CollateralRatioTooLow))
+    );
+    assert_eq!(vault.try_mint_junior(&user, &DOLLAR, &0), junior_insolvent);
+
+    // Junior reopens once collateral is worth more than sUSD is owed.
+    world.move_equities(1_000);
+    let state = vault.tranche_state();
+    assert_eq!(state.senior_nav_usd, 99 * USD);
+    assert!(state.junior_nav_usd > 0);
+    vault.mint_junior(&user, &DOLLAR, &0);
+}
+
+#[test]
+fn a_recovery_before_any_epoch_cancels_the_haircut() {
+    let Demo { world, alice, .. } = demo();
+    let vault = &world.vault;
+    world.move_equities(-8_500);
+    assert_eq!(vault.balance(&alice), 9_9000000);
+    world.move_equities(5_000);
+    assert_eq!(vault.balance(&alice), 10 * USD);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+}
+
+#[test]
+fn epochs_need_no_signature_and_report_what_happened() {
+    let world = World::new();
+    let vault = &world.vault;
+    let env = &world.env;
+    world.move_equities(1_000);
+    env.set_auths(&[]);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+    let rebase = events::SeniorRebase {
+        old_senior_nav_usd: 100 * USD,
+        new_senior_nav_usd: 102_4000000,
+        total_senior_shares: 100 * DOLLAR,
+        hwm_rate: 10_400_000,
+    };
+    assert_eq!(
+        env.events().all(),
+        std::vec![rebase.to_xdr(env, &vault.address)]
+    );
+
+    env.mock_all_auths();
+    world.move_equities(-1_000);
+    let now = env.ledger().timestamp();
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    let state = vault.tranche_state();
+    assert_eq!(state.last_epoch_ts, now);
+    let buffered = events::EpochBuffered {
+        senior_nav_usd: 102_4000000,
+        junior_nav_usd: state.junior_nav_usd,
+        weusd_rate: 9_960_000,
+        hwm_rate: 10_400_000,
+    };
+    vault.sync_epoch();
+    assert_eq!(
+        env.events().all(),
+        std::vec![buffered.to_xdr(env, &vault.address)]
+    );
+    assert_eq!(state.underlying_status, ValuationStatus::Live);
+}

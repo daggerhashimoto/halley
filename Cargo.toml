@@ -4,6 +4,8 @@ members = [
     "contracts/elastic-vault",
     "contracts/weusd-wrapper",
     "contracts/mock-rwa-faucet",
+    "contracts/xbasket-token",
+    "contracts/tranche-vault",
 ]
 # Standalone workspace: Pyth's SDK pins soroban-sdk 26, everything here is on 28.
 exclude = ["adapters/pyth-price-adapter"]

@@ -199,9 +199,10 @@ impl ElasticVault {
 
     /// Burns `shares_in` for `floor(pool_i * shares_in / total)` of every asset.
     ///
-    /// Always open: ignores the mint pause, the breaker, and every oracle. A leg
-    /// whose transfer fails becomes a `claim` for `to` instead of blocking the
-    /// others. Returns the amounts owed, whether delivered or claimable.
+    /// Always open: ignores the mint pause, the breaker, and every oracle, and
+    /// does not need NAV to be representable. A leg whose transfer fails becomes
+    /// a `claim` for `to` instead of blocking the others. Returns the amounts
+    /// owed, whether delivered or claimable.
     pub fn redeem_shares(
         env: Env,
         user: Address,
@@ -612,7 +613,14 @@ fn redeem(
     }
     storage::set_shares(env, &user, math::sub(owned, shares)?);
     storage::set_total_shares(env, math::sub(pool.total_shares, shares)?);
-    storage::set_nav(env, pool.nav(env)?);
+    // An issuer can credit the vault with so much of its asset that NAV no longer
+    // fits in an `i128`. That must not block exits, so the value per share
+    // freezes instead, rounded in favor of the shares that remain.
+    let nav = match pool.nav(env) {
+        Err(Error::MathOverflow) => math::sub(storage::nav(env)?, nominal)?,
+        nav => nav?,
+    };
+    storage::set_nav(env, nav);
     storage::extend_instance(env);
 
     let vault = env.current_contract_address();

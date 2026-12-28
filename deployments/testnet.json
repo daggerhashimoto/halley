@@ -1,0 +1,45 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "deployedAtUtc": "2026-12-28T16:57:31Z",
+  "admin": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+  "initialization": {
+    "txHash": "d61e34f7e42074450257b7c264c5bb3ceae1ce2a7fa38f0efefbafee8e1b0089",
+    "lockedSeedShares": "1999691548000000",
+    "feedProvenance": {
+      "USDC": {"liveUpstream": true, "provider": "Reflector CEX Testnet"},
+      "EUR":  {"liveUpstream": true,  "provider": "Reflector FX Testnet"},
+      "MXN":  {"liveUpstream": true,  "provider": "Reflector FX Testnet (composite CETES = simulated 1.08 MXN * live MXN/USD)"},
+      "AAPL": {"liveUpstream": false, "provider": "PythPriceAdapter (feed 3191) -> fallback $200 until relayed"},
+      "NVDA": {"liveUpstream": false, "provider": "PythPriceAdapter (feed 3188) -> fallback $160 until relayed"}
+    },
+    "initialSnapshot": {"accepted":{"obs_ts":[1798476900,1798476900,1798476900,1798477016,1798477016],"prices":["9999537","10677623","542187","2000000000","1600000000"]},"min_obs_ts":1798476900,"nav_usd":"1999691548","status":0},
+    "initialBasketState": [{"pool_balance":"500000000","price_obs_ts":1798476900,"price_usd":"9999537","reserved_claims":"0","token":"CD3WDFXSS723U2QPT3LOWXU25DM3EYBSBPYJRQXJ7PGFY5HTDIKZYFZZ","token_decimals":7,"value_usd":"499976850"},{"pool_balance":"374000000","price_obs_ts":1798476900,"price_usd":"10677623","reserved_claims":"0","token":"CCL6567NT6RSHDLZBRE3Z33UADNXSJJD2DOM2UVUEAHNTJVEBINLTHYE","token_decimals":7,"value_usd":"399343100"},{"pool_balance":"5540000000","price_obs_ts":1798476900,"price_usd":"542187","reserved_claims":"0","token":"CDTMC267DLW2PJ7QXISYJ6DYQ7ZL2SJ5A2UTNRNFZTJAHHEEP433DCDS","token_decimals":7,"value_usd":"300371598"},{"pool_balance":"2000000","price_obs_ts":1798477016,"price_usd":"2000000000","reserved_claims":"0","token":"CBBKBEI6VEQCYIGI6YDPLWYYQZIWW7RLWPRAN7N5DX7YOY2FJCMV7QKM","token_decimals":7,"value_usd":"400000000"},{"pool_balance":"2500000","price_obs_ts":1798477016,"price_usd":"1600000000","reserved_claims":"0","token":"CAZOU7JQ6XK2EFAVQBDSLC56MBMPMW6YLZTO3NQ5TOPEBAKO5PBBUB2L","token_decimals":7,"value_usd":"400000000"}]
+  },
+  "wasmSha256": {
+    "elasticVault": "05ceef5051e96eee5a4e28b741ad2917447b281d2bcdd28c1cba80e4b74cc983",
+    "weUsd": "2b9087a0cc61ffd2f42b65b01dbdef4c162e697fffbad5a6183cf94627ca21a3",
+    "stressOracle": "80830d9eea9c5eb36393865d44f08f26c506ab086db540bd09556f2f33fc7877",
+    "basketFaucet": "ca579fd5afc06161bbfe6903032e7498ae94db0d0ecb443cadf7e4d566bdc479",
+    "mockToken": "c6c31f08587fdd7afccd9b66e6f41a7f19463a37249bef05a988e39d608b2baf",
+    "pythPriceAdapter": "5ec395d7e112920213ca2131c850bc62079012c4c4a782ec14b56818eac130fc"
+  },
+  "contracts": {
+    "elasticVault": "CD62UNLNYQGZC6L24QS7CMYPFO7HX3DA25DACEYYRLTQZ3DAQJ34SHOJ",
+    "weUsd": "CBPVPQAZ3GV5K3UVBA363EMODLZSRN5DXHLA2VKC3SBIMLKKADLSCPJC",
+    "stressOracle": "CDSB4354VAQDUPVXARMRMMCDTQNPN6MUE6ZHYL2U4ARE5Q3NPJOPAMSS",
+    "basketFaucet": "CCVSFHW4XMQLNYSOWHLX25XEZBU2Z2EUAGWSFSOUGLYG2NI6ED6BBRYU",
+    "pythPriceAdapter": "CBTYZ2GKB5ELBE7Y4SFIZNVEIXZ7MEX3XSPQ2VXIWO2EQPK3TIOTBCXX",
+    "reflectorFx": "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
+    "reflectorCex": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+    "pythVerifier": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
+    "tokens": {
+      "tUSDC": "CD3WDFXSS723U2QPT3LOWXU25DM3EYBSBPYJRQXJ7PGFY5HTDIKZYFZZ",
+      "tEURC": "CCL6567NT6RSHDLZBRE3Z33UADNXSJJD2DOM2UVUEAHNTJVEBINLTHYE",
+      "tCETES": "CDTMC267DLW2PJ7QXISYJ6DYQ7ZL2SJ5A2UTNRNFZTJAHHEEP433DCDS",
+      "tAAPL": "CBBKBEI6VEQCYIGI6YDPLWYYQZIWW7RLWPRAN7N5DX7YOY2FJCMV7QKM",
+      "tNVDA": "CAZOU7JQ6XK2EFAVQBDSLC56MBMPMW6YLZTO3NQ5TOPEBAKO5PBBUB2L"
+    }
+  }
+}

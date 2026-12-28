@@ -54,6 +54,7 @@ pub struct AssetState {
     /// Accepted price, 7-decimal USD.
     pub price_usd: i128,
     pub price_obs_ts: u64,
+    /// `i128::MAX` when the actual value does not fit.
     pub value_usd: i128,
 }
 
@@ -355,7 +356,8 @@ impl ElasticVault {
         })
     }
 
-    /// The reading awaiting confirmation while the breaker is tripped.
+    /// The reading awaiting confirmation while the breaker is tripped. `None` if
+    /// a redemption froze the valuation or the admin replaced the oracle.
     pub fn pending_snapshot(env: Env) -> Option<PendingSnapshot> {
         storage::pending(&env)
     }
@@ -381,7 +383,15 @@ impl ElasticVault {
                 reserved_claims: pool.reserved.get_unchecked(index),
                 price_usd,
                 price_obs_ts: accepted.obs_ts.get_unchecked(index),
-                value_usd: math::usd_value(&env, pool_balance, price_usd, asset.token_decimals)?,
+                value_usd: match math::usd_value(
+                    &env,
+                    pool_balance,
+                    price_usd,
+                    asset.token_decimals,
+                ) {
+                    Err(Error::MathOverflow) => i128::MAX,
+                    value => value?,
+                },
             });
         }
         Ok(states)
@@ -616,11 +626,13 @@ fn redeem(
     // An issuer can credit the vault with so much of its asset that NAV no longer
     // fits in an `i128`. That must not block exits, so the value per share
     // freezes instead, rounded in favor of the shares that remain.
-    let nav = match pool.nav(env) {
-        Err(Error::MathOverflow) => math::sub(storage::nav(env)?, nominal)?,
-        nav => nav?,
-    };
-    storage::set_nav(env, nav);
+    match pool.nav(env) {
+        Err(Error::MathOverflow) => {
+            storage::set_nav(env, math::sub(storage::nav(env)?, nominal)?);
+            oracle::freeze(env)?;
+        }
+        nav => storage::set_nav(env, nav?),
+    }
     storage::extend_instance(env);
 
     let vault = env.current_contract_address();

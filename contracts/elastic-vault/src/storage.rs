@@ -64,7 +64,8 @@ pub enum ValuationStatus {
     Live = 0,
     /// At least one stale feed carried its last accepted price forward.
     Partial = 1,
-    /// Valuation is frozen at the last accepted snapshot until confirmed.
+    /// Valuation is frozen at the last accepted snapshot, until a sync or the
+    /// admin confirms the pending one or NAV fits in an `i128` again.
     CircuitBreakerTripped = 2,
 }
 
@@ -81,6 +82,7 @@ pub struct Snapshot {
 pub struct PendingSnapshot {
     pub prices: Vec<i128>,
     pub obs_ts: Vec<u64>,
+    /// `i128::MAX` when the actual NAV does not fit.
     pub new_nav: i128,
     pub tripped_at: u64,
     pub partial: bool,

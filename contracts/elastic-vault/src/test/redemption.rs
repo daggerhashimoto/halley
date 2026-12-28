@@ -6,7 +6,7 @@ use soroban_sdk::{
 };
 
 use super::common::*;
-use crate::{events, AssetConfig, Error, SyncOutcome};
+use crate::{events, AssetConfig, Error, SyncOutcome, ValuationStatus};
 
 #[test]
 fn minting_pulls_the_exact_proportional_mix() {
@@ -251,10 +251,10 @@ fn a_donation_is_not_mistaken_for_a_price_anomaly() {
 
 /// Has AAPL's issuer credit the vault with so much that NAV overflows an `i128`.
 fn flood_with_aapl(world: &World) {
-    let aapl = &world.tokens[AAPL];
-    let excess = i128::MAX - aapl.balance(&world.vault.address);
-    aapl.faucet_mint(&world.vault.address, &excess);
-    assert_eq!(world.vault.try_sync_rebase(), Err(Ok(Error::MathOverflow)));
+    world.flood(AAPL, i128::MAX);
+    let basket = world.vault.basket_state();
+    assert_eq!(basket.get_unchecked(AAPL as u32).value_usd, i128::MAX);
+    assert!(basket.get_unchecked(USDC as u32).value_usd < 1_000 * USD);
 }
 
 #[test]
@@ -271,6 +271,8 @@ fn an_issuer_flooding_the_vault_cannot_block_redemption() {
         let shares = world.vault.shares_of(user);
         let owed = world.vault.preview_redeem_shares(&shares);
         assert!(owed.iter().all(|amount| amount > 0));
+        let was_live = world.vault.valuation_status() == ValuationStatus::Live;
+        assert_eq!(was_live, *user == large);
 
         assert_eq!(
             world
@@ -278,6 +280,21 @@ fn an_issuer_flooding_the_vault_cannot_block_redemption() {
                 .redeem_shares(user, &shares, user, &world.no_min()),
             owed
         );
+        let emitted = world.env.events().all();
+        // The first redemption reports the frozen valuation; the second need not.
+        let frozen = events::CircuitBreakerTripped {
+            accepted_nav_usd: world.vault.total_supply(),
+            pending_nav_usd: i128::MAX,
+            tripped_at: world.now(),
+        }
+        .to_xdr(&world.env, &world.vault.address);
+        assert_eq!(emitted.events().contains(&frozen), was_live);
+        assert_eq!(
+            world.vault.valuation_status(),
+            ValuationStatus::CircuitBreakerTripped
+        );
+        assert_eq!(world.vault.pending_snapshot(), None);
+
         assert_eq!(world.vault.shares_of(user), 0);
         for ((before, after), owed) in held.iter().zip(world.holdings(user)).zip(owed.iter()) {
             assert_eq!(after - before, owed);

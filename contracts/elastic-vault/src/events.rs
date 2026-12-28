@@ -138,6 +138,7 @@ pub struct Rebase {
 #[contractevent]
 pub struct CircuitBreakerTripped {
     pub accepted_nav_usd: i128,
+    /// `i128::MAX` when the actual NAV does not fit.
     pub pending_nav_usd: i128,
     pub tripped_at: u64,
 }

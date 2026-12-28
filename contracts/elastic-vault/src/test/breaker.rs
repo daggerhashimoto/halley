@@ -410,3 +410,88 @@ fn a_tripped_feed_that_then_goes_stale_falls_back_to_its_accepted_price() {
     assert_eq!(world.vault.pending_snapshot(), None);
     assert_eq!(world.vault.total_supply(), NAV);
 }
+
+/// The most raw AAPL (7 decimals, $200) whose value alone fits in an `i128`.
+const REPRESENTABLE_AAPL: i128 = i128::MAX / 200;
+
+#[test]
+fn a_nav_that_does_not_fit_trips_and_can_never_be_accepted() {
+    let world = World::new();
+    world.flood(AAPL, i128::MAX);
+    world.refresh_feeds();
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    let event = events::CircuitBreakerTripped {
+        accepted_nav_usd: NAV,
+        pending_nav_usd: i128::MAX,
+        tripped_at: world.now(),
+    }
+    .to_xdr(&world.env, &world.vault.address);
+    assert!(world.env.events().all().events().contains(&event));
+    assert_eq!(
+        world.vault.valuation_status(),
+        ValuationStatus::CircuitBreakerTripped
+    );
+    assert_eq!(world.vault.total_supply(), NAV);
+
+    // Neither time and a new observation nor the admin can push it through.
+    world.advance(CONFIRM_DELAY_SECS);
+    world.refresh_feeds();
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    let pending = world.vault.pending_snapshot().unwrap();
+    assert_eq!(pending.new_nav, i128::MAX);
+    assert_eq!(
+        world.vault.try_confirm_pending_snapshot(&i128::MAX),
+        Err(Ok(Error::MathOverflow))
+    );
+    assert_eq!(world.vault.total_supply(), NAV);
+
+    let aapl = &world.tokens[AAPL];
+    aapl.admin_clawback(&world.vault.address, &(i128::MAX - world.specs[AAPL].seed));
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+    world.assert_live(NAV);
+}
+
+#[test]
+fn a_redemption_freeze_does_not_let_a_later_price_skip_the_delay() {
+    let world = World::with_basket({
+        let mut specs = demo_basket();
+        specs[AAPL].max_deviation_bps = 100;
+        specs
+    });
+    let user = world.holder(100 * DOLLAR_OF_SHARES);
+    world.flood(AAPL, i128::MAX);
+    world.vault.redeem_all(&user, &user, &world.no_min());
+    assert_eq!(
+        world.vault.valuation_status(),
+        ValuationStatus::CircuitBreakerTripped
+    );
+    let aapl = &world.tokens[AAPL];
+    let excess = aapl.balance(&world.vault.address) - world.specs[AAPL].seed;
+    aapl.admin_clawback(&world.vault.address, &excess);
+
+    // 1.5% is over this feed's limit, though within the confirmation tolerance.
+    world.advance(CONFIRM_DELAY_SECS);
+    observe_aapl(&world, 203 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    assert_eq!(world.accepted_price(AAPL), 200 * USD);
+    world.advance(CONFIRM_DELAY_SECS);
+    observe_aapl(&world, 203 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+}
+
+#[test]
+fn a_nav_that_fits_only_at_the_new_prices_needs_confirmation() {
+    let world = World::new();
+    world.flood(AAPL, REPRESENTABLE_AAPL / 100 * 105);
+    // Within AAPL's own limit, but there is no NAV to compare the basket with.
+    observe_aapl(&world, 184 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    let pending = world.vault.pending_snapshot().unwrap();
+    assert!(pending.new_nav < i128::MAX);
+    assert_eq!(world.vault.total_supply(), NAV);
+
+    world.advance(CONFIRM_DELAY_SECS);
+    observe_aapl(&world, 184 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+    world.assert_live(pending.new_nav);
+}

@@ -156,6 +156,20 @@ pub fn basket_nav(
     Ok(nav)
 }
 
+/// As [`basket_nav`], but `None` when NAV does not fit in an `i128`. The issuer of
+/// one asset can cause that by crediting the vault with enough of it.
+fn representable_nav(
+    env: &Env,
+    assets: &Vec<AssetConfig>,
+    quantities: &Vec<i128>,
+    prices: &Vec<i128>,
+) -> Result<Option<i128>, Error> {
+    match basket_nav(env, assets, quantities, prices) {
+        Err(Error::MathOverflow) => Ok(None),
+        nav => nav.map(Some),
+    }
+}
+
 /// First snapshot: every feed must be fresh and within bounds.
 pub fn initial_snapshot(env: &Env, assets: &Vec<AssetConfig>) -> Result<Snapshot, Error> {
     let mut prices = Vec::new(env);
@@ -174,7 +188,8 @@ pub fn initial_snapshot(env: &Env, assets: &Vec<AssetConfig>) -> Result<Snapshot
 /// What a sync would accept, and which checks it fails.
 struct Candidate {
     snapshot: Snapshot,
-    nav: i128,
+    /// `None` when it does not fit in an `i128`, which no sync may accept.
+    nav: Option<i128>,
     /// Some feed was stale and carried its accepted price forward.
     partial: bool,
     out_of_bounds: bool,
@@ -220,9 +235,14 @@ fn build_candidate(
 
     // Both sides use live quantities, so donations, splits and clawbacks do not
     // count as price moves.
-    let nav = basket_nav(env, assets, quantities, &prices)?;
-    let nav_at_accepted_prices = basket_nav(env, assets, quantities, &accepted.prices)?;
-    deviates |= math::deviates_beyond(env, nav_at_accepted_prices, nav, MAX_AGG_DELTA_BPS)?;
+    let nav = representable_nav(env, assets, quantities, &prices)?;
+    deviates |= match (
+        representable_nav(env, assets, quantities, &accepted.prices)?,
+        nav,
+    ) {
+        (Some(old), Some(new)) => math::deviates_beyond(env, old, new, MAX_AGG_DELTA_BPS)?,
+        _ => true,
+    };
 
     Ok(Candidate {
         snapshot: Snapshot { prices, obs_ts },
@@ -283,9 +303,9 @@ pub fn sync(
     let accepted = storage::accepted(env)?;
     let candidate = build_candidate(env, assets, quantities, &accepted)?;
 
-    if !candidate.out_of_bounds {
+    if let Some(nav) = candidate.nav.filter(|_| !candidate.out_of_bounds) {
         if !candidate.deviates {
-            return apply(env, candidate);
+            return apply(env, candidate, nav);
         }
         if let Some(pending) = storage::pending(env) {
             if agrees_with_pending(env, &pending, &candidate)? {
@@ -299,7 +319,7 @@ pub fn sync(
                         &candidate.snapshot,
                     )?
                 {
-                    return apply(env, candidate);
+                    return apply(env, candidate, nav);
                 }
                 // Same anomaly, not yet confirmed: keep the original clock running.
                 return Ok(SyncOutcome::Tripped);
@@ -309,8 +329,8 @@ pub fn sync(
     trip(env, candidate)
 }
 
-fn apply(env: &Env, candidate: Candidate) -> Result<SyncOutcome, Error> {
-    commit(env, &candidate.snapshot, candidate.nav, candidate.partial)?;
+fn apply(env: &Env, candidate: Candidate, nav: i128) -> Result<SyncOutcome, Error> {
+    commit(env, &candidate.snapshot, nav, candidate.partial)?;
     Ok(if candidate.partial {
         SyncOutcome::Partial
     } else {
@@ -343,25 +363,42 @@ fn commit(env: &Env, snapshot: &Snapshot, nav: i128, partial: bool) -> Result<()
 
 /// Freezes valuation and records the reading, replacing any earlier pending one.
 fn trip(env: &Env, candidate: Candidate) -> Result<SyncOutcome, Error> {
-    let tripped_at = env.ledger().timestamp();
+    let new_nav = candidate.nav.unwrap_or(i128::MAX);
     storage::set_pending(
         env,
         &PendingSnapshot {
             prices: candidate.snapshot.prices,
             obs_ts: candidate.snapshot.obs_ts,
-            new_nav: candidate.nav,
-            tripped_at,
+            new_nav,
+            tripped_at: env.ledger().timestamp(),
             partial: candidate.partial,
         },
     );
+    mark_tripped(env, new_nav)?;
+    Ok(SyncOutcome::Tripped)
+}
+
+/// Reports a valuation that a redemption had to freeze because NAV no longer
+/// fits in an `i128`.
+///
+/// There is no new reading, so nothing becomes pending: a stand-in could let a
+/// later price confirm itself without the usual delay.
+pub fn freeze(env: &Env) -> Result<(), Error> {
+    if storage::status(env)? == ValuationStatus::CircuitBreakerTripped {
+        return Ok(());
+    }
+    mark_tripped(env, i128::MAX)
+}
+
+fn mark_tripped(env: &Env, pending_nav_usd: i128) -> Result<(), Error> {
     storage::set_status(env, ValuationStatus::CircuitBreakerTripped);
     events::CircuitBreakerTripped {
         accepted_nav_usd: storage::nav(env)?,
-        pending_nav_usd: candidate.nav,
-        tripped_at,
+        pending_nav_usd,
+        tripped_at: env.ledger().timestamp(),
     }
     .publish(env);
-    Ok(SyncOutcome::Tripped)
+    Ok(())
 }
 
 /// Commits the pending prices. `expected_nav` ties the approval to the exact
@@ -375,6 +412,11 @@ pub fn confirm_pending(
     let pending = storage::pending(env).ok_or(Error::NoPendingSnapshot)?;
     if pending.new_nav != expected_nav {
         return Err(Error::PendingNavMismatch);
+    }
+    // Every NAV that overflowed is stored as `i128::MAX`, so approving it would
+    // not say which snapshot was reviewed.
+    if pending.new_nav == i128::MAX {
+        return Err(Error::MathOverflow);
     }
     let age = env.ledger().timestamp().saturating_sub(pending.tripped_at);
     if age > PENDING_EXPIRY_SECS {

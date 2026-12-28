@@ -1,0 +1,5 @@
+name = "elastic-proofs"
+defaultTargets = ["Elastic"]
+
+[[lean_lib]]
+name = "Elastic"

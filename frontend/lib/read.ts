@@ -31,9 +31,10 @@ export async function readProtocol(retry = true): Promise<Protocol> {
       symbols.some((sym, i) => basket[i].token !== tokens[sym] || basket[i].token_decimals !== USD)) {
     throw new Error("The Testnet vault no longer matches this deployment.");
   }
-  // A rebase or trade may close in the middle of the parallel simulations.
+  // A rebase or trade may close in the middle of the parallel simulations. A tripped
+  // vault may have nothing pending: after a redemption froze it or its oracle was replaced.
   if (status !== snapshot.value.status || supply !== snapshot.value.nav_usd ||
-      (valuations[status] === "CircuitBreakerTripped") !== Boolean(pending) ||
+      (pending && valuations[status] !== "CircuitBreakerTripped") ||
       rate !== ONE_SHARE * supply / totalShares ||
       basket.some((row, i) => row.price_usd !== accepted.prices[i] || row.price_obs_ts !== accepted.obs_ts[i])) {
     if (retry) return readProtocol(false);

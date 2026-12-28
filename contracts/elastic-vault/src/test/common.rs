@@ -303,6 +303,13 @@ impl World {
         self.vault.sync_rebase()
     }
 
+    /// Has one asset's issuer credit the vault until it holds `balance`.
+    pub fn flood(&self, index: usize, balance: i128) {
+        let token = &self.tokens[index];
+        let held = token.balance(&self.vault.address);
+        token.faucet_mint(&self.vault.address, &(balance - held));
+    }
+
     // ---- Assertions ----
 
     pub fn assert_live(&self, nav: i128) {

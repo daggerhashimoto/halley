@@ -83,8 +83,8 @@ Measured via `make bench-budget` using 8 separate WASM mock tokens and 8 separat
 | `initialize` | 26.87M | 8.00 MB | 38 | 18 | 7,920 | 1,552 |
 | `mint_shares` | 16.03M | 5.37 MB | 30 | 19 | 8,064 | 1,820 |
 | `redeem_shares` (8 delivered) | 12.04M | 4.60 MB | 30 | 19 | 8,064 | 1,864 |
-| `redeem_shares` (8 claim fallbacks) | 11.26M | 4.53 MB | 30 | 11 | 6,272 | 2,152 |
-| `sync_rebase` (8 oracles) | 11.52M | 4.33 MB | 28 | 1 | 4,584 | 224 |
+| `redeem_shares` (8 claim fallbacks) | 11.27M | 4.53 MB | 30 | 11 | 6,272 | 2,152 |
+| `sync_rebase` (8 oracles) | 11.50M | 4.33 MB | 28 | 1 | 4,584 | 224 |
 | `eUSD transfer` | 1.32M | 1.39 MB | 6 | 3 | 360 | 408 |
 | `weUSD wrap_shares` / `unwrap` | 1.94M | 2.65 MB | 10 | 5 | 612 | 716 |
 | **Protocol 30 Tx Limit** | **400.00M** | **41.94 MB** | **400** | **200** | **132,096** | **16,384** |

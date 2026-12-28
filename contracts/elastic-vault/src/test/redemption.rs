@@ -6,7 +6,7 @@ use soroban_sdk::{
 };
 
 use super::common::*;
-use crate::{events, AssetConfig, Error, SyncOutcome};
+use crate::{events, AssetConfig, Error, SyncOutcome, ValuationStatus};
 
 #[test]
 fn minting_pulls_the_exact_proportional_mix() {
@@ -247,6 +247,115 @@ fn a_donation_is_not_mistaken_for_a_price_anomaly() {
     world.refresh_feeds();
     assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
     world.assert_live(1_000_100 * USD);
+}
+
+/// Has AAPL's issuer credit the vault with so much that NAV overflows an `i128`.
+fn flood_with_aapl(world: &World) {
+    world.flood(AAPL, i128::MAX);
+    let basket = world.vault.basket_state();
+    assert_eq!(basket.get_unchecked(AAPL as u32).value_usd, i128::MAX);
+    assert!(basket.get_unchecked(USDC as u32).value_usd < 1_000 * USD);
+}
+
+#[test]
+fn an_issuer_flooding_the_vault_cannot_block_redemption() {
+    let world = World::new();
+    let bystander = world.holder(100 * DOLLAR_OF_SHARES);
+    let large = world.holder(97 * DOLLAR_OF_SHARES);
+    let small = world.holder(3 * DOLLAR_OF_SHARES + 7);
+    flood_with_aapl(&world);
+
+    for user in [&large, &small] {
+        let displayed = world.vault.balance(&bystander);
+        let held = world.holdings(user);
+        let shares = world.vault.shares_of(user);
+        let owed = world.vault.preview_redeem_shares(&shares);
+        assert!(owed.iter().all(|amount| amount > 0));
+        let was_live = world.vault.valuation_status() == ValuationStatus::Live;
+        assert_eq!(was_live, *user == large);
+
+        assert_eq!(
+            world
+                .vault
+                .redeem_shares(user, &shares, user, &world.no_min()),
+            owed
+        );
+        let emitted = world.env.events().all();
+        // The first redemption reports the frozen valuation; the second need not.
+        let frozen = events::CircuitBreakerTripped {
+            accepted_nav_usd: world.vault.total_supply(),
+            pending_nav_usd: i128::MAX,
+            tripped_at: world.now(),
+        }
+        .to_xdr(&world.env, &world.vault.address);
+        assert_eq!(emitted.events().contains(&frozen), was_live);
+        assert_eq!(
+            world.vault.valuation_status(),
+            ValuationStatus::CircuitBreakerTripped
+        );
+        assert_eq!(world.vault.pending_snapshot(), None);
+
+        assert_eq!(world.vault.shares_of(user), 0);
+        for ((before, after), owed) in held.iter().zip(world.holdings(user)).zip(owed.iter()) {
+            assert_eq!(after - before, owed);
+        }
+        // Everyone else's display holds, to within a stroop in their favour.
+        let drift = world.vault.balance(&bystander) - displayed;
+        assert!((0..=1).contains(&drift), "drift {drift}");
+    }
+
+    // Nominal amounts and weUSD keep working at the frozen valuation.
+    let heir = world.user();
+    world.vault.transfer(&bystander, &heir, &(10 * USD));
+    world
+        .weusd
+        .wrap_shares(&heir, &world.vault.shares_of(&heir));
+    let wrapped = world.weusd.balance(&heir);
+    let value = world.weusd.convert_to_assets(&wrapped);
+    assert!((10 * USD..=10 * USD + 1).contains(&value), "value {value}");
+    let usdc = world
+        .vault
+        .redeem_amount(&bystander, &(40 * USD), &bystander, &world.no_min())
+        .get_unchecked(USDC as u32);
+    // The seven odd shares rounded every pool up, so a dollar buys a hair less.
+    assert!((10 * USD - 20..=10 * USD).contains(&usdc), "usdc {usdc}");
+}
+
+#[test]
+fn a_flooded_leg_that_cannot_be_delivered_becomes_a_claim() {
+    let world = World::new();
+    let user = world.holder(50 * DOLLAR_OF_SHARES);
+    let other = world.holder(50 * DOLLAR_OF_SHARES);
+    flood_with_aapl(&world);
+    let aapl = &world.tokens[AAPL];
+    aapl.set_fail_transfers(&true);
+
+    let owed = world.vault.redeem_all(&user, &user, &world.no_min());
+    let locked = owed.get_unchecked(AAPL as u32);
+    assert_eq!(world.vault.claim_of(&user, &aapl.address), locked);
+    world.vault.redeem_all(&other, &other, &world.no_min());
+
+    aapl.set_fail_transfers(&false);
+    assert_eq!(world.vault.claim(&user, &aapl.address, &user), locked);
+}
+
+#[test]
+fn valuation_recovers_once_the_flood_is_clawed_back() {
+    let world = World::new();
+    let stays = world.holder(100 * DOLLAR_OF_SHARES);
+    let leaves = world.holder(200 * DOLLAR_OF_SHARES);
+    flood_with_aapl(&world);
+    world.vault.redeem_all(&leaves, &leaves, &world.no_min());
+
+    // Half of the shares are left, so half of the original AAPL belongs here.
+    let aapl = &world.tokens[AAPL];
+    let excess = aapl.balance(&world.vault.address) - 2 * world.specs[AAPL].seed;
+    aapl.admin_clawback(&world.vault.address, &excess);
+    world.refresh_feeds();
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+    world.assert_live(200 * USD);
+    assert_eq!(world.vault.balance(&stays), 100 * USD);
+    world.assert_consistent();
 }
 
 #[test]

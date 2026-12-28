@@ -413,6 +413,11 @@ pub fn confirm_pending(
     if pending.new_nav != expected_nav {
         return Err(Error::PendingNavMismatch);
     }
+    // Every NAV that overflowed is stored as `i128::MAX`, so approving it would
+    // not say which snapshot was reviewed.
+    if pending.new_nav == i128::MAX {
+        return Err(Error::MathOverflow);
+    }
     let age = env.ledger().timestamp().saturating_sub(pending.tripped_at);
     if age > PENDING_EXPIRY_SECS {
         return Err(Error::PendingExpired);

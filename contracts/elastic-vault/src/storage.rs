@@ -82,7 +82,7 @@ pub struct Snapshot {
 pub struct PendingSnapshot {
     pub prices: Vec<i128>,
     pub obs_ts: Vec<u64>,
-    /// `i128::MAX` when the actual NAV does not fit.
+    /// `i128::MAX` when the actual NAV does not fit. The admin cannot confirm that.
     pub new_nav: i128,
     pub tripped_at: u64,
     pub partial: bool,

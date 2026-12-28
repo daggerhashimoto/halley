@@ -495,3 +495,25 @@ fn a_nav_that_fits_only_at_the_new_prices_needs_confirmation() {
     assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
     world.assert_live(pending.new_nav);
 }
+
+#[test]
+fn the_admin_cannot_approve_a_reading_whose_nav_overflowed() {
+    // Every such reading has the same `new_nav`, so it cannot say which was reviewed.
+    let world = World::new();
+    let aapl = &world.tokens[AAPL];
+    world.flood(AAPL, i128::MAX);
+    observe_aapl(&world, 300 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    aapl.admin_clawback(&world.vault.address, &(i128::MAX - world.specs[AAPL].seed));
+    assert_eq!(
+        world.vault.try_confirm_pending_snapshot(&i128::MAX),
+        Err(Ok(Error::MathOverflow))
+    );
+    assert_eq!(world.accepted_price(AAPL), 200 * USD);
+
+    // The usual wait and a new observation still confirm the move.
+    world.advance(CONFIRM_DELAY_SECS);
+    observe_aapl(&world, 300 * USD);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+    world.assert_live(110 * USD);
+}

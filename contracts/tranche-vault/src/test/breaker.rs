@@ -1,7 +1,7 @@
 //! While V1's valuation is not `Live`, V2 only lets sUSD holders leave.
 
-use elastic_vault::{ValuationStatus as EusdStatus, CONFIRM_DELAY_SECS};
-use soroban_sdk::Address;
+use elastic_vault::{SyncOutcome, ValuationStatus as EusdStatus, CONFIRM_DELAY_SECS};
+use soroban_sdk::{vec, Address};
 
 use super::common::*;
 use crate::{EpochOutcome, Error, ValuationStatus};
@@ -159,4 +159,38 @@ fn senior_leaves_at_the_accepted_price_whatever_the_status() {
         );
         assert!(!world.vault.tranche_state().redeem_junior_allowed);
     }
+}
+
+/// An issuer can overflow eUSD's valuation by flooding the basket with its own
+/// token. That trips the breaker, so sUSD still leaves at the accepted price, all
+/// the way back to the basket's tokens.
+#[test]
+fn senior_leaves_a_vault_flooded_by_an_issuer() {
+    let setup = || {
+        // Native, so that this runs against the eUSD source beside it.
+        let world = World::build(demo_basket(), Wasm::None);
+        world.seed(100 * DOLLAR, 50 * DOLLAR);
+        let bob = world.junior_holder(5 * DOLLAR);
+        let alice = world.senior_holder(10 * DOLLAR);
+        Holders { world, alice, bob }
+    };
+    let expected = redeem_every_way(&setup());
+
+    let holders = setup();
+    let Holders { world, alice, bob } = &holders;
+    let (usdc, aapl) = (&world.tokens[0], &world.tokens[3]);
+    let held = aapl.balance(&world.eusd.address);
+    aapl.faucet_mint(&world.eusd.address, &(i128::MAX - held));
+    assert_eq!(world.eusd.sync_rebase(), SyncOutcome::Tripped);
+    assert_eq!(redeem_every_way(&holders), expected);
+    assert_eq!(
+        world.vault.try_redeem_junior(bob, &DOLLAR, bob, &0),
+        Err(Ok(Error::UnderlyingValuationNotLive))
+    );
+
+    let shares = world.weusd.balance(alice);
+    world.weusd.unwrap(alice, &shares);
+    let min_out = vec![&world.env, 1, 1, 1, 1, 1];
+    world.eusd.redeem_shares(alice, &shares, alice, &min_out);
+    assert!(usdc.balance(alice) > 0);
 }

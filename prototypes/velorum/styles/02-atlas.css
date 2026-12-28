@@ -1,0 +1,487 @@
+.summary {
+  container-type: inline-size;
+  min-height: var(--art-h);
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  isolation: isolate;
+  gap: clamp(27px, 2.7vw, 42px);
+  padding-bottom: 16px;
+}
+.night,
+.night svg,
+.far-nebula {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.night {
+  z-index: -2;
+  overflow: hidden;
+}
+.far-nebula {
+  background: var(--sky) center top/100% 100% no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0.45;
+}
+.night svg {
+  opacity: 0.64;
+  mask-image: linear-gradient(#0007, #000 16%, #000 34%, #0004 51%, #0002 80%, #0009);
+}
+.atlas {
+  position: absolute;
+  width: min(82cqw, calc(var(--art-h) * 2.2));
+  aspect-ratio: 2;
+  pointer-events: none;
+  left: 76.5%;
+  top: 46%;
+  transform: translate(-50%, -47%);
+  z-index: -1;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 12%,
+    #0002 20%,
+    #000d 31%,
+    black 40%,
+    black 77%,
+    transparent 93%
+  );
+}
+.landscape,
+.sundial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.landscape {
+  background: var(--galaxy) center/100% 100% no-repeat;
+  mask-image: radial-gradient(ellipse 51% 51% at 50% 48%, #000 49%, #000c 70%, transparent 100%);
+  filter: saturate(1.16);
+  background-color: #0b1427;
+  background-blend-mode: screen;
+}
+.sundial {
+  overflow: visible;
+}
+.dust {
+  transform-origin: 0 0;
+  animation: precession 45s linear infinite;
+}
+.sky-ring {
+  transform-origin: 887px 418px;
+  animation: precession 180s linear infinite;
+}
+.orbit-streak {
+  animation: transit 11s ease-in-out infinite;
+}
+.night .scintilla {
+  opacity: 0.76;
+}
+.sundial .scintilla {
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+.shooting-stars {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  width: 50%;
+  height: 48%;
+}
+.comet {
+  opacity: 0;
+  animation: shooting 13s linear 2.2s infinite;
+}
+.north-light {
+  opacity: 0.77;
+  transform: scale(0.7);
+  animation: burn 5.8s cubic-bezier(0.41, 0, 0.52, 0.99) infinite alternate;
+}
+@keyframes burn {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.22;
+  }
+  100% {
+    transform: scale(0.87);
+    opacity: 0.89;
+  }
+}
+@keyframes shooting {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  2% {
+    opacity: 0.95;
+  }
+  8%,
+  100% {
+    opacity: 0;
+    transform: translateX(270px);
+  }
+}
+@keyframes precession {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes transit {
+  0% {
+    stroke-dashoffset: 3;
+    opacity: 0;
+  }
+  19% {
+    opacity: 0.99;
+  }
+  43%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -96;
+  }
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.25;
+    transform: scale(0.56);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+@media (min-width: 861px) and (max-width: 1120px) {
+  .atlas {
+    width: 81cqw;
+    top: 40%;
+    left: 77%;
+    mask-image: linear-gradient(90deg, transparent 14%, #0004 23%, black 34%, black 71%, transparent 89%);
+  }
+  .far-nebula {
+    opacity: 0.32;
+  }
+}
+@media (max-width: 860px) {
+  .atlas {
+    width: min(76cqw, 492px);
+    top: 44%;
+    left: 73%;
+    mask-image: linear-gradient(90deg, transparent 12%, #0006 23%, black 34%, black 77%, transparent 92%);
+  }
+  .far-nebula {
+    background-size: 100% 69%;
+    background-position: 40% top;
+  }
+}
+@media (max-width: 620px) {
+  .atlas {
+    width: min(83cqw, 320px);
+    top: 32%;
+    left: 77%;
+    mask-image: linear-gradient(90deg, transparent 15%, #0004 25%, black 37%, black 83%, transparent);
+  }
+  .night svg {
+    opacity: 0.45;
+  }
+  .far-nebula {
+    background-size: 119% 57%;
+    background-position: 46% top;
+    opacity: 0.4;
+  }
+}
+@media (max-width: 420px) {
+  .atlas {
+    top: 32%;
+    left: 78%;
+  }
+}
+.numbers {
+  position: relative;
+  z-index: 1;
+}
+h1 {
+  font: 535 17px/1.24 var(--body);
+  letter-spacing: -0.015em;
+  display: flex;
+  align-items: center;
+  color: var(--ink2);
+  gap: 4px;
+}
+.info {
+  width: 25px;
+  height: 25px;
+  color: var(--ink3);
+}
+.total {
+  font: 435 clamp(42px, 10.4cqw, 75px)/1.04 var(--face);
+  letter-spacing: -0.038em;
+  margin: 11px 0 6px;
+  color: #fff8eb;
+  text-shadow: 0 2px 12px #030714b0;
+  white-space: nowrap;
+}
+.currency {
+  font-size: 0.79em;
+  margin-right: 0.045em;
+  vertical-align: 0.1em;
+}
+.total.long {
+  font-size: clamp(35px, 8.45cqw, 61px);
+}
+.rates {
+  gap: 15px;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+.rates > span + span {
+  padding-left: 15px;
+  border-left: 1px solid var(--rule);
+}
+.math {
+  margin-inline: 2px;
+  color: var(--ink3);
+}
+.portfolio {
+  gap: 26px;
+}
+.portfolio button {
+  gap: 11px;
+  text-align: left;
+}
+.portfolio small {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+.portfolio b {
+  font-size: 20px;
+  line-height: 1.1;
+  font-weight: 560;
+  letter-spacing: -0.026em;
+  color: var(--ink);
+}
+.portfolio button + button {
+  padding-left: 26px;
+  border-left: 1px solid var(--rule);
+}
+.portfolio button:hover b {
+  color: var(--accent);
+}
+.portfolio button:hover .metal {
+  transform: rotate(-9deg) scale(1.07);
+}
+.medal {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  position: relative;
+  width: var(--diameter);
+  height: var(--diameter);
+}
+.metal {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--coin) center/103% 103% no-repeat;
+  filter: saturate(0.82);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.35s var(--move);
+  box-shadow: 0 2px 3px #3f203326;
+}
+.wrapped .metal {
+  filter: grayscale(1) sepia(0.39) hue-rotate(171deg) brightness(1.23);
+}
+.latch {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffefc;
+  box-shadow:
+    0 0 0 1px #ddd4d6,
+    0 1px 2px #3b2a3733;
+  position: absolute;
+  width: 45%;
+  height: 45%;
+  color: var(--paper);
+  bottom: -3%;
+  right: -6%;
+}
+.shine .metal:after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  transform: translateX(-130%);
+  background: linear-gradient(120deg, transparent 29%, #fff3 36%, #fffa 46%, #fff5 54%, transparent 63%);
+  mix-blend-mode: screen;
+  animation: metallic 7.6s var(--move) infinite 0.3s;
+}
+@keyframes metallic {
+  0% {
+    transform: translateX(-120%);
+  }
+  32%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+.token {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--tone) 56%, white);
+  background:
+    linear-gradient(148deg, #fff3, transparent 38%, #0003 88%) padding-box,
+    radial-gradient(
+        ellipse at 40% 28%,
+        color-mix(in srgb, var(--tone) 46%, #0b1731),
+        color-mix(in srgb, var(--tone) 12%, #050916) 98%
+      )
+      padding-box,
+    linear-gradient(
+        138deg,
+        #fff9e7 1%,
+        var(--tone) 19%,
+        color-mix(in srgb, var(--tone) 29%, #121521) 61%,
+        var(--tone)
+      )
+      border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 3px #0006,
+    0 2px 4px #01041180;
+  transition:
+    box-shadow 0.22s var(--move),
+    transform 0.32s var(--move);
+}
+.token:before {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border: 1px solid #ffffff20;
+  border-radius: 50%;
+}
+.token svg {
+  height: 87%;
+  width: 87%;
+}
+.token :is(.asset-2, .asset-3, .asset-4) {
+  width: 54%;
+  height: 54%;
+}
+.token .asset-3 {
+  margin-top: -4%;
+}
+.token .asset-4 {
+  width: 62%;
+  height: 62%;
+}
+.reserves {
+  padding-top: 26px;
+  border-top: 1px solid var(--rule);
+  position: relative;
+}
+.table-heading {
+  margin-bottom: 17px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1.35fr 0.75fr 1.12fr 1.14fr 17px;
+  gap: clamp(10px, 1.65vw, 28px);
+  width: 100%;
+  text-align: right;
+  align-items: center;
+  position: relative;
+}
+.heads > span:first-child,
+.asset-name {
+  text-align: left;
+}
+.heads {
+  font-size: 13px;
+  font-weight: 510;
+  letter-spacing: 0;
+}
+.columns.heads {
+  padding: 0 0 11px;
+}
+.asset {
+  font-size: 15px;
+  font-weight: 490;
+  min-height: var(--row);
+  border-top: 1px solid var(--line);
+  isolation: isolate;
+  color: var(--ink2);
+}
+.asset :is(.asset-name, b) {
+  color: var(--ink);
+}
+.asset-name {
+  gap: 12px;
+}
+.asset-name b {
+  font-weight: 610;
+}
+.asset-name small {
+  display: block;
+  font-weight: 475;
+  font-size: 13px;
+}
+.asset .hover-effect {
+  inset: 2px -12px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--tone) 11%, #0c1424), #151e3399);
+  box-shadow:
+    inset 0 0 0 1px #bed1ff0d,
+    0 4px 10px #02030924;
+}
+.asset .eject {
+  opacity: 0.55;
+  justify-self: end;
+}
+.asset:is([data-active='true'], :focus-visible) .eject {
+  color: var(--tone);
+  transform: translate(1px, -1px);
+  opacity: 1;
+}
+.asset .weight {
+  display: grid;
+  grid-template-columns: 1fr min-content;
+  gap: 9px;
+  align-items: center;
+  font-size: 14px;
+}
+.weight > span + span {
+  min-width: 38px;
+}
+.track {
+  width: 100%;
+  height: 5px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #afc8ff29;
+  position: relative;
+}
+.track span {
+  width: 100%;
+  display: block;
+  height: 100%;
+  background: var(--tone);
+  transform-origin: left center;
+  border-radius: 2px;
+}
+.track:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(10% - 1px),
+    var(--paper) calc(10% - 1px) 10%
+  );
+}

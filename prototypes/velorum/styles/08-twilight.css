@@ -1,0 +1,224 @@
+.ticket {
+  --surface: #0b1120;
+  --ink: #fffaf0;
+  --ink2: #e0e6f5;
+  --ink3: #aebad3;
+  --rule: #aec6fc36;
+  --light: #b5d3ff0f;
+  --accent: #f8d391;
+  background:
+    radial-gradient(ellipse at 18% 0%, #20355888, transparent 55%),
+    linear-gradient(139deg, #111b33, #0a0f1e 56%, #101527);
+  box-shadow:
+    inset 0 1px 1px #cbe1ff4f,
+    0 23px 54px -22px #000c,
+    0 6px 14px #0004,
+    inset 0 -1px 3px #142137;
+}
+.ticket:before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  background: linear-gradient(
+    129deg,
+    #ffdf9dba,
+    #98b6f650 17%,
+    #8fa9fe4f 35%,
+    #87b2fa30 49%,
+    #d4dffe59 79%,
+    #eabd735c
+  );
+  border-radius: inherit;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.pigment i {
+  --tint: #586bce29;
+}
+.pigment i + i {
+  --tint: #20396038;
+}
+.pigment i + i + i {
+  --tint: #5265b330;
+}
+.pigment span {
+  mix-blend-mode: screen;
+  opacity: 0.031;
+}
+.pigment:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--sky) right bottom/172% 100%;
+  opacity: 0.29;
+  mix-blend-mode: screen;
+}
+.ticket .glowing-effect {
+  inset: 0;
+  border-radius: inherit;
+}
+.modes {
+  background: #03061272;
+  box-shadow:
+    0 1px 1px #e2ebff1f,
+    inset 0 1.5px 4px #03060f66;
+}
+.modes button {
+  color: #b8c4e0;
+}
+.modes button:hover,
+.modes button[aria-selected='true'] {
+  color: #fff5db;
+}
+.modes button[aria-selected='true'] svg {
+  color: var(--accent);
+}
+.selected-tab {
+  background: linear-gradient(174deg, #f8d99f29, #faf5e811);
+  box-shadow:
+    inset 0 1px 1px #f4d49e44,
+    0 2px 4px #0003,
+    inset 0 0 0 1px #efc68824;
+}
+.input input,
+.output #receive {
+  color: #fff9ed;
+}
+.shortcuts button {
+  background: #ccdaff12;
+  color: var(--ink2);
+  box-shadow: inset 0 0 0 1px #e8efff0a;
+}
+.shortcuts button:hover,
+.lift:hover {
+  background: #f3ddbc2b;
+  color: var(--ink);
+}
+.ingredient b {
+  color: #ecf3ff;
+}
+.primary {
+  background: linear-gradient(112deg, #efca91, #ffefd0 40%, #f6dba7 77%, #e6b774);
+  color: #20180f;
+  box-shadow:
+    inset 0 1px 1px #fff9e5,
+    0 5px 16px #0006,
+    inset 0 -1.3px 1px #b58142;
+}
+.primary:after {
+  background:
+    radial-gradient(ellipse at 22% 50%, #fffbed85, transparent 40%),
+    radial-gradient(ellipse at 90% 15%, #fbd39796, transparent 33%);
+}
+.moving-border {
+  color: #fffff9;
+}
+.primary:not(:disabled):hover {
+  box-shadow:
+    0 0 17px -5px #e8b87278,
+    inset 0 1px 1px #fff,
+    0 6px 12px #050a1455,
+    inset 0 -1px 1px #c6884b;
+}
+.quiet:hover,
+.again:hover {
+  color: #fff8e4;
+}
+.output-token:before,
+.seal:before {
+  content: '';
+  position: absolute;
+  inset: -95%;
+  background:
+    radial-gradient(ellipse, #ffca7777, transparent 50%),
+    var(--sky) left 30% / 164% auto no-repeat;
+  background-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, black 22%, transparent 68%);
+  opacity: 0.94;
+  z-index: -4;
+  pointer-events: none;
+}
+.circles {
+  color: #ffe8ba;
+  box-shadow: inset 0 0 0 1px #efc3898f;
+}
+.circles:before {
+  border-color: #ffcf89ac;
+}
+.circles:after {
+  border-color: #eccf9888;
+}
+.ticket .field {
+  color: #ffedc6;
+}
+.ticket .guilloche {
+  color: #e9cb8e;
+  opacity: 0.29;
+}
+.ticket .ray path:first-child {
+  opacity: 0.8;
+}
+.ticket .ray[data-lit='true'] path:first-child {
+  opacity: 1;
+  stroke: var(--ray);
+  filter: drop-shadow(0 0 4px var(--ray));
+}
+.confluence .circles {
+  color: var(--active-tone, #ffe8ba);
+  transition: color 0.18s;
+}
+.confluence .circles:before {
+  border-color: var(--active-tone, #ffcf8985);
+}
+.confluence .circles:after {
+  border-color: var(--active-tone, #eccf9888);
+}
+
+.latch {
+  color: #121931;
+}
+.needle {
+  box-shadow:
+    0 3px 4px #01030880,
+    0 0 0 1px #d7b87f;
+}
+.chooser select {
+  background: #141c2e;
+  color: #fff;
+}
+.lift {
+  box-shadow:
+    0 2px 5px #1119306e,
+    inset 0 0 0 1px #f7e2c831;
+}
+.tranches span,
+.risk .key {
+  background: #89b9ff;
+}
+.risk .key.second {
+  background: var(--brass);
+}
+.stamped {
+  background: #235c4c;
+}
+.ticket .round:hover {
+  background: #e9dbc01f;
+}
+.asset[data-active='true'] .token,
+.ingredient[data-current='true'] .token {
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--tone) 32%, transparent),
+    0 3px 7px #0003;
+  transform: translateY(-1px);
+}
+.ticket .output-token,
+.seal {
+  pointer-events: none;
+}
+.night {
+  mix-blend-mode: screen;
+}

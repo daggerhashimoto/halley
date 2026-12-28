@@ -1,0 +1,289 @@
+@media (max-width: 1240px) {
+  :root {
+    --shell: 92vw;
+    --gap: 4vw;
+    --pad: 26px;
+    --art-h: 247px;
+    --row: 58px;
+    --token-size: 70px;
+  }
+  .rates {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .rates > span + span {
+    padding-left: 10px;
+  }
+  .portfolio {
+    gap: 19px;
+  }
+  .portfolio button + button {
+    padding-left: 19px;
+  }
+  .mast {
+    gap: 45px;
+  }
+  .asset {
+    font-size: 14px;
+  }
+  .ingredient,
+  .ingredient b {
+    font-size: 13px;
+  }
+  .flow {
+    grid-template-columns: 53% 1fr;
+  }
+  .confluence {
+    margin-right: 15px;
+  }
+}
+@media (min-width: 861px) and (max-height: 830px) {
+  :root {
+    --header: 73px;
+    --air: 29px;
+    --art-h: 233px;
+    --row: 53px;
+    --pad: 24px;
+    --flow: 205px;
+    --asset-size: 32px;
+    --piece: 26px;
+    --balance-size: 32px;
+  }
+  .spread {
+    padding-bottom: 26px;
+  }
+  .summary {
+    gap: 26px;
+  }
+  .total {
+    font-size: clamp(42px, 10.4cqw, 64px);
+  }
+  .portfolio b {
+    font-size: 18px;
+  }
+  .reserves {
+    padding-top: 20px;
+  }
+  .table-heading {
+    margin-bottom: 12px;
+  }
+  .columns.heads {
+    padding-bottom: 9px;
+  }
+  .modes button {
+    height: 38px;
+  }
+  .amount-block {
+    margin-top: 20px;
+  }
+  .input {
+    margin: 5px 0;
+  }
+  .input input {
+    height: 56px;
+  }
+  .assembly {
+    padding-top: 18px;
+    margin-top: 18px;
+  }
+  .flow {
+    margin: 8px 0 12px;
+  }
+  .quote-total {
+    padding: 14px 0 16px;
+  }
+  .primary {
+    height: 53px;
+  }
+  footer {
+    min-height: 58px;
+  }
+}
+@media (min-width: 861px) and (min-height: 831px) and (max-height: 958px) {
+  :root {
+    --header: 82px;
+    --air: clamp(28px, 4.06vh, 40px);
+    --pad: 28px;
+    --flow: clamp(204px, 24vh, 231px);
+    --row: clamp(52px, 6.55vh, 60px);
+    --art-h: clamp(230px, 29vh, 270px);
+  }
+  .spread {
+    padding-bottom: clamp(20px, 3.1vh, 28px);
+  }
+  .amount-block {
+    margin-top: 21px;
+  }
+  .input input {
+    height: 62px;
+  }
+  .assembly {
+    margin-top: 21px;
+  }
+  .quote-total {
+    padding: 16px 0 19px;
+  }
+  footer {
+    min-height: 58px;
+  }
+}
+@media (min-width: 861px) and (max-height: 802px) {
+  :root {
+    --header: 68px;
+    --air: 24px;
+    --pad: 22px;
+    --flow: 198px;
+    --row: 52px;
+    --art-h: 225px;
+  }
+  .spread {
+    padding-bottom: 20px;
+  }
+  footer {
+    min-height: 49px;
+  }
+}
+@media (min-width: 861px) and (max-width: 1120px) {
+  :root {
+    --pad: 22px;
+    --token-size: 66px;
+    --asset-size: 33px;
+    --balance-size: 30px;
+  }
+  .summary {
+    min-height: min(var(--art-h), 246px);
+    gap: 27px;
+  }
+  .summary .total {
+    font-size: min(10.4cqw, 56px);
+  }
+  .summary .total.long {
+    font-size: 8.55cqw;
+  }
+  .rates {
+    font-size: 12px;
+  }
+  .portfolio {
+    gap: 13px;
+  }
+  .portfolio button + button {
+    padding-left: 13px;
+  }
+  .portfolio button {
+    gap: 8px;
+  }
+  .portfolio b {
+    font-size: 16px;
+  }
+  .columns {
+    grid-template-columns: 1.5fr 0.9fr 1.2fr 1fr 15px;
+    gap: 11px;
+  }
+  .asset-name {
+    gap: 8px;
+  }
+  .asset-name small {
+    font-size: 12px;
+  }
+  .heads {
+    font-size: 12.5px;
+  }
+  .mast {
+    gap: 32px;
+  }
+  .controls {
+    gap: 11px;
+  }
+  nav {
+    gap: 21px;
+  }
+  .brand {
+    font-size: 33px;
+  }
+  .logo {
+    width: 42px;
+  }
+  .asset .weight {
+    gap: 5px;
+  }
+  .portfolio small {
+    font-size: 12px;
+  }
+}
+@media (min-width: 861px) and (max-width: 985px) {
+  :root {
+    --gap: 25px;
+    --shell: 94vw;
+    --max: 375px;
+    --pad: 20px;
+  }
+  .meridian,
+  .network,
+  .weight .track,
+  .columns > :last-child {
+    display: none;
+  }
+  .columns {
+    grid-template-columns: 1.32fr 0.9fr 1.12fr 0.59fr;
+    gap: 8px;
+  }
+  .asset .weight {
+    display: block;
+  }
+  .asset-name small {
+    white-space: nowrap;
+  }
+  .asset-name {
+    gap: 6px;
+  }
+  .summary {
+    gap: 22px;
+    min-height: 215px;
+  }
+  .rates {
+    display: grid;
+    gap: 3px;
+  }
+  .rates > span + span {
+    padding: 0;
+    border: 0;
+  }
+  .portfolio {
+    gap: 15px;
+  }
+  .asset {
+    font-size: 13px;
+  }
+  .asset-name small {
+    font-size: 11px;
+  }
+  .heads {
+    font-size: 11.5px;
+  }
+  .brand {
+    font-size: 31px;
+  }
+  .reserves h2 {
+    font-size: 27px;
+  }
+  .controls {
+    gap: 9px;
+  }
+  .ingredient,
+  .ingredient b {
+    font-size: 12.5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:after,
+  *:before {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .order-impulse,
+  .orbit-streak {
+    display: none;
+  }
+}

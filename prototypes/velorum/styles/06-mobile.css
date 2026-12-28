@@ -1,0 +1,729 @@
+@media (max-width: 860px) {
+  .asset .hover-effect {
+    inset: 1px -6px;
+  }
+  .ingredient:before {
+    inset: 2px -4px;
+  }
+  :root {
+    --shell: min(92vw, 660px);
+    --flow: 209px;
+    --max: auto;
+    --piece: 26px;
+    --asset-size: 32px;
+    --row: 54px;
+    --air: 24px;
+    --pad: 24px;
+    --gap: 24px;
+    --balance-size: 32px;
+    --token-size: 74px;
+    --art-h: 232px;
+  }
+  .mast {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0;
+    height: auto;
+    padding-top: 12px;
+  }
+  .brand {
+    justify-self: start;
+    font-size: 33px;
+    gap: 6px;
+  }
+  .brand .logo {
+    width: 40px;
+    height: 40px;
+  }
+  .controls {
+    gap: 13px;
+  }
+  .network {
+    display: none;
+  }
+  .wallet {
+    font-size: 14px;
+    gap: 8px;
+    padding: 7px 12px 7px 8px;
+  }
+  nav {
+    grid-column: 1/-1;
+    grid-row: 2;
+    height: 46px;
+    gap: 0;
+    margin-top: 5px;
+    justify-content: space-around;
+  }
+  nav button {
+    flex: 1;
+    font-size: 15px;
+  }
+  .nav-line {
+    inset: auto calc(50% - 36px) -6px;
+  }
+  nav .hover-effect {
+    inset: 6px 8px;
+  }
+  .spread {
+    padding-top: var(--air);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: 18px;
+  }
+  .summary {
+    gap: 24px;
+    padding-bottom: 24px;
+  }
+  .total {
+    font-size: clamp(38px, 10.4cqw, 59px);
+  }
+  .total.long {
+    font-size: 8.8cqw;
+  }
+  .portfolio b {
+    font-size: 17px;
+  }
+  .portfolio button {
+    gap: 8px;
+  }
+  .ticket {
+    padding: var(--pad);
+  }
+  .amount-block {
+    margin-top: 20px;
+  }
+  .assembly {
+    margin-top: 18px;
+    padding-top: 18px;
+  }
+  .input {
+    margin: 5px 0;
+  }
+  .input input {
+    font-size: 50px;
+    height: 55px;
+  }
+  .modes button {
+    height: 39px;
+  }
+  .shortcuts button {
+    min-height: 29px;
+  }
+  .flow {
+    margin: 9px 0 10px;
+    grid-template-columns: 52% 1fr;
+  }
+  .ingredient,
+  .ingredient b {
+    font-size: 14px;
+  }
+  .quote-total {
+    padding: 14px 0 17px;
+  }
+  .primary {
+    height: 52px;
+  }
+  .reserves {
+    padding-top: 28px;
+    border: 0;
+  }
+  .table-heading {
+    margin-bottom: 14px;
+  }
+  .columns {
+    gap: 12px;
+  }
+  .heads {
+    font-size: 12.5px;
+  }
+  .asset-name {
+    gap: 9px;
+  }
+  .asset-name small {
+    font-size: 12px;
+  }
+  footer {
+    min-height: 58px;
+    font-size: 12px;
+  }
+  .meridian {
+    display: none;
+  }
+  .smallprint {
+    gap: 6px;
+  }
+  .sheet {
+    padding: 24px;
+  }
+}
+@media (max-width: 620px) {
+  :root {
+    --shell: 91vw;
+    --art-h: auto;
+    --token-size: 65px;
+    --balance-size: 29px;
+    --pad: 21px;
+    --air: 20px;
+  }
+  .brand {
+    font-size: 31px;
+  }
+  .wallet {
+    font-size: 13px;
+  }
+  .controls {
+    gap: 5px;
+  }
+  .avatar {
+    width: 24px;
+    height: 24px;
+  }
+  .summary {
+    padding-bottom: 20px;
+    gap: 23px;
+    justify-content: flex-start;
+  }
+  .summary h1 {
+    font-size: 14px;
+    gap: 1px;
+  }
+  .summary .total {
+    font-size: 10.75cqw;
+    margin: 6px 0 8px;
+  }
+  .summary .total.long {
+    font-size: 8.65cqw;
+  }
+  .rates {
+    display: grid;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .rates > span + span {
+    border: 0;
+    padding: 0;
+  }
+  .portfolio {
+    gap: 18px;
+  }
+  .portfolio button + button {
+    padding-left: 18px;
+  }
+  .portfolio small {
+    font-size: 12px;
+  }
+  .columns {
+    grid-template-columns: minmax(116px, 1fr) 0.77fr 0.9fr 17px;
+    gap: 10px;
+  }
+  .columns > span:nth-child(2) {
+    display: none;
+  }
+  .asset-name b {
+    font-size: 14px;
+  }
+  .asset .weight {
+    font-size: 13px;
+  }
+  .reserves h2 {
+    font-size: 27px;
+  }
+  .quiet {
+    font-size: 13px;
+  }
+  .table-heading {
+    margin-bottom: 14px;
+  }
+  .toast {
+    white-space: nowrap;
+  }
+  footer {
+    font-size: 11.5px;
+  }
+  .smallprint {
+    gap: 5px;
+  }
+  .smallprint svg {
+    width: 14px;
+  }
+  .foot-dot {
+    margin: 0 1px;
+  }
+}
+@media (max-width: 490px) {
+  :root {
+    --pad: 18px;
+    --shell: 92vw;
+    --air: 19px;
+    --flow: 187px;
+    --piece: 23px;
+    --token-size: 58px;
+    --r: 15px;
+  }
+  .mast {
+    padding-top: 11px;
+  }
+  .brand {
+    font-size: 28px;
+    gap: 4px;
+  }
+  .brand .logo {
+    height: 34px;
+    width: 34px;
+  }
+  .brand > span {
+    padding-top: 5px;
+  }
+  .controls {
+    gap: 4px;
+  }
+  .wallet {
+    font-size: 12px;
+    gap: 6px;
+    padding: 6px 10px 6px 6px;
+  }
+  .avatar {
+    width: 23px;
+    height: 23px;
+  }
+  .history {
+    width: 33px;
+  }
+  nav {
+    height: 42px;
+    margin-top: 5px;
+  }
+  nav button {
+    font-size: 14px;
+  }
+  .summary {
+    padding-bottom: 17px;
+    gap: clamp(13px, 4vw, 19px);
+  }
+  .summary .total {
+    font-size: 11.3cqw;
+    margin: 3px 0 7px;
+  }
+  .summary .total.long {
+    font-size: 9.35cqw;
+  }
+  .rates {
+    font-size: 11.5px;
+    gap: 2px;
+  }
+  .portfolio {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+  .portfolio button,
+  .portfolio button + button {
+    justify-content: flex-start;
+    gap: 9px;
+  }
+  .portfolio button + button {
+    padding-left: 17px;
+  }
+  .portfolio b {
+    font-size: 16px;
+  }
+  .portfolio small {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .portfolio > button:nth-child(2) {
+    position: relative;
+  }
+  .portfolio > button:nth-child(2):before {
+    content: '';
+    position: absolute;
+    inset: -10px -10px -6px 0;
+    z-index: -1;
+    background: radial-gradient(ellipse at center, var(--paper), transparent 75%);
+  }
+  .tip-placement {
+    display: none;
+  }
+  .modes {
+    padding: 4px;
+    gap: 2px;
+  }
+  .modes button {
+    height: 36px;
+    font-size: 13px;
+  }
+  .tab-label {
+    gap: 5px;
+  }
+  .tab-label svg {
+    width: 15px;
+  }
+  .amount-block {
+    margin-top: 15px;
+  }
+  .input {
+    margin: 3px 0;
+  }
+  .input input {
+    height: 51px;
+    font-size: 43px;
+  }
+  .input input.medium {
+    font-size: 39px;
+  }
+  .input input.wide {
+    font-size: 30px;
+  }
+  .input input.tiny {
+    font-size: 21px;
+  }
+  .capacity {
+    font-size: 12px;
+  }
+  .capacity b {
+    margin-left: 1px;
+  }
+  .denom {
+    font-size: 17px;
+    gap: 7px;
+  }
+  .denom .medal {
+    width: 22px;
+    height: 22px;
+  }
+  label,
+  h3 {
+    font-size: 14px;
+  }
+  .shortcuts button {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .assembly {
+    margin-top: 15px;
+    padding-top: 14px;
+  }
+  .flow {
+    gap: 7px;
+    margin: 7px 0 8px;
+    grid-template-columns: 55% 1fr;
+  }
+  .ingredient {
+    gap: 7px;
+  }
+  .ingredient,
+  .ingredient b {
+    font-size: 12.5px;
+  }
+  .confluence {
+    margin-right: 12px;
+  }
+  .quote-total {
+    font-size: 13px;
+    padding: 11px 0 14px;
+  }
+  .quote-total b {
+    font-size: 15px;
+  }
+  .primary {
+    height: 49px;
+    font-size: 15px;
+  }
+  .reserves {
+    padding-top: 25px;
+  }
+  .columns {
+    gap: 6px;
+    grid-template-columns: minmax(110px, 1.2fr) 1fr 0.57fr 14px;
+  }
+  .track {
+    display: none;
+  }
+  .asset .weight {
+    display: block;
+  }
+  .heads {
+    font-size: 12px;
+  }
+  .sheet {
+    padding: 21px;
+    max-height: 92svh;
+  }
+  .sheet .sheet-heading {
+    margin-bottom: 16px;
+  }
+  .sheet-heading h2 {
+    font-size: 27px;
+  }
+  .sheet-content > .primary {
+    margin-top: 19px;
+  }
+  h2 {
+    font-size: 27px;
+  }
+  .profile {
+    gap: 14px;
+  }
+  .compass {
+    width: 100px;
+  }
+  .profile strong {
+    font-size: 28px;
+  }
+  .pair {
+    font-size: 13px;
+    gap: 8px;
+  }
+  .allocation {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .allocation > span:nth-child(2) {
+    font-size: 12px;
+  }
+  .folio-summary:before {
+    right: -4%;
+    height: 96%;
+  }
+  .sheet-content:before {
+    inset: -21px -21px auto;
+  }
+  .folio-summary strong {
+    font-size: 32px;
+  }
+  .delta {
+    gap: 5px;
+  }
+  .delta svg {
+    width: 13px;
+  }
+  .pair .inline {
+    gap: 7px;
+  }
+  .veil {
+    padding: 12px;
+  }
+  .lab > p {
+    margin-bottom: 17px;
+  }
+  .wrapping #receive {
+    font-size: 36px;
+  }
+  .wrapping #receive.long {
+    font-size: 27px;
+  }
+  .review strong {
+    font-size: 25px;
+  }
+  .stack .token + .token {
+    margin-left: -10px;
+  }
+  footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0;
+    font-size: 11.5px;
+  }
+  .smallprint {
+    gap: 6px;
+  }
+  .foot-network,
+  .foot-network + .foot-dot {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  :root {
+    --pad: 14px;
+    --token-size: 48px;
+    --shell: 93vw;
+    --balance-size: 27px;
+    --piece: 21px;
+  }
+  .wallet > svg {
+    display: none;
+  }
+  .controls {
+    gap: 1px;
+  }
+  .brand {
+    font-size: 26px;
+    gap: 2px;
+  }
+  .brand .logo {
+    width: 31px;
+  }
+  .wallet {
+    font-size: 11.5px;
+  }
+  .mast .history svg {
+    width: 18px;
+  }
+  .summary .total {
+    font-size: 11cqw;
+  }
+  .summary .total.long {
+    font-size: 9cqw;
+  }
+  .tab-label {
+    gap: 4px;
+  }
+  .modes button {
+    font-size: 12px;
+  }
+  .portfolio button + button {
+    padding-left: 10px;
+  }
+  .portfolio button {
+    gap: 6px;
+  }
+  .portfolio b {
+    font-size: 15px;
+  }
+  .shortcuts button {
+    padding-inline: 8px;
+  }
+  .capacity {
+    font-size: 11.5px;
+    gap: 3px;
+  }
+  .ingredient {
+    gap: 5px;
+  }
+  .ingredient,
+  .ingredient b {
+    font-size: 11.5px;
+  }
+  .quiet {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .flow {
+    gap: 6px;
+    grid-template-columns: 56% 1fr;
+  }
+  .reserves h2 {
+    font-size: 24px;
+  }
+  .columns {
+    grid-template-columns: minmax(116px, 1fr) 1fr 0.6fr;
+  }
+  .columns > :last-child {
+    display: none;
+  }
+  .asset {
+    font-size: 13px;
+  }
+  .asset-name {
+    gap: 6px;
+  }
+  .asset-name small {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .input input.tiny {
+    font-size: 17px;
+  }
+  .input input.wide {
+    font-size: 26px;
+  }
+  .denom {
+    font-size: 15px;
+  }
+  .wrapping #receive.long {
+    font-size: 21px;
+  }
+  .allocation {
+    font-size: 12px;
+    grid-template-columns: 86px 1.1fr 0.85fr;
+  }
+  .sheet {
+    padding: 18px;
+  }
+  .folio-summary:before {
+    height: 83%;
+    right: -5%;
+  }
+  .sheet-content:before {
+    inset: -18px -18px auto;
+  }
+  .folio-summary strong {
+    font-size: 28px;
+  }
+  .sheet-heading h2 {
+    font-size: 25px;
+  }
+  .profile strong {
+    font-size: 24px;
+  }
+  .smallprint {
+    gap: 4px;
+  }
+  .smallprint,
+  footer button {
+    font-size: 10.75px;
+  }
+  .delta,
+  .pair {
+    font-size: 12.5px;
+  }
+  .allocation .inline {
+    gap: 5px;
+  }
+}
+@media (max-height: 793px) {
+  .sheet:has(.folio-summary) {
+    padding-block: 20px;
+    max-height: min(calc(100svh - 32px), 94svh);
+  }
+  .sheet:has(.folio-summary) .sheet-heading {
+    margin-bottom: 9px;
+  }
+  .folio-summary {
+    margin-bottom: 0;
+    padding: 14px 0 12px;
+  }
+  .sheet:has(.folio-summary) .pair {
+    min-height: 42px;
+  }
+  .sheet:has(.folio-summary) .allocation {
+    min-height: 38px;
+  }
+  .sheet:has(.folio-summary) .list-header {
+    margin: 17px 0 8px;
+  }
+  .sheet:has(.folio-summary) .fine {
+    margin-top: 12px;
+  }
+  .sheet:has(.folio-summary) .primary {
+    margin-top: 16px;
+  }
+}
+@media (max-height: 688px) {
+  .sheet:has(.folio-summary) {
+    padding-block: 14px;
+  }
+  .sheet:has(.folio-summary) .sheet-heading {
+    margin-bottom: 5px;
+  }
+  .folio-summary {
+    padding-block: 8px;
+  }
+  .sheet:has(.folio-summary) .pair {
+    min-height: 39px;
+  }
+  .sheet:has(.folio-summary) .allocation {
+    min-height: 35px;
+  }
+  .sheet:has(.folio-summary) .list-header {
+    margin: 13px 0 6px;
+  }
+  .sheet:has(.folio-summary) .fine {
+    margin-top: 7px;
+  }
+  .sheet:has(.folio-summary) .primary {
+    margin-top: 14px;
+  }
+}

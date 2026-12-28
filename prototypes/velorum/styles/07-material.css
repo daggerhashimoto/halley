@@ -1,0 +1,126 @@
+.ticket {
+  overflow: clip;
+  overflow-clip-margin: 2px;
+}
+.pigment {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  z-index: -1;
+  border-radius: inherit;
+}
+.pigment i,
+.pigment span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pigment i {
+  background: radial-gradient(ellipse, var(--tint), transparent 68%);
+  inset: -43% -62% 45% 29%;
+}
+.pigment i + i {
+  inset: auto auto -24% -56%;
+  height: 88%;
+  width: 120%;
+}
+.pigment i + i + i {
+  inset: 24% -54% auto auto;
+  height: 78%;
+  width: 130%;
+}
+.pigment span {
+  background-image: var(--grain);
+  background-size: 240px;
+}
+.guilloche,
+.field {
+  position: absolute;
+  pointer-events: none;
+  width: 365%;
+  height: 365%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: -3;
+}
+.guilloche {
+  mask-image: radial-gradient(ellipse, transparent 15%, #000 33%, transparent 57%);
+}
+.field {
+  width: 270%;
+  height: 270%;
+  z-index: -2;
+}
+.assembly {
+  isolation: isolate;
+}
+@media (max-width: 860px) {
+  .guilloche,
+  .field {
+    max-width: 340%;
+    max-height: 340%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landscape {
+    animation: reveal-galaxy 1.35s cubic-bezier(0.18, 0.75, 0.21, 1) backwards;
+  }
+  @keyframes reveal-galaxy {
+    from {
+      opacity: 0.52;
+      filter: saturate(0.77) brightness(0.7);
+    }
+  }
+  .brand .logo {
+    animation: rise 0.8s var(--move);
+  }
+  @keyframes rise {
+    from {
+      opacity: 0.55;
+      transform: rotate(-14deg) scale(0.91);
+    }
+  }
+  .asset .track {
+    animation: lay 0.6s var(--move) backwards;
+    transform-origin: left;
+  }
+  .asset:nth-child(2) .track {
+    animation-delay: 0.05s;
+  }
+  .asset:nth-child(3) .track {
+    animation-delay: 0.1s;
+  }
+  .asset:nth-child(4) .track {
+    animation-delay: 0.15s;
+  }
+  .asset:nth-child(5) .track {
+    animation-delay: 0.2s;
+  }
+  @keyframes lay {
+    from {
+      opacity: 0.5;
+      transform: scaleX(0.3);
+    }
+  }
+  .ticket .stamped svg path {
+    stroke-dasharray: 25;
+    animation: sign 0.56s var(--move) 0.32s backwards;
+  }
+  @keyframes sign {
+    from {
+      stroke-dashoffset: 25;
+    }
+  }
+  .receipt .seal .guilloche {
+    animation: expand-print 1s var(--move) both;
+  }
+  @keyframes expand-print {
+    from {
+      transform: translate(-50%, -50%) scale(0.45) rotate(-18deg);
+      opacity: 0;
+    }
+  }
+}

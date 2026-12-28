@@ -1,30 +1,29 @@
 //! The counterexamples of `Elastic/Limits.lean`, run against the real contracts.
 use super::common::*;
-use crate::{Error, SyncOutcome};
+use crate::SyncOutcome;
 use soroban_sdk::{
     testutils::Address as _,
     token::{StellarAssetClient, TokenClient},
     Address,
 };
 
-/// `oversized_pool_stops_valuation`: one issuer's token stops syncs and mints of the whole
-/// basket. `redemption_is_always_open`: it does not stop anyone from leaving.
+/// `oversized_pool_freezes_valuation`: one issuer's token stops syncs from applying and mints
+/// of the whole basket. `redemption_is_always_open`: it does not stop anyone from leaving.
 #[test]
-fn oversized_pool_stops_valuation_but_not_redemption() {
+fn oversized_pool_freezes_valuation_but_not_redemption() {
     let world = World::new();
     let big = world.holder(98 * DOLLAR_OF_SHARES); // 49% of all shares
     let small = world.holder(2 * DOLLAR_OF_SHARES);
-    let held = world.tokens[AAPL].balance(&world.vault.address);
-    world.tokens[AAPL].faucet_mint(&world.vault.address, &(i128::MAX - held));
+    world.flood(AAPL, i128::MAX);
     for user in [&big, &small] {
         let shares = world.vault.shares_of(user);
         world.vault.redeem_shares(user, &shares, user, &world.no_min());
     }
-    // Neither a new reading nor a price collapse brings valuation back.
+    // Neither a new reading nor a price collapse brings valuation back at once.
     world.refresh_feeds();
-    assert_eq!(world.vault.try_sync_rebase(), Err(Ok(Error::MathOverflow)));
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
     world.scale_price(AAPL, 1, 1_000);
-    assert_eq!(world.vault.try_sync_rebase(), Err(Ok(Error::MathOverflow)));
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
     assert!(world.vault.try_mint_shares(&big, &1, &world.no_max()).is_err());
 }
 

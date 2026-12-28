@@ -33,7 +33,7 @@ an issuer clawing back that asset, which no contract can prevent.
 | Rebases are pro rata, to within a stroop. | `rebase_is_pro_rata` |
 | A payment never overdraws or underpays, and is exact while a raw share is worth at most one stroop (a millionfold rise from launch). Sending the full balance leaves no dust. | `payment_is_exact`, `full_payment_takes_every_share` |
 | Every weUSD can always be unwrapped, and every claim can be paid †. | `unwrap_never_blocked`, `claim_is_payable` |
-| An oracle move reaches balances only within the limits, or after 15 minutes, 2% agreement and a new observation. A trip changes no balance. | `applied_sync_was_checked`, `tripped_sync_freezes` |
+| An oracle move reaches balances only within the limits, or after 15 minutes, 2% agreement and a new observation. A trip changes no balance, and a NAV that does not fit in an `i128` always trips. | `applied_sync_was_checked`, `tripped_sync_freezes`, `overflowing_sync_trips` |
 | The middle of three samples ignores one bad print. (Which samples are used is not modelled.) | `median_filters_one_outlier` |
 
 ## What is not true
@@ -42,9 +42,10 @@ Each of these is a proved counterexample in [`Elastic/Limits.lean`](Elastic/Limi
 The first four also run against the Rust contracts in
 [`recorder/limits.rs`](recorder/limits.rs).
 
-1. **One issuer can stop valuation.** If the issuer of one basket asset mints close to
-   `i128::MAX` of it to the vault, `sync_rebase` and `mint_shares` fail with `MathOverflow`
-   for the whole basket until the excess is clawed back or redeemed. Redemption stays open.
+1. **One issuer can freeze valuation.** If the issuer of one basket asset mints close to
+   `i128::MAX` of it to the vault, every `sync_rebase` trips the breaker and `mint_shares`
+   fails, for the whole basket, until the excess is clawed back or redeemed. Redemption stays
+   open.
 2. **The breaker watches prices, not quantities.** A 10-for-1 split with a lagging feed is
    accepted as calm and overstates that asset tenfold until the feed catches up.
 3. **The breaker's limits are per sync.** `n` syncs can move NAV by `1.15 ^ n`, with no minimum
@@ -63,8 +64,8 @@ not about the compiled contracts. That one file is what to review. Evidence that
 - 480 random calls to the real contracts, replayed step by step: pools, shares, balances,
   claims, wallets and NAV all agree. Four of the twelve runs flood one asset to near
   `i128::MAX`.
-- 480 random `sync_rebase` calls, including trips, stale feeds and confirmations, replayed the
-  same way.
+- 600 random `sync_rebase` calls, including trips, stale feeds, confirmations and NAVs on both
+  sides of `i128::MAX`, replayed the same way.
 - The unit tests of `math.rs` and the published numbers of the Testnet deployment.
 
 Assumed rather than proved:
@@ -72,9 +73,12 @@ Assumed rather than proved:
 - Basket tokens move exactly the amount asked. (`mint_shares` rejects any that do not.)
 - The weUSD contract signs for its shares only inside `unwrap`.
 - "At accepted prices" is only as good as the oracle. Between a donation, split or clawback and
-  the next mint, redemption or sync, displayed balances are out of date. While NAV does not fit
-  in an `i128`, they stay frozen, and `valuation_status` does not say so.
+  the next mint, redemption or sync, displayed balances are out of date. That includes
+  `valuation_status`: a vault whose NAV has stopped fitting in an `i128` reports it from the next
+  redemption or sync on.
 
-Not covered: which samples a median feed uses (recorded feeds use `lastprice`), the admin's `confirm_pending_snapshot` and `update_asset_oracle`, authorization,
+Not covered: which samples a median feed uses (recorded feeds use `lastprice`), the stored
+`valuation_status` (the contract's own tests check it), the admin's
+`confirm_pending_snapshot` and `update_asset_oracle`, authorization,
 storage expiry, resource limits, a token contract that misbehaves when called, the Pyth adapter,
-and the V2 tranches in the roadmap, which have no code yet.
+and the V2 tranches.

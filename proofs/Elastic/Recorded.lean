@@ -8,3 +8,4 @@ import Elastic.Recorded.Breaker1
 import Elastic.Recorded.Breaker2
 import Elastic.Recorded.Breaker3
 import Elastic.Recorded.Breaker4
+import Elastic.Recorded.Breaker5

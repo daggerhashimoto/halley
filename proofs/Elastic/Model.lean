@@ -9,7 +9,8 @@ checked by Lean. It is an executable transcription of `ElasticVault`
 Accounts and assets are numbered. `step` returns `none` where the contract returns an error and
 leaves the state alone. Amounts are `Nat`: a contract call that would go negative or overflow
 fails instead of proceeding, so the model allows every run the contract does, and a few more.
-The one overflow the contract handles itself, in `redeem`, is modelled (`State.revalueOr`).
+The one overflow the contract handles itself, a NAV too large for an `i128`, is modelled in
+`redeem` (`State.revalueOr`) and in `sync`. The stored `ValuationStatus` is not.
 
 Three operations come from outside: `reprice` (any accepted oracle update, with
 *arbitrary* prices), `donate` (a plain token transfer to the vault) and `clawback`
@@ -261,9 +262,11 @@ def InBounds (accepted : Snapshot) (reading : Nat → Option (Nat × Nat)) : Pro
     l.minPrice i ≤ (candidate accepted reading).price i ∧
     (candidate accepted reading).price i ≤ l.maxPrice i
 
-/-- Every asset within its own limit, and the basket within 15%. -/
+/-- Every asset within its own limit, and the basket within 15% of a NAV that fits in an
+`i128`. -/
 def Calm (old new : Snapshot) : Prop :=
   (∀ i, i < c.assets → ¬ Deviates (old.price i) (new.price i) (l.maxDeviation i)) ∧
+  navOf c pool old.price < i128Limit ∧
   ¬ Deviates (navOf c pool old.price) (navOf c pool new.price) maxAggBps
 
 /-- `agrees_with_pending`, the delay, and `independently_observed`. -/
@@ -277,7 +280,7 @@ def Confirmed (now : Nat) (accepted : Snapshot) (p : Pending) (new : Snapshot) :
 instance (a : Snapshot) (r : Nat → Option (Nat × Nat)) : Decidable (InBounds c l a r) :=
   inferInstanceAs (Decidable (∀ i, i < c.assets → _ → _))
 instance (a b : Snapshot) : Decidable (Calm c l pool a b) :=
-  inferInstanceAs (Decidable ((∀ i, i < c.assets → _) ∧ _))
+  inferInstanceAs (Decidable ((∀ i, i < c.assets → _) ∧ _ ∧ _))
 instance (now : Nat) (a b : Snapshot) (p : Pending) : Decidable (Confirmed c l now a p b) :=
   inferInstanceAs (Decidable ((∀ i, i < c.assets → _) ∧ _ ∧ (∀ i, i < c.assets → _ → _)))
 
@@ -287,7 +290,7 @@ def sync (now : Nat) (v : Valuation) (reading : Nat → Option (Nat × Nat)) :
   let new := candidate v.accepted reading
   let apply := (Outcome.applied, Valuation.mk new (navOf c pool new.price) none)
   let trip := (Outcome.tripped, { v with pending := some ⟨new, now⟩ })
-  if InBounds c l v.accepted reading then
+  if InBounds c l v.accepted reading ∧ navOf c pool new.price < i128Limit then
     if Calm c l pool v.accepted new then apply
     else match v.pending with
       | none => trip

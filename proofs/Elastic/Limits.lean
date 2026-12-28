@@ -23,11 +23,12 @@ theorem others_mint_can_cost_a_stroop :
     (start 4 1 4 2).shown 2 = 1 ∧
     (step (cfg 2 4) (start 4 1 4 2) (.mint 0 1)).map (·.shown 2) = some 0 := by decide
 
-/-- **An oversized pool stops valuation.** AAPL trades at $200 with 7 decimals. If its issuer
-sends the vault close to the largest `i128` amount, the pool's value does not fit in an `i128`, so
-`sync_rebase` and `mint_shares` fail for the whole basket until it is clawed back. Redemption
-stays open (`redemption_is_always_open`) and balances hold (`overflow_freezes_display`). -/
-theorem oversized_pool_stops_valuation :
+/-- **An oversized pool freezes valuation.** AAPL trades at $200 with 7 decimals. If its issuer
+sends the vault close to the largest `i128` amount, the pool's value does not fit in an `i128`.
+Until it is clawed back or redeemed, every `sync_rebase` trips (`overflowing_sync_trips`) and
+`mint_shares` fails. Redemption stays open (`redemption_is_always_open`) and balances hold
+(`overflow_freezes_display`). -/
+theorem oversized_pool_freezes_valuation :
     checkedFloor (i128Limit - 1) 2000000000 (10 ^ 7) = none := by decide
 
 /-- **The breaker watches prices, not quantities.** After a 10-for-1 split whose feed still
@@ -39,7 +40,7 @@ theorem split_with_lagging_feed_is_calm :
     Calm c l (fun _ => 10 * 1000000) snap snap ∧
     navOf c (fun _ => 1000000) snap.price = 200000000 ∧
     navOf c (fun _ => 10 * 1000000) snap.price = 2000000000 := by
-  refine ⟨⟨fun _ _ => ?_, by decide⟩, by decide, by decide⟩
+  refine ⟨⟨fun _ _ => ?_, by decide, by decide⟩, by decide, by decide⟩
   show ¬ Deviates 2000000000 2000000000 1000
   decide
 

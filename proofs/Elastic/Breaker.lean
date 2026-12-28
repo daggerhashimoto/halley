@@ -16,14 +16,14 @@ theorem not_deviates_iff {old new bps : Nat} :
   rw [Nat.mul_add, Nat.add_mul, Nat.sub_mul, Nat.sub_mul]; omega
 
 /-- **A price reaches balances only by passing the breaker.** An applied sync used in-bounds
-readings, and either every move was within limits, or an earlier reading at least 15 minutes
+readings and a NAV that fits in an `i128`, and either every move was within limits, or an earlier reading at least 15 minutes
 old agrees to 2% and every asset that moved materially was observed again since. -/
 theorem applied_sync_was_checked {now : Nat} {v : Valuation}
     {reading : Nat → Option (Nat × Nat)}
     (h : (sync c l pool now v reading).1 = .applied) :
     let new := candidate v.accepted reading
     (sync c l pool now v reading).2 = ⟨new, navOf c pool new.price, none⟩ ∧
-    InBounds c l v.accepted reading ∧
+    InBounds c l v.accepted reading ∧ navOf c pool new.price < i128Limit ∧
     (Calm c l pool v.accepted new ∨ ∃ p, v.pending = some p ∧ Confirmed c l now v.accepted p new) := by
   intro new
   unfold sync at h ⊢
@@ -32,7 +32,7 @@ theorem applied_sync_was_checked {now : Nat} {v : Valuation}
   · rename_i hb
     rw [ite_eq_left hb]
     split at h
-    · rename_i hcalm; rw [ite_eq_left hcalm]; exact ⟨rfl, hb, .inl hcalm⟩
+    · rename_i hcalm; rw [ite_eq_left hcalm]; exact ⟨rfl, hb.1, hb.2, .inl hcalm⟩
     · rename_i hcalm
       rw [ite_eq_right hcalm]
       split at h
@@ -43,7 +43,7 @@ theorem applied_sync_was_checked {now : Nat} {v : Valuation}
           split at h
           · rename_i hconf
             simp only [hp, ite_eq_left hag, ite_eq_left hconf]
-            exact ⟨rfl, hb, .inr ⟨p, rfl, hconf⟩⟩
+            exact ⟨rfl, hb.1, hb.2, .inr ⟨p, rfl, hconf⟩⟩
           · cases h
         · cases h
   · cases h
@@ -73,6 +73,15 @@ theorem tripped_sync_freezes {now : Nat} {v : Valuation} {reading : Nat → Opti
         · rename_i hag; simp only [ite_eq_right hag]; exact ⟨trivial, trivial⟩
   · rename_i hb; rw [ite_eq_right hb]; exact ⟨rfl, rfl⟩
 
+/-- **A NAV that does not fit in an `i128` always trips**, whatever is pending and however long
+it has waited, so an issuer can freeze valuation but cannot make a sync fail or overflow. -/
+theorem overflowing_sync_trips {now : Nat} {v : Valuation} {reading : Nat → Option (Nat × Nat)}
+    (h : i128Limit ≤ navOf c pool (candidate v.accepted reading).price) :
+    (sync c l pool now v reading).1 = .tripped := by
+  unfold sync
+  simp only
+  rw [ite_eq_right fun hb => Nat.not_lt.2 h hb.2]
+
 /-- **Without confirmation, one sync moves NAV at most 15%** from the value of the same
 collateral at the previous prices. -/
 theorem unconfirmed_sync_is_bounded {now : Nat} {v : Valuation}
@@ -82,8 +91,8 @@ theorem unconfirmed_sync_is_bounded {now : Nat} {v : Valuation}
     let after := (sync c l pool now v reading).2.nav
     after * 10000 ≤ before * 11500 ∧ before * 8500 ≤ after * 10000 := by
   intro before after
-  obtain ⟨hv, _, hc | ⟨p, hp', _⟩⟩ := applied_sync_was_checked h
-  · obtain ⟨h1, h2⟩ := not_deviates_iff.1 hc.2
+  obtain ⟨hv, _, _, hc | ⟨p, hp', _⟩⟩ := applied_sync_was_checked h
+  · obtain ⟨h1, h2⟩ := not_deviates_iff.1 hc.2.2
     have band : ∀ a b : Nat, a * 10000 ≤ b * (10000 + maxAggBps) →
         b * 10000 ≤ a * 10000 + b * maxAggBps → a * 10000 ≤ b * 11500 ∧ b * 8500 ≤ a * 10000 := by
       intro a b; unfold maxAggBps; omega

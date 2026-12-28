@@ -1,7 +1,7 @@
 //! Records random executions of the real contracts as Lean data.
 //! Writes the file named by LEAN_VAULT_OUT; does nothing when it is unset.
 use super::common::*;
-use crate::{storage, SyncOutcome};
+use crate::SyncOutcome;
 use soroban_sdk::Address;
 use std::{fmt::Write, string::String, vec::Vec as V};
 
@@ -41,14 +41,13 @@ fn list(v: impl IntoIterator<Item = i128>) -> String {
 }
 
 fn observe(w: &World, users: &[Address]) -> String {
-    // Not `basket_state`, which fails when an asset's value overflows.
-    let reserved = w.env.as_contract(&w.vault.address, || storage::reserved_claims(&w.env).unwrap());
+    let state = w.vault.basket_state();
     let holders = || users.iter().chain([&w.weusd.address]);
     std::format!(
         "{{ custody := {}, reserved := {}, price := {}, total := {}, nav := {}, shares := {}, shown := {}, weusd := {}, supply := {}, claims := {}, wallet := {} }}",
         list(w.tokens.iter().map(|t| t.balance(&w.vault.address))),
-        list(reserved.iter()),
-        list(w.vault.snapshot_info().accepted.prices.iter()),
+        list(state.iter().map(|s| s.reserved_claims)),
+        list(state.iter().map(|s| s.price_usd)),
         w.vault.total_shares(),
         w.vault.total_supply(),
         list(holders().map(|u| w.vault.shares_of(u))),
@@ -180,7 +179,7 @@ fn run(seed: u64, steps: usize, flood: Option<usize>) -> String {
                 std::format!(".reprice {}", list(p.iter()))
             }
         };
-        if call.starts_with(".redeem") && w.vault.try_basket_state().is_err() { overflowed += 1; }
+        if call.starts_with(".redeem") && w.vault.basket_state().iter().any(|s| s.value_usd == i128::MAX) { overflowed += 1; }
         if !first { out.push_str(",\n"); }
         first = false;
         write!(out, "    ({call}, {})", observe(&w, &users)).unwrap();

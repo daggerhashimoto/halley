@@ -1,0 +1,22 @@
+[package]
+name = "elastic-vault"
+description = "eUSD: rebasing SEP-41 token over a proportional in-kind multi-asset vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-tokens = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+proptest = { workspace = true }
+num-bigint = { workspace = true }
+weusd-wrapper = { path = "../weusd-wrapper" }
+mock-rwa-faucet = { path = "../mock-rwa-faucet" }

@@ -1,0 +1,7 @@
+target/
+test_snapshots/
+proptest-regressions/
+.DS_Store
+.env
+.stellar/
+deployments/

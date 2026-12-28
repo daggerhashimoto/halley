@@ -1,0 +1,27 @@
+[package]
+name = "mock-rwa-faucet"
+description = "Testnet-only collateral tokens, one-click basket faucet and stress oracle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+# A WASM module can export each function name once, and these contracts share
+# names such as `decimals`. A WASM build therefore selects exactly one contract
+# (`make build-wasm` builds all three). Native builds always include all of them.
+[features]
+default = ["token"]
+token = []
+faucet = []
+oracle = []
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-tokens = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

@@ -80,5 +80,8 @@ Assumed rather than proved:
 Not covered: which samples a median feed uses (recorded feeds use `lastprice`), the stored
 `valuation_status` (the contract's own tests check it), the admin's
 `confirm_pending_snapshot` and `update_asset_oracle`, authorization,
-storage expiry, resource limits, a token contract that misbehaves when called, the Pyth adapter,
-and the V2 tranches.
+storage expiry, resource limits, a token contract that misbehaves when called, and the Pyth adapter.
+
+Proofs for the V2 tranches (sUSD and xBASKET) are in progress in [`Elastic/Tranche`](Elastic/Tranche).
+So far they show that the books balance and that what an sUSD share is owed never falls, except by
+less than a stroop per redemption, shared by all remaining shares.

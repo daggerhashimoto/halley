@@ -148,9 +148,10 @@ pub struct EpochBuffered {
     pub hwm_rate: i128,
 }
 
-/// Collateral fell below senior NAV, and the shortfall was written off.
+/// Collateral is worth less than sUSD is owed, so every sUSD is worth the same
+/// fraction of its claim.
 #[contractevent]
-pub struct EmergencyHaircut {
-    pub old_senior_nav_usd: i128,
-    pub new_senior_nav_usd: i128,
+pub struct SeniorShortfall {
+    pub senior_nav_usd: i128,
+    pub eff_senior_nav_usd: i128,
 }

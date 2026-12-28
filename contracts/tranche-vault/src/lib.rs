@@ -5,6 +5,8 @@
 //! epochs raise; xBASKET owns whatever collateral is left, so it takes every
 //! loss first and keeps the gains sUSD is not given. sUSD loses value only once
 //! junior is wiped out, and then every holder loses the same fraction at once.
+//! What sUSD is owed never falls, so a recovery makes it whole before xBASKET is
+//! worth anything again. Until then the vault takes no deposits.
 //!
 //! sUSD is this contract's own SEP-41 token. One ledger is authoritative for it:
 //! `shares`. A balance is `floor(shares * senior_nav / total_shares)`.
@@ -16,8 +18,7 @@
 //! loss a pending valuation holds.
 //!
 //! While eUSD is `Live`, every trade first pays sUSD its part of the gains eUSD
-//! has already accepted, so nobody can trade around a rebase. Losses are never
-//! written off that way: only `sync_epoch` does that, because it is final.
+//! has already accepted, so nobody can trade around a rebase.
 
 mod errors;
 mod events;
@@ -67,8 +68,9 @@ pub enum EpochOutcome {
     PositiveRebase = 0,
     /// sUSD unchanged; junior absorbed whatever happened.
     Buffered = 1,
-    /// Junior is gone, and sUSD was written down to the remaining collateral.
-    EmergencyHaircut = 2,
+    /// Junior is gone, and sUSD is worth less than it is owed until the
+    /// collateral recovers.
+    Shortfall = 2,
 }
 
 /// What `sync_epoch` would do now, and the senior state it would leave.
@@ -361,7 +363,7 @@ impl TrancheVault {
     // ---- Epochs ----
 
     /// Permissionless. Shares gains above the high-water mark with sUSD, lets
-    /// junior absorb a drawdown, or writes sUSD down once junior is gone.
+    /// junior absorb a drawdown, or reports a shortfall once junior is gone.
     pub fn sync_epoch(env: Env) -> Result<EpochOutcome, Error> {
         let mut pool = Pool::load_live(&env)?;
         let rate = pool.weusd_rate(&env);
@@ -389,9 +391,9 @@ impl TrancheVault {
                 hwm_rate: next.hwm_rate,
             }
             .publish(&env),
-            EpochOutcome::EmergencyHaircut => events::EmergencyHaircut {
-                old_senior_nav_usd,
-                new_senior_nav_usd: next.senior_nav_usd,
+            EpochOutcome::Shortfall => events::SeniorShortfall {
+                senior_nav_usd: next.senior_nav_usd,
+                eff_senior_nav_usd: pool.eff_senior_nav(),
             }
             .publish(&env),
         }
@@ -672,15 +674,8 @@ impl Pool {
         }
     }
 
-    /// Pays sUSD whatever `sync_epoch` would, but never writes it down. A loss may
-    /// still recover, and a trade must not make it final for everyone else.
+    /// Pays sUSD whatever `sync_epoch` would.
     fn settle(mut self, env: &Env, weusd_in: i128) -> Result<Settled, Error> {
-        if self.total_nav < self.senior.nav {
-            return Ok(Settled {
-                pool: self,
-                rebase: None,
-            });
-        }
         let usd_in = match weusd_in {
             1.. => self.usd_value(env, weusd_in),
             _ => 0,
@@ -711,9 +706,8 @@ impl Pool {
 
     // ---- Valuation ----
 
-    /// What sUSD is worth. Capping at the collateral here, instead of waiting for
-    /// an epoch to write the loss off, means early redeemers cannot exit at par
-    /// and leave the shortfall to everyone else.
+    /// What sUSD is worth. Capping at the collateral means early redeemers cannot
+    /// exit at par and leave the shortfall to everyone else.
     fn eff_senior_nav(&self) -> i128 {
         self.senior.nav.min(self.total_nav)
     }
@@ -856,8 +850,8 @@ impl Pool {
         let Senior { nav, hwm_rate, .. } = self.senior;
         if self.total_nav < nav {
             return Ok(EpochPreview {
-                outcome: EpochOutcome::EmergencyHaircut,
-                senior_nav_usd: self.total_nav,
+                outcome: EpochOutcome::Shortfall,
+                senior_nav_usd: nav,
                 hwm_rate,
             });
         }

@@ -166,12 +166,10 @@ impl Model {
         paid > 0
     }
 
-    /// The pool as a trade finds it: gains paid, losses left open.
+    /// The pool as a trade finds it, with gains paid.
     fn settled(&self, incoming: i128) -> Self {
         let mut settled = self.clone();
-        if self.total_nav() >= self.senior_nav {
-            settled.pay_senior(incoming);
-        }
+        settled.pay_senior(incoming);
         settled
     }
 
@@ -192,8 +190,7 @@ impl Model {
     fn sync_epoch(&mut self) -> EpochOutcome {
         let nav = self.total_nav();
         if nav < self.senior_nav {
-            self.senior_nav = nav;
-            EpochOutcome::EmergencyHaircut
+            EpochOutcome::Shortfall
         } else if self.pay_senior(0) {
             EpochOutcome::PositiveRebase
         } else {

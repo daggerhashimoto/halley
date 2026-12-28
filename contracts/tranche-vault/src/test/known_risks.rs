@@ -1,43 +1,20 @@
 //! Value transfers the specified design allows.
 //!
 //! These tests pin and price them; they do not endorse them. All of them come
-//! from trades executing at a NAV that is older, or an epoch that lands later,
-//! than somebody would like. If the design changes, these are the tests to update.
+//! from trades executing at a NAV that is older than somebody would like. If the
+//! design changes, these are the tests to update.
 
 use elastic_vault::{SyncOutcome, CONFIRM_DELAY_SECS};
 use soroban_sdk::Address;
 
 use super::common::*;
-use crate::{EpochOutcome, Error};
+use crate::Error;
 
 /// $100 / $50 of seed, plus Bob with another $50 of xBASKET.
 fn world_with_bob() -> (World, Address) {
     let world = World::new();
     let bob = world.junior_holder(50 * DOLLAR);
     (world, bob)
-}
-
-/// Anyone can run the epoch at the bottom of a crash. sUSD's loss becomes
-/// permanent, and the recovery goes to xBASKET holders who were at zero.
-#[test]
-fn an_epoch_at_the_bottom_hands_the_recovery_to_junior() {
-    let run = |epoch_at_the_bottom: bool| {
-        let world = World::seeded(100 * DOLLAR, 35 * DOLLAR);
-        let alice = world.senior_holder(10 * DOLLAR);
-        world.move_equities(-8_000);
-        assert_eq!(world.vault.tranche_state().junior_nav_usd, 0);
-        if epoch_at_the_bottom {
-            assert_eq!(world.vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
-        }
-        world.move_equities(40_000);
-        (
-            world.vault.balance(&alice),
-            world.vault.tranche_state().junior_nav_usd,
-        )
-    };
-    // $145 of collateral falls to $98.60 behind $110 of sUSD, then recovers in full.
-    assert_eq!(run(false), (10 * USD, 35 * USD));
-    assert_eq!(run(true), (8_9636363, 46_4000000));
 }
 
 /// `Live` describes eUSD's last sync, not its age. While new quotes are waiting,

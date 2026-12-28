@@ -174,17 +174,14 @@ fn collateral_worth_nothing_blocks_trades_but_not_share_transfers() {
     );
     vault.transfer_shares(&user, &world.admin, &DOLLAR);
 
-    // Writing sUSD down to zero is final: a recovery then belongs to junior.
-    assert_eq!(vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
+    // sUSD's claim outlives even that: a full recovery makes everyone whole.
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Shortfall);
     world.weusd.set_price(&USD, &DOLLAR);
     let state = vault.tranche_state();
-    assert_eq!((state.senior_nav_usd, state.junior_nav_usd), (0, 152 * USD));
-    assert!(!state.mint_senior_allowed && state.redeem_junior_allowed);
-    assert_eq!(state.cr_bps, u32::MAX);
-    assert_eq!(
-        vault.try_mint_senior(&user, &DOLLAR, &0),
-        Err(Ok(Error::SeniorInsolvent))
-    );
+    assert_eq!(state.senior_nav_usd, 102 * USD);
+    assert_eq!(state.junior_nav_usd, 50 * USD);
+    assert_eq!(vault.balance(&user), USD);
+    vault.mint_senior(&user, &DOLLAR, &0);
 }
 
 /// The mark and a further rise are both so large that their product with sUSD's

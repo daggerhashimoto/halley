@@ -186,10 +186,8 @@ fn every_operation_fits_in_one_transaction() {
     bench.measure("redeem_senior, insolvent", |world| {
         world.vault.redeem_senior(&alice, &DOLLAR, &alice, &1)
     });
-    let outcome = bench.measure("sync_epoch, emergency haircut", |world| {
-        world.vault.sync_epoch()
-    });
-    assert_eq!(outcome, EpochOutcome::EmergencyHaircut);
+    let outcome = bench.measure("sync_epoch, shortfall", |world| world.vault.sync_epoch());
+    assert_eq!(outcome, EpochOutcome::Shortfall);
     bench.measure("redeem_senior_all", |world| {
         world.vault.redeem_senior_all(&alice, &alice, &1)
     });

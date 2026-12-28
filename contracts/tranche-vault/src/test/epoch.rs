@@ -197,7 +197,7 @@ fn a_black_swan_is_shared_equally_before_any_epoch_runs() {
     vault.redeem_senior_all(&alice, &alice, &0);
     assert!((9_8999999..=9_9000000).contains(&world.weusd_value(&alice)));
     assert!((9_8999999..=9_9000000).contains(&vault.balance(&dave)));
-    assert_eq!(vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Shortfall);
     assert!((9_8999999..=9_9000000).contains(&vault.balance(&dave)));
     vault.redeem_senior_amount(&dave, &vault.balance(&dave), &dave, &0);
     assert!((9_8999998..=9_9000000).contains(&world.weusd_value(&dave)));
@@ -219,42 +219,79 @@ fn an_insolvent_pool_refuses_new_money() {
     );
     assert_eq!(vault.try_mint_junior(&user, &DOLLAR, &0), junior_insolvent);
 
-    let old_senior_nav_usd = vault.tranche_state().senior_nav_usd;
-    assert_eq!(vault.sync_epoch(), EpochOutcome::EmergencyHaircut);
-    let haircut = events::EmergencyHaircut {
-        old_senior_nav_usd,
-        new_senior_nav_usd: 99 * USD,
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Shortfall);
+    let shortfall = events::SeniorShortfall {
+        senior_nav_usd: 100 * USD,
+        eff_senior_nav_usd: 99 * USD,
     };
     assert_eq!(
         world.env.events().all(),
-        std::vec![haircut.to_xdr(&world.env, &vault.address)]
+        std::vec![shortfall.to_xdr(&world.env, &vault.address)]
     );
-    // The write-down is final, but the pool is still at exactly 100%.
-    assert_eq!(vault.tranche_state().cr_bps, 10_000);
-    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+
+    // A partial recovery belongs to sUSD, and the pool stays closed to new money.
+    world.move_equities(1_000);
+    assert_eq!(vault.total_supply(), 99_9000000);
+    assert_eq!(vault.tranche_state().junior_nav_usd, 0);
     assert_eq!(
         vault.try_mint_senior(&user, &DOLLAR, &0),
-        Err(Ok(Error::CollateralRatioTooLow))
+        Err(Ok(Error::SeniorInsolvent))
     );
     assert_eq!(vault.try_mint_junior(&user, &DOLLAR, &0), junior_insolvent);
 
     // Junior reopens once collateral is worth more than sUSD is owed.
     world.move_equities(1_000);
     let state = vault.tranche_state();
-    assert_eq!(state.senior_nav_usd, 99 * USD);
+    assert_eq!(state.eff_senior_nav_usd, 100 * USD);
     assert!(state.junior_nav_usd > 0);
+    assert_eq!(
+        vault.try_mint_senior(&user, &DOLLAR, &0),
+        Err(Ok(Error::CollateralRatioTooLow))
+    );
     vault.mint_junior(&user, &DOLLAR, &0);
 }
 
+/// Running epochs at the bottom of a crash changes nothing for anyone.
 #[test]
-fn a_recovery_before_any_epoch_cancels_the_haircut() {
-    let Demo { world, alice, .. } = demo();
-    let vault = &world.vault;
-    world.move_equities(-8_500);
-    assert_eq!(vault.balance(&alice), 9_9000000);
-    world.move_equities(5_000);
-    assert_eq!(vault.balance(&alice), 10 * USD);
-    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+fn a_recovery_makes_senior_whole_first_whether_or_not_epochs_ran() {
+    let run = |epochs_during_the_crash: bool| {
+        let world = World::seeded(100 * DOLLAR, 40 * DOLLAR);
+        let vault = &world.vault;
+        let alice = world.senior_holder(10 * DOLLAR);
+        let dave = world.senior_holder(10 * DOLLAR);
+        let sync = || {
+            if epochs_during_the_crash {
+                assert_eq!(
+                    vault.preview_sync_epoch().senior_nav_usd,
+                    vault.tranche_state().senior_nav_usd
+                );
+                assert_eq!(vault.sync_epoch(), EpochOutcome::Shortfall);
+            }
+        };
+        world.move_equities(-8_000);
+        sync();
+        // Leaving now settles for less, and does not cost those who stay.
+        let share = vault.balance(&alice);
+        vault.redeem_senior_all(&dave, &dave, &0);
+        assert!((share - 1..=share).contains(&vault.balance(&alice)));
+        world.move_equities(1_000);
+        sync();
+        let partly = vault.tranche_state();
+        assert_eq!(partly.junior_nav_usd, 0);
+        assert!(vault.balance(&alice) > share);
+        world.move_equities(40_000);
+        let state = vault.tranche_state();
+        (
+            vault.balance(&alice),
+            partly.eff_senior_nav_usd,
+            state.senior_nav_usd,
+            state.junior_nav_usd,
+        )
+    };
+    let left_alone = run(false);
+    assert_eq!(left_alone.0, 10 * USD);
+    assert!(left_alone.3 > 40 * USD);
+    assert_eq!(run(true), left_alone);
 }
 
 #[test]

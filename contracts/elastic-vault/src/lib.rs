@@ -54,6 +54,7 @@ pub struct AssetState {
     /// Accepted price, 7-decimal USD.
     pub price_usd: i128,
     pub price_obs_ts: u64,
+    /// `i128::MAX` when the actual value does not fit.
     pub value_usd: i128,
 }
 
@@ -199,9 +200,10 @@ impl ElasticVault {
 
     /// Burns `shares_in` for `floor(pool_i * shares_in / total)` of every asset.
     ///
-    /// Always open: ignores the mint pause, the breaker, and every oracle. A leg
-    /// whose transfer fails becomes a `claim` for `to` instead of blocking the
-    /// others. Returns the amounts owed, whether delivered or claimable.
+    /// Always open: ignores the mint pause, the breaker, and every oracle, and
+    /// does not need NAV to be representable. A leg whose transfer fails becomes
+    /// a `claim` for `to` instead of blocking the others. Returns the amounts
+    /// owed, whether delivered or claimable.
     pub fn redeem_shares(
         env: Env,
         user: Address,
@@ -354,7 +356,8 @@ impl ElasticVault {
         })
     }
 
-    /// The reading awaiting confirmation while the breaker is tripped.
+    /// The reading awaiting confirmation while the breaker is tripped. `None` if
+    /// a redemption froze the valuation or the admin replaced the oracle.
     pub fn pending_snapshot(env: Env) -> Option<PendingSnapshot> {
         storage::pending(&env)
     }
@@ -380,7 +383,15 @@ impl ElasticVault {
                 reserved_claims: pool.reserved.get_unchecked(index),
                 price_usd,
                 price_obs_ts: accepted.obs_ts.get_unchecked(index),
-                value_usd: math::usd_value(&env, pool_balance, price_usd, asset.token_decimals)?,
+                value_usd: match math::usd_value(
+                    &env,
+                    pool_balance,
+                    price_usd,
+                    asset.token_decimals,
+                ) {
+                    Err(Error::MathOverflow) => i128::MAX,
+                    value => value?,
+                },
             });
         }
         Ok(states)
@@ -612,7 +623,16 @@ fn redeem(
     }
     storage::set_shares(env, &user, math::sub(owned, shares)?);
     storage::set_total_shares(env, math::sub(pool.total_shares, shares)?);
-    storage::set_nav(env, pool.nav(env)?);
+    // An issuer can credit the vault with so much of its asset that NAV no longer
+    // fits in an `i128`. That must not block exits, so the value per share
+    // freezes instead, rounded in favor of the shares that remain.
+    match pool.nav(env) {
+        Err(Error::MathOverflow) => {
+            storage::set_nav(env, math::sub(storage::nav(env)?, nominal)?);
+            oracle::freeze(env)?;
+        }
+        nav => storage::set_nav(env, nav?),
+    }
     storage::extend_instance(env);
 
     let vault = env.current_contract_address();

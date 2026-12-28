@@ -13,7 +13,7 @@ const protocol = await readProtocol();
 const { basket, supply, totalShares, accepted, live, ledger, status, pending } = protocol;
 assert.ok(ledger > 0);
 assert.ok(protocol.lockedSeed > 0n && protocol.lockedSeed <= totalShares);
-assert.equal(status === "CircuitBreakerTripped", !!pending);
+if (pending) assert.equal(status, "CircuitBreakerTripped");
 assert.equal(typeof protocol.mintPaused, "boolean");
 assert.equal(accepted.prices.length, symbols.length);
 assert.equal(accepted.obs_ts.reduce((a, b) => a < b ? a : b), protocol.minObs);

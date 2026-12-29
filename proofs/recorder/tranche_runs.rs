@@ -388,7 +388,11 @@ impl<'a> Run<'a> {
             random(&mut self);
         }
         self.calls.truncate(CALLS);
-        format!("  {{ launch := {}, calls := [\n{}] }}", self.launch, self.calls.join(",\n"))
+        format!(
+            "  {{ launch := {}, calls := [\n{}] }}",
+            self.launch,
+            self.calls.join(",\n")
+        )
     }
 
     fn count(&mut self, what: impl Into<String>) {
@@ -514,9 +518,11 @@ impl<'a> Run<'a> {
     // ---- The vault ----
 
     fn mint_senior(&mut self, u: usize, weusd: i128) -> bool {
-        let most = self.note_the_limit("mint_senior", weusd, |run, weusd| {
-            flat(run.vault.try_preview_mint_senior(&weusd))
-        });
+        let most = self.note_the_limit(
+            "mint_senior",
+            weusd,
+            |run, weusd| flat(run.vault.try_preview_mint_senior(&weusd)),
+        );
         if self.settled().owes_last_step() {
             let refused = flat(self.vault.try_preview_mint_senior(&weusd));
             if refused == Err(Failure::Code(29)) {
@@ -555,9 +561,11 @@ impl<'a> Run<'a> {
     }
 
     fn redeem_junior(&mut self, u: usize, xbasket: i128, to: usize) -> bool {
-        let most = self.note_the_limit("redeem_junior", xbasket, |run, xbasket| {
-            flat(run.vault.try_preview_redeem_junior(&xbasket))
-        });
+        let most = self.note_the_limit(
+            "redeem_junior",
+            xbasket,
+            |run, xbasket| flat(run.vault.try_preview_redeem_junior(&xbasket)),
+        );
         let by_difference = self.settled().covered_by_difference(xbasket);
         let (user, to_) = (&self.who[u], &self.who[to]);
         let result = flat(self.vault.try_redeem_junior(user, &xbasket, to_, &0));
@@ -869,11 +877,7 @@ impl<'a> Run<'a> {
 
     /// A user, or now and then the vault.
     fn recipient(&mut self) -> usize {
-        if self.rng.below(12) == 0 {
-            VAULT
-        } else {
-            self.user()
-        }
+        if self.rng.below(12) == 0 { VAULT } else { self.user() }
     }
 
     /// The most that `preview` accepts, up to `most`.
@@ -1050,8 +1054,9 @@ fn observe(
     who: &[Address],
 ) -> Obs {
     let state = vault.tranche_state();
-    let users =
-        |view: &dyn Fn(&Address) -> i128| -> V<i128> { who[..USERS].iter().map(view).collect() };
+    let users = |view: &dyn Fn(&Address) -> i128| -> V<i128> {
+        who[..USERS].iter().map(view).collect()
+    };
     let susd = users(&|user| vault.shares_of(user));
     let junior = users(&|user| xbasket.balance(user));
     let sum = |locked: i128, held: &[i128]| held.iter().fold(locked, |sum, x| sum + x);
@@ -1286,7 +1291,8 @@ fn storm(tally: &mut Tally) -> String {
 /// The collateral drops to nothing, then to a few stroops, and comes back.
 fn worthless(tally: &mut Tally) -> String {
     let unit = (USD, DOLLAR);
-    let mut run = Run::scripted(9, unit, [0, 70 * DOLLAR, 30 * DOLLAR + 1], 50 * DOLLAR, tally);
+    let mut run =
+        Run::scripted(9, unit, [0, 70 * DOLLAR, 30 * DOLLAR + 1], 50 * DOLLAR, tally);
     run.mint_senior(0, 6 * DOLLAR + 1);
     run.mint_junior(1, 5 * DOLLAR);
     run.price(0, DOLLAR);
@@ -1401,8 +1407,17 @@ fn wild_prices(tally: &mut Tally) -> String {
     // A deposit of 1.9 stroops counts as one, and two would release the gain. The fractions of a
     // stroop in the collateral and in the deposit are not added up.
     run.mint_junior(1, 19);
-    let factors =
-        [(1, 1_000), (1, 10), (2, 3), (99, 100), (101, 100), (13, 10), (3, 1), (10, 1), (1_000, 1)];
+    let factors = [
+        (1, 1_000),
+        (1, 10),
+        (2, 3),
+        (99, 100),
+        (101, 100),
+        (13, 10),
+        (3, 1),
+        (10, 1),
+        (1_000, 1),
+    ];
     run.finish(|run| run.trade_or_scale(&factors))
 }
 
@@ -1411,7 +1426,8 @@ fn wild_prices(tally: &mut Tally) -> String {
 fn squeezed(tally: &mut Tally) -> String {
     let seeds = [0, 52 * DOLLAR + 3, 8 * DOLLAR];
     let per_raw = 1_000 * DOLLAR;
-    let mut run = Run::scripted(41, (1_000 * USD + 950, per_raw), seeds, 300 * DOLLAR, tally);
+    let mut run =
+        Run::scripted(41, (1_000 * USD + 950, per_raw), seeds, 300 * DOLLAR, tally);
     run.mint_junior(1, 6 * DOLLAR + 1);
     let most = run.most_senior(0);
     run.mint_senior(0, most + 1);

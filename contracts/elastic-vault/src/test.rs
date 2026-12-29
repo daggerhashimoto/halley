@@ -6,6 +6,7 @@ mod common;
 mod math;
 mod properties;
 mod redemption;
+mod redstone;
 mod setup;
 mod token;
 mod wrapper;

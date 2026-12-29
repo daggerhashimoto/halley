@@ -31,7 +31,7 @@ The accounting is [proved in Lean](proofs/README.md), and its known limits are l
 
 The basket started at 55% deJAAA (AAA-rated CLOs), 25% deJTRSY (US Treasury bills), 12% CETES
 (Mexican Treasury bills) and 8% XAUM (gold). The tokens are mocks, and anyone can change the
-simulated prices.
+simulated prices. On Mainnet, all four prices will come from [RedStone](https://www.redstone.finance).
 
 | Contract | Address |
 | --- | --- |

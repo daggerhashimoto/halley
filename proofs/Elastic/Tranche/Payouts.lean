@@ -5,7 +5,7 @@ import Elastic.Tranche.Books
 A gain is safe once it is paid. Until then a fall in price cancels it: see
 `Limits.a_gain_nobody_collects_is_lost_in_a_fall`. While eUSD is `Live` and one weUSD costs less
 than a third of the sUSD seed, trades can keep no more than the last step of a rise from being paid:
-see `Elastic.Tranche.Coverage`, which also excludes prices of a single stroop.
+see `Elastic.Tranche.Coverage`, which also excludes a launch at a price below two stroops.
 -/
 namespace Elastic.Tranche
 
@@ -367,10 +367,10 @@ theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s
 /-- **While the price stays the same, trades can delay a payout and shave a little off it, but not
 cancel it** for the sUSD that stays. Let anyone trade in any way while eUSD is `Live`. Once the
 collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
-to at least what `mark_never_outruns_payment` says for the whole rise. From launch, and with
-one weUSD between two stroops and a third of the sUSD seed's dollars,
-`no_order_of_trades_holds_back_a_payout` says so for all but the last step of the rise,
-with no condition on the collateral. -/
+to at least what `mark_never_outruns_payment` says for the whole rise. If one weUSD cost at least
+two stroops at launch and costs less than about a third of the sUSD seed,
+`no_order_of_trades_holds_back_a_payout` says so for all but the last step of the rise, with no
+condition on the collateral. -/
 theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : State}
     {ops : List Op} (h : Inv c s) (hlive : s.live = true) (hrise : s.mark ≤ s.rate)
     (hops : ∀ op, op ∈ ops → op.isInternal = true) (hr : run c s ops = some s')

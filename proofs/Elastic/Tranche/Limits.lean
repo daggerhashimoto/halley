@@ -260,6 +260,19 @@ theorem xbasket_can_be_locked_in :
     by decide +kernel, redeemJunior_refused (by decide +kernel) (by decide +kernel),
     by decide +kernel⟩
 
+/-- **New sUSD can lock xBASKET in again after a rise.** From the limit the price rises by 28%, sUSD is
+paid, and Bob could redeem $1 of xBASKET. Then Eve mints $86.40 of sUSD, which takes the collateral
+back to 135%, and nobody can redeem any. -/
+theorem xbasket_can_be_locked_in_again_after_a_rise :
+    ∃ s s', run cfg launch (downToTheLimit ++ [priceIs 12800000, .syncEpoch]) = some s ∧
+      (step cfg s (.redeemJunior bob one bob)).isSome = true ∧
+      run cfg s (buysSusd eve (67 * one + one / 2)) = some s' ∧
+      s'.nav = 320 * usd ∧ s'.total = 432 * usd ∧
+      ∀ u k to, step cfg s' (.redeemJunior u k to) = none :=
+  ⟨_, _, rfl, by decide +kernel, rfl, by decide +kernel, by decide +kernel,
+    redeemJunior_refused_at_the_limit (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel)⟩
+
 /-- **An sUSD exit can cost the others a stroop.** Alice redeems 1,999,999 raw shares, worth just
 under two stroops. She is paid one, but sUSD's claim falls by two, so the claim of each remaining
 share falls a little, and Bob's displayed $20 becomes $19.9999999. -/

@@ -75,8 +75,9 @@ important first. Those marked ‡ also run against the Rust contracts, in
    the collateral is at or below 135% (`xbasket_can_be_locked_in` ‡) and while eUSD is not `Live`
    (`xbasket_cannot_leave_while_eusd_is_not_live`). At exactly 135% rounding can let a stroop out.
    At or below 135% xBASKET can still be bought.
-   - Anyone can cause this by minting enough sUSD, for no more than rounding and fees, and can do it
-     again after each rise. From 150% it takes new sUSD worth 43% of the sUSD there is.
+   - Anyone can cause this by minting enough sUSD, and again after a rise
+     (`xbasket_can_be_locked_in_again_after_a_rise`). From 150% it takes new sUSD worth 43% of the
+     sUSD there is. Minting and redeeming it costs little more than rounding and fees.
    - A fall causes it too: 10% from 150%. Paid gains use up cover, so a rise that later reverses
      can as well.
    - Whoever leaves first uses up the room. At 150% only 30% of the xBASKET can leave.

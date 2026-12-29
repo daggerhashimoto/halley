@@ -253,7 +253,7 @@ async function redeemAll(owner) {
 async function unwrap(owner) {
   const { page } = owner;
   await trade(page, "Wrap");
-  if (await btn(page, "Switch to unwrap").isVisible()) await btn(page, "Switch to unwrap").click();
+  await page.getByRole("radio", { name: "Unwrap", exact: true }).check();
   await page.getByLabel("You unwrap", { exact: true }).waitFor();
   await btn(page, "Max").click();
   await btn(page, "Review unwrap").click();

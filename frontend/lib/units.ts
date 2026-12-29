@@ -134,6 +134,15 @@ export function quantity(value: bigint, decimals = USD) {
   return (value < 0n ? "−" : "") + summarize(magnitude, decimals, digits);
 }
 
+// Unwrapping releases shares even when their current eUSD value rounds below one stroop.
+export function wrapOutput(shares: bigint, vault: SharePrice, unwrap: boolean, exact = false) {
+  const value = unwrap ? assetsFor(shares, vault) : shares;
+  if (shares > 0n && !value) return "<0.0000001 eUSD";
+  const amount = (exact ? formatUnits : quantity)(value, unwrap ? USD : SHARES);
+  const approximate = !exact && !amount.startsWith("<");
+  return (approximate ? "≈ " : "") + amount + (unwrap ? " eUSD" : " weUSD");
+}
+
 // A pack worth $100 can mint a fraction of a cent less after per-token
 // rounding. Max still fills the precise limit, even when the estimate says ≈ 100.
 export function mintEstimate(value: bigint, decimals = USD) {

@@ -149,9 +149,6 @@ input:focus + .full-amount { visibility: hidden; }
   .unit-switch input:focus-visible + span { outline: 2px dashed CanvasText; outline-offset: 2px; }
 }
 .conversion { color: var(--accent); font-size: var(--detail); text-wrap: pretty; overflow-wrap: anywhere; }
-.rate-line { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: var(--detail); padding: 18px 0 6px; flex-wrap: wrap; color: var(--muted); }
-.rate-line span { display: inline-flex; align-items: center; gap: 6px; }
-.rate-line strong { color: var(--ink); font-weight: 510; }
 .faucet-row {
   display: flex; justify-content: center; align-items: center; gap: 0 10px; flex-wrap: wrap; color: var(--muted);
   font-size: var(--detail); border-top: 1px solid var(--rule); margin: 12px 0 -10px;
@@ -169,14 +166,6 @@ input:focus + .full-amount { visibility: hidden; }
 .zap-route { margin: 8px 0 10px; padding: 4px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .zap-route .pair { min-height: 36px; border: 0; }
 .zap-route small { font-size: .78rem; color: var(--muted); }
-.direction { display: flex; gap: 16px; align-items: center; margin: 15px 0 -10px; }
-.direction:before, .direction:after { content: ""; height: 1px; flex: 1; background: var(--rule); }
-.direction .icon-button {
-  display: inline-flex; width: auto; height: auto; min-height: var(--target); gap: 8px; padding: 7px 15px;
-  background: var(--light); border: 1px solid var(--stroke); border-radius: 24px; color: var(--accent);
-  font-size: var(--caption); font-weight: 600;
-}
-.direction .icon-button:hover { border-color: var(--accent); }
 .address-field { display: block; margin-top: 21px; font-size: .875rem; color: var(--ink2); }
 .address-field input[aria-invalid=true] { border-color: var(--loss); }
 .address-field input { display: block; color: var(--ink); font-size: 16px; width: 100%; padding: 14px; background: #070c1d6e; border-radius: 10px; border: 1px solid var(--stroke); margin-top: 7px; }

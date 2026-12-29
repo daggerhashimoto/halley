@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { assets, symbols, type Action, type Balances, type FollowUp, type Protocol, type TradeContext, type Wallet } from "@/lib/model";
-import { assetsFor, dollarValue, formatUnits, quantity, SHARES, sharesFor, shortId, USD } from "@/lib/units";
+import { assetsFor, dollarValue, formatUnits, quantity, SHARES, sharesFor, shortId, USD, wrapOutput } from "@/lib/units";
 import { syncExplanation } from "@/lib/simulation";
 import { epochExplanation } from "@/lib/risk";
 import { Breakdown, Pair, PrecisionToggle } from "./instruments";
@@ -130,12 +130,19 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
     case "unwrap": {
       const unwrap = action.method === "unwrap";
       const shares = action.method === "wrap_amount" ? sharesFor(action.amount, vault, "wrap", balances) : action.amount;
+      const unit = unwrap ? "weUSD" : action.method === "wrap_amount" ? "eUSD" : "eUSD shares";
       return <>
-        <Pair label={unwrap ? "You unwrap" : "You wrap"}>{fmt(action.amount, action.method === "wrap_amount" ? USD : SHARES)} {unwrap ? "weUSD" : action.method === "wrap_amount" ? "eUSD" : "shares"}</Pair>
-        <Pair label="You receive">{fmt(shares, SHARES)} {unwrap ? "eUSD shares" : "weUSD"}</Pair>
-        <Pair label="Current value">{fmt(assetsFor(shares, vault))} eUSD</Pair>
-        <p className="help">One weUSD holds one share. {action.method === "wrap_amount" && assetsFor(shares, vault) !== action.amount &&
-          "Rounding can leave a small amount of eUSD in your wallet. "}The eUSD value depends on the rate at execution.</p>
+        <div className="order-hero wrap-review"><Coin symbol={unwrap ? "eUSD" : "weUSD"} size={46} />
+          <div>{wrapOutput(shares, vault, unwrap, exact)}
+            <small>{unwrap ? "Unwrap" : "Wrap"} {fmt(action.amount, action.method === "wrap_amount" ? USD : SHARES)} {unit}</small>
+          </div>
+        </div>
+        <Pair label="Exchange rate">1 weUSD ≈ {fmt(vault.rate)} eUSD</Pair>
+        {exact && <Pair label={unwrap ? "Shares returned" : "Shares wrapped"}>{fmt(shares, SHARES)}</Pair>}
+        <p className="help">{action.method === "wrap_amount" && assetsFor(shares, vault) !== action.amount &&
+          "Rounding can leave a small amount of eUSD in your wallet. "}
+          {unwrap ? "Your eUSD balance will follow the basket." : "Your weUSD token count will stay fixed."}
+          {" "}The final eUSD value uses the rate when the transaction runs.</p>
       </>;
     }
     case "transfer":

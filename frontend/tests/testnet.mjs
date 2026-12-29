@@ -5,7 +5,7 @@ import { assets, contracts, reference, riskSplit, zapper, zapTargets, epochs, fe
 import { readRisk, previewRisk, previewEpoch, readBalances, readMarket, readPriceRules, readProtocol, preview, previewSync } from "../lib/read.ts";
 import { integer, value } from "../lib/rpc.ts";
 import { contractCall } from "../lib/transactions.ts";
-import { assetsFor, estimateBasket, formatUnits, ONE_SHARE, SHARES, USD } from "../lib/units.ts";
+import { assetsFor, DOLLAR, estimateBasket, formatUnits, ONE_SHARE, SHARES, sharesFor, USD } from "../lib/units.ts";
 import { examples, previewBasket, previewWallet } from "../lib/simulation.ts";
 import { quoteZapInForUsdc, quoteZapOut } from "../lib/zapper.ts";
 
@@ -30,6 +30,13 @@ for (const [symbol, id] of [["eUSD", vault], ["weUSD", weUsd], ...Object.entries
   assert.equal(decimals, symbol === "weUSD" ? SHARES : symbol === "eUSD" ? USD : assets[symbol].decimals);
 }
 assert.equal(await value(weUsd, "asset"), vault);
+for (const amount of [1n, DOLLAR, 50n * DOLLAR + 1n]) {
+  const wrapped = await value(weUsd, "convert_to_shares", integer(amount));
+  assert.equal(wrapped, sharesFor(amount, protocol, "wrap"));
+  if (wrapped) assert.equal(await value(weUsd, "convert_to_assets", integer(wrapped)), assetsFor(wrapped, protocol));
+}
+assert.equal(await value(weUsd, "convert_to_assets", integer(1n)), assetsFor(1n, protocol));
+console.log("Verified wrap and unwrap rounding against the deployed wrapper at", formatUnits(protocol.rate), "eUSD per weUSD.");
 assert.equal(await value(stressOracle, "decimals"), 14);
 assert.equal(await value(vault, "assets_from_shares", integer(ONE_SHARE)), protocol.rate);
 const market = await readMarket();

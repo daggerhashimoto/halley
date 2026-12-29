@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { zapTargets, type ZapTarget } from "@/lib/model";
 import { quantity, SHARES, USD } from "@/lib/units";
 import { TokenArt } from "@/velorum/marks";
@@ -91,6 +91,51 @@ function PositionSeal({ token }: { token: ZapTarget }) {
   </div>;
 }
 
+type PositionChoice = {
+  token: ZapTarget;
+  name: string;
+  description: ReactNode;
+  explanation: ReactNode;
+};
+
+function PositionPicker({ label, choices, target, onChange, hideLabel }: {
+  label: string;
+  choices: readonly PositionChoice[];
+  target: ZapTarget;
+  onChange: (token: ZapTarget) => void;
+  hideLabel?: boolean;
+}) {
+  const id = useId();
+  return <div className="vault-positions" data-position={target}>
+    <div id={id} className={hideLabel ? "sr-only" : "position-label"}>{label}</div>
+    <div className="zap-targets" role="radiogroup" aria-labelledby={id}>
+      {choices.map(({ token, name, description }) =>
+        <label key={token} className="vault-option" data-position={token} onPointerMove={event => {
+          if (event.pointerType !== "mouse") return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--spot-x", event.clientX - rect.left + "px");
+          event.currentTarget.style.setProperty("--spot-y", event.clientY - rect.top + "px");
+        }}>
+          <input type="radio" name={id} value={token} checked={target === token}
+            aria-label={name} aria-describedby={id + token} onChange={() => onChange(token)} />
+          <span className="option-content">
+            <span className="option-name"><Coin symbol={token} size={22} />{name}<Icon name="check" size={16} /></span>
+            <span id={id + token} className="option-purpose">{description}</span>
+          </span>
+        </label>)}
+    </div>
+    <div className="position-lesson">
+      {/* Size the shared space to the longest explanation, keeping the quote and submit button still. */}
+      <div className="position-explanations" aria-live="polite" aria-atomic="true">
+        {choices.map(({ token, explanation }) => <div key={token} aria-hidden={target !== token}>
+          {explanation}
+        </div>)}
+      </div>
+      <PositionSeal token={target} />
+    </div>
+  </div>;
+}
+
 export function VaultPositions({ mint, target, holdings, balancesFailed, riskFailed, onChange }: {
   mint: boolean;
   target: ZapTarget;
@@ -99,39 +144,40 @@ export function VaultPositions({ mint, target, holdings, balancesFailed, riskFai
   riskFailed: boolean;
   onChange: (token: ZapTarget) => void;
 }) {
-  const id = useId();
-  return <div className="vault-positions" data-position={target}>
-    <div id={id} className="position-label">{mint ? "Choose your position" : "Choose what to redeem"}</div>
-    <div className="zap-targets" role="radiogroup" aria-labelledby={id}>
-      {zapTargets.map(token => {
-        const balance = holdings?.[token];
-        const unavailable = token === "sUSD" || token === "xBASKET" ? riskFailed : balancesFailed;
-        const label = !holdings ? positions[token].purpose :
-          balance !== undefined ? quantity(balance, token === "eUSD" ? USD : SHARES) + (token === "sUSD" ? " shares" : "") + " available" :
-          unavailable ? "Balance unavailable" : "Reading balance…";
-        return <label key={token} className="vault-option" data-position={token} onPointerMove={event => {
-          if (event.pointerType !== "mouse") return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          event.currentTarget.style.setProperty("--spot-x", event.clientX - rect.left + "px");
-          event.currentTarget.style.setProperty("--spot-y", event.clientY - rect.top + "px");
-        }}>
-          <input type="radio" name={id} value={token} checked={target === token}
-            aria-label={token} aria-describedby={id + token} onChange={() => onChange(token)} />
-          <span className="option-content">
-            <span className="option-name"><Coin symbol={token} size={22} />{token}<Icon name="check" size={16} /></span>
-            <span id={id + token} className="option-purpose">{label}</span>
-          </span>
-        </label>;
-      })}
-    </div>
-    <div className="position-lesson">
-      {/* Size the shared space to the longest explanation, keeping the quote and submit button still. */}
-      <div className="position-explanations" aria-live="polite" aria-atomic="true">
-        {zapTargets.map(token => <div key={token} aria-hidden={target !== token}>
-          {mint ? positions[token].mint : positions[token].redeem}
-        </div>)}
-      </div>
-      <PositionSeal token={target} />
-    </div>
-  </div>;
+  const choices = zapTargets.map(token => {
+    const balance = holdings?.[token];
+    const unavailable = token === "sUSD" || token === "xBASKET" ? riskFailed : balancesFailed;
+    const description = !holdings ? positions[token].purpose :
+      balance !== undefined ? quantity(balance, token === "eUSD" ? USD : SHARES) + (token === "sUSD" ? " shares" : "") + " available" :
+      unavailable ? "Balance unavailable" : "Reading balance…";
+    return { token, name: token, description, explanation: mint ? positions[token].mint : positions[token].redeem };
+  });
+  return <PositionPicker label={mint ? "Choose your position" : "Choose what to redeem"}
+    choices={choices} target={target} onChange={onChange} />;
+}
+
+const directions: PositionChoice[] = [
+  {
+    token: "weUSD",
+    name: "Wrap",
+    description: <>eUSD <Icon name="arrow" size={15} /><span className="sr-only">to</span> weUSD</>,
+    explanation: <>
+      <h2>Your <em>token count</em> stays fixed.</h2>
+      <p>You keep the same share of the basket. As it rises or falls, the value of each <b>weUSD</b> changes.</p>
+    </>,
+  },
+  {
+    token: "eUSD",
+    name: "Unwrap",
+    description: <>weUSD <Icon name="arrow" size={15} /><span className="sr-only">to</span> eUSD</>,
+    explanation: <>
+      <h2>Your <em>balance</em> follows the basket.</h2>
+      <p>Each <b>eUSD</b> targets <b>$1</b>. As the basket rises or falls, the number of eUSD in your wallet changes.</p>
+    </>,
+  },
+];
+
+export function WrapDirections({ unwrap, onChange }: { unwrap: boolean; onChange: (unwrap: boolean) => void }) {
+  return <PositionPicker label="Conversion direction" hideLabel choices={directions}
+    target={unwrap ? "eUSD" : "weUSD"} onChange={token => onChange(token === "eUSD")} />;
 }

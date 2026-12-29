@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   basketValue, DOLLAR, dollarValue, estimateBasket, portfolioValue, price, quantity, projectReserve, projectSplit, summarize,
   assetsFor, formatUnits, inputUnits, MAX_I128, maxMintable, mintCapacity, mintChanges, mintEstimate, money, ONE_SHARE,
-  parseUnits, SHARES, sharesFor, USD, weight,
+  parseUnits, SHARES, sharesFor, USD, weight, wrapOutput,
 } from "../lib/units.ts";
 
 test("amounts round-trip without going through floating point", () => {
@@ -32,6 +32,18 @@ test("display keeps tiny amounts visible and hides raw precision until requested
   assert.equal(quantity(1000000003n), "100");
   assert.equal(quantity(1235n, 2), "12.35");
   assert.equal(formatUnits(51861033175502922370n, 18), "51.86103317550292237");
+});
+
+test("wrap and unwrap show the destination token, including a non-unit rate and small share balances", () => {
+  const vault = { supply: 25n * DOLLAR, totalShares: 20n * ONE_SHARE };
+  const shares = sharesFor(5n * DOLLAR, vault, "wrap");
+  assert.equal(wrapOutput(shares, vault, false), "≈ 4 weUSD");
+  assert.equal(wrapOutput(shares, vault, true), "≈ 5 eUSD");
+  assert.equal(wrapOutput(shares + 1n, vault, false, true), "4.0000000000001 weUSD");
+  assert.equal(wrapOutput(1n, vault, false), "<0.000001 weUSD");
+  assert.equal(wrapOutput(1n, vault, true), "<0.0000001 eUSD");
+  assert.equal(wrapOutput(1n, vault, true, true), "<0.0000001 eUSD");
+  assert.equal(wrapOutput(shares, { ...vault, supply: 15n * DOLLAR }, true, true), "3 eUSD");
 });
 
 test("starter estimates signal rounded limits without changing the usable amount", () => {

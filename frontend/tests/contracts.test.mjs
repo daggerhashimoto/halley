@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { Keypair, nativeToScVal, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
-import { contracts, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
-import { readProtocol } from "../lib/read.ts";
+import { Account, Keypair, nativeToScVal, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
+import { contracts, v2, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
+import { previewSync, quoteRisk, readMarket, readProtocol, simulatedRebase } from "../lib/read.ts";
 import { address, integer, oracleAsset, read, rpc } from "../lib/rpc.ts";
-import { checkReceipt, contractCall, validRecipient } from "../lib/transactions.ts";
+import { checkReceipt, contractCall, execute, receiptDetails, validRecipient } from "../lib/transactions.ts";
 import { MAX_I128, money, ONE_SHARE, weight } from "../lib/units.ts";
 
 const user = Keypair.random().publicKey();
@@ -29,6 +29,7 @@ test("the network and addresses are Testnet-only", () => {
 test("bundled addresses agree with the deployment manifest", { skip: !existsSync(manifest) }, () => {
   const live = JSON.parse(readFileSync(manifest, "utf8"));
   assert.deepEqual(contracts, live.contracts);
+  assert.deepEqual(v2, live.v2.contracts);
   assert.equal(networkPassphrase, live.networkPassphrase);
   assert.equal(rpcUrl, live.rpcUrl);
 });
@@ -127,6 +128,126 @@ test("a failed RPC read retries once, a contract rejection does not retry", asyn
   assert.equal(calls, 3);
 });
 
+test("a changed position quote requires another review before the wallet signs", async t => {
+  const wallet = { address: user, kind: "demo" };
+  const order = { method: "mint_junior", amount, minimum: 10n };
+  let output = 9n;
+  const stop = () => { throw new Error("Reached signing"); };
+  t.mock.method(rpc, "getAccount", async () => new Account(user, "0"));
+  t.mock.method(rpc, "simulateTransaction", async () => ({ result: { retval: integer(output) } }));
+  await assert.rejects(execute(wallet, order, stop), /pool quote changed/);
+  output = 11n;
+  await assert.rejects(execute(wallet, order, stop), /pool quote changed/);
+  output = 10n;
+  await assert.rejects(execute(wallet, order, stop), /Reached signing/);
+});
+
+test("a smaller amount is offered only after a positive contract preview for that amount", async t => {
+  const inputs = [];
+  let limit = 50n;
+  t.mock.method(rpc, "simulateTransaction", async tx => {
+    const amount = scValToNative(tx.operations[0].func.invokeContract.args[0]);
+    inputs.push(amount);
+    return amount > limit ? { error: "Error(Contract, #21)" } : { result: { retval: integer(amount * 2n) } };
+  });
+  const first = await quoteRisk("redeem_junior", 101n);
+  assert.match(first.error, /130%/);
+  assert.equal(first.suggestion, 50n);
+  assert.deepEqual(inputs, [101n, 50n]);
+  assert.deepEqual(await quoteRisk("redeem_junior", 50n), { output: 100n });
+  limit = 49n;
+  assert.equal((await quoteRisk("redeem_junior", 101n)).suggestion, undefined);
+  assert.deepEqual(inputs, [101n, 50n, 50n, 101n, 50n]);
+});
+
+test("a changed sync outcome or senior claim stops the request before signing", async t => {
+  const wallet = { address: user, kind: "demo" };
+  const epoch = { method: "sync_epoch", preview: "Buffered", claim: 1_000_000_000n };
+  const rebase = { method: "sync_rebase", preview: "Applied" };
+  const u32 = n => nativeToScVal(n, { type: "u32" });
+  let outcome = 2;
+  let claim = epoch.claim;
+  const phases = [];
+  const stopAtSignature = patch => { phases.push(patch.phase); throw new Error("Stopped at signature"); };
+  t.mock.method(rpc, "getAccount", async () => new Account(user, "0"));
+  const send = t.mock.method(rpc, "sendTransaction", async () => assert.fail("Unexpected submission"));
+  t.mock.method(rpc, "simulateTransaction", async tx => {
+    const method = new TextDecoder().decode(tx.operations[0].func.invokeContract.functionName.bytes);
+    const retval = method === "preview_sync_epoch"
+      ? nativeToScVal({ outcome: u32(outcome), senior_nav_usd: integer(claim) })
+      : outcome === null ? nativeToScVal(null) : u32(outcome);
+    return { result: { retval }, latestLedger: 9 };
+  });
+  await assert.rejects(execute(wallet, rebase, stopAtSignature), /sync outcome changed/);
+  await assert.rejects(execute(wallet, epoch, stopAtSignature), /sync outcome changed/);
+  outcome = null;
+  await assert.rejects(execute(wallet, rebase, stopAtSignature), /sync outcome changed/);
+  outcome = 1;
+  claim++;
+  await assert.rejects(execute(wallet, epoch, stopAtSignature), /senior claim or epoch changed/);
+  assert.deepEqual(phases, []);
+  claim = epoch.claim;
+  await assert.rejects(execute(wallet, epoch, stopAtSignature), /Stopped at signature/);
+  outcome = 0;
+  await assert.rejects(execute(wallet, rebase, stopAtSignature), /Stopped at signature/);
+  assert.deepEqual(phases, ["Signing", "Signing"]);
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("missing and malformed oracle readings leave the other symbols in place", async t => {
+  const sample = (price, timestamp) => nativeToScVal({ price: integer(price), timestamp: nativeToScVal(timestamp, { type: "u64" }) });
+  t.mock.method(rpc, "simulateTransaction", async tx => {
+    const feed = scValToNative(tx.operations[0].func.invokeContract.args[0])[1];
+    const retval = { USDC: sample(1n, 2n), EUR: nativeToScVal(null), CETES: sample(0n, 2n),
+      AAPL: sample(2n, 9_000_000_000_000n), NVDA: sample(5n, 6n) }[feed];
+    return { result: { retval }, latestLedger: 1 };
+  });
+  assert.deepEqual(await readMarket(), [
+    { price: 1n, timestamp: 2n }, null, null, null, { price: 5n, timestamp: 6n },
+  ]);
+});
+
+test("the sync preview accepts only this vault's matching, successful Rebase event", async t => {
+  // Same decoded event shape as the RPC, with native XDR values for the topic and payload.
+  const event = ({ contract = vault, success = true, topic = "rebase", after = 120n, partial = false } = {}) => ({
+    inSuccessfulContractCall: success,
+    event: {
+      contractId: { toBytes: () => StrKey.decodeContract(contract) },
+      type: { name: "contract" },
+      body: { value: {
+        topics: [nativeToScVal(topic, { type: "symbol" })],
+        data: nativeToScVal({ old_nav_usd: integer(100n), new_nav_usd: integer(after),
+          total_shares: integer(99n), partial: nativeToScVal(partial) }),
+      } },
+    },
+  });
+  const rebase = { before: 100n, after: 120n, shares: 99n };
+  for (const events of [[], [event({ success: false })], [event({ contract: weUsd })],
+    [event({ topic: "transfer" })], [event({ partial: true })]]) {
+    assert.equal(simulatedRebase({ events }, "Applied"), undefined);
+  }
+  assert.equal(simulatedRebase({ events: [event()] }, "Tripped"), undefined);
+  assert.deepEqual(simulatedRebase({ events: [event({ partial: true })] }, "Partial"), rebase);
+  let events = [event()];
+  t.mock.method(rpc, "simulateTransaction", async () => ({
+    result: { retval: nativeToScVal(0, { type: "u32" }) }, latestLedger: 15, events,
+  }));
+  const result = await previewSync();
+  assert.deepEqual(result, { outcome: "Applied", ledger: 15, rebase });
+  const order = { method: "sync_rebase", preview: result.outcome, rebase: result.rebase };
+  const wallet = { address: user, kind: "demo" };
+  t.mock.method(rpc, "getAccount", async () => new Account(user, "0"));
+  const send = t.mock.method(rpc, "sendTransaction", async () => assert.fail("Unexpected submission"));
+  const stop = () => { throw new Error("Stopped at signature"); };
+  await assert.rejects(execute(wallet, order, stop), /Stopped at signature/);
+  events = [event({ after: 121n })];
+  await assert.rejects(execute(wallet, order, stop), /projected reserve changed/);
+  events = [];
+  assert.equal((await previewSync()).rebase, undefined);
+  await assert.rejects(execute(wallet, order, stop), /projected reserve changed/);
+  assert.equal(send.mock.callCount(), 0);
+});
+
 test("the dashboard loads while one asset's value overflows", async t => {
   const native = (value, type) => nativeToScVal(value, { type });
   const struct = (value, types) => native(value,
@@ -177,4 +298,71 @@ test("the dashboard loads while one asset's value overflows", async t => {
   // A pending reading on a vault that is not tripped is still an inconsistent read.
   [status, pending] = [0, true];
   await assert.rejects(readProtocol(), /changed during refresh/);
+});
+
+test("Risk split pins minimum outputs, owner and redemption destination", () => {
+  for (const side of ["senior", "junior"]) {
+    const minimum = amount - 1n;
+    check({ method: "mint_" + side, amount, minimum }, v2.trancheVault, [user, amount, minimum]);
+    check({ method: "redeem_" + side, amount, minimum }, v2.trancheVault, [user, amount, user, minimum]);
+    assert.throws(() => contractCall(user, { method: "mint_" + side, amount, minimum: 0n }));
+  }
+  check({ method: "sync_epoch" }, v2.trancheVault, []);
+  assert.equal(validRecipient(v2.trancheVault), false);
+});
+
+test("receipt details use only successful events for this wallet and the expected token contracts", () => {
+  const event = (id, name, topics, data, ok = true) => ({
+    inSuccessfulContractCall: ok,
+    event: {
+      contractId: { toBytes: () => StrKey.decodeContract(id) }, type: { name: "contract" },
+      body: { value: { topics: [nativeToScVal(name, { type: "symbol" }), ...topics.map(address)], data } },
+    },
+  });
+  const details = (method, events) => receiptDetails({ events }, method, user);
+  const ignore = [event(vault, "mint", [recipient], integer(500n)),
+    event(vault, "mint", [user], integer(501n), false), event(weUsd, "mint", [user], integer(502n))];
+  const pack = symbols.map((sym, i) => event(tokens[sym], "mint", [user], integer(limits[i])));
+  assert.deepEqual(details("mint_basket_pack", pack.slice(1)), {});
+  assert.deepEqual(details("mint_basket_pack", pack.reverse()), { returned: limits.map(String) });
+  assert.deepEqual(details("mint_shares", [...ignore, event(vault, "mint", [user], integer(101n)),
+    event(vault, "mint_shares", [user], nativeToScVal({ shares: integer(amount) }))]),
+  { minted: "101", mintedShares: String(amount) });
+  assert.deepEqual(details("mint_senior", [...ignore, event(v2.trancheVault, "mint", [user], integer(98n))]),
+    { minted: "98" });
+  assert.deepEqual(details("unwrap", [event(vault, "transfer", [recipient, user], integer(3n)),
+    event(vault, "transfer", [weUsd, user], integer(37n))]), { unwrapped: "37" });
+  const deliveries = symbols.map(sym => event(tokens[sym], "transfer", [vault, user], integer(1n)));
+  assert.deepEqual(details("redeem_shares", deliveries), { claimsCreated: [] });
+  assert.deepEqual(details("redeem_all", deliveries.slice(1)), {});
+  assert.deepEqual(details("redeem_amount", [
+    event(vault, "claim_created", [user, tokens.tEURC], integer(5n)),
+    event(vault, "claim_created", [recipient, tokens.tCETES], integer(5n)),
+    event(vault, "claim_created", [user, tokens.tNVDA], integer(7n), false),
+    event(weUsd, "claim_created", [user, tokens.tAAPL], integer(5n)),
+  ]), { claimsCreated: ["tEURC"] });
+});
+
+test("receipts distinguish contract outputs from requested limits and final wallet balances", async t => {
+  let raw;
+  t.mock.method(rpc, "getTransaction", async () => ({ status: "SUCCESS", ledger: 300, returnValue: raw }));
+  raw = nativeToScVal(limits.map(integer));
+  for (const method of ["mint_shares", "redeem_amount", "redeem_shares", "redeem_all"]) {
+    assert.deepEqual((await checkReceipt("test", method)).returned, ["10", "20", "30", "40", "50"]);
+  }
+  raw = integer(amount);
+  for (const method of ["wrap_amount", "wrap_shares", "unwrap", "claim", "mint_senior", "mint_junior", "redeem_senior", "redeem_junior"]) {
+    assert.deepEqual((await checkReceipt("test", method)).returned, ["12345678901234567"]);
+  }
+  for (const [i, outcome] of ["Positive rebase", "Buffered", "Shortfall"].entries()) {
+    raw = nativeToScVal(i, { type: "u32" });
+    assert.equal((await checkReceipt("test", "sync_epoch")).outcome, outcome);
+  }
+  raw = nativeToScVal(null);
+  assert.equal((await checkReceipt("test", "transfer")).returned, undefined);
+  raw = nativeToScVal(limits.slice(1).map(integer));
+  const unknown = await checkReceipt("test", "redeem_all");
+  assert.equal(unknown.phase, "Confirmed");
+  assert.equal(unknown.returned, undefined);
+  assert.equal((await checkReceipt("test", "mint_shares", user)).phase, "Confirmed");
 });

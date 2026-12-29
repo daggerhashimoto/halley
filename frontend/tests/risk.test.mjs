@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DOLLAR, ONE_SHARE, money } from "../lib/units.ts";
+import { compareHoldings, depositImpact, firstSeniorLoss, settlement, tradePause } from "../lib/risk.ts";
+
+const usd = n => BigInt(n) * DOLLAR;
+const shares = n => BigInt(n) * ONE_SHARE;
+const vault = { supply: usd(1000), totalShares: shares(1000) };
+const pool = {
+  total_nav_usd: usd(150), senior_nav_usd: usd(100), eff_senior_nav_usd: usd(100), junior_nav_usd: usd(50),
+  weusd_balance: shares(150), total_senior_shares: shares(100), total_junior_shares: shares(50),
+  hwm_rate: usd(1), current_weusd_rate: usd(1), underlying_status: 0,
+  mint_senior_allowed: true, redeem_junior_allowed: true,
+};
+
+test("an equal stake in each token follows its own backing, before settlement", () => {
+  for (const [move, s, w, x] of [[0, 10, 10, 10], [-10, 10, 9, 7], [-20, 10, 8, 4], [-40, 9, 6, 0], [-100, 0, 0, 0], [10, 10, 11, 13]]) {
+    const result = compareHoldings(pool, move);
+    assert.deepEqual([result.sUSD, result.weUSD, result.xBASKET], [usd(s), usd(w), usd(x)]);
+    assert.equal(result.after.total, result.after.senior + result.after.junior);
+  }
+});
+
+test("the optional threshold is the first whole percentage decline that reaches sUSD", () => {
+  assert.equal(firstSeniorLoss(pool), -34);
+  assert.equal(firstSeniorLoss({ ...pool, eff_senior_nav_usd: 0n }), null);
+  assert.equal(firstSeniorLoss({ ...pool, total_nav_usd: 0n, junior_nav_usd: 0n }), null);
+  for (const total of [100, 101, 200, 241, 250, 1000, 100000]) {
+    const p = { ...pool, total_nav_usd: usd(total), junior_nav_usd: usd(total - 100) };
+    const shock = firstSeniorLoss(p);
+    assert.ok(shock >= -100 && compareHoldings(p, shock).sUSD < usd(10));
+    assert.equal(compareHoldings(p, shock + 1).sUSD, usd(10));
+  }
+});
+
+test("new gains are settled on only the senior portion with a 135% floor", () => {
+  const { after, paid, sUSD, weUSD, xBASKET } = compareHoldings(pool, 10, true);
+  assert.deepEqual(after, { total: usd(165), senior: usd(106), junior: usd(59) });
+  assert.equal(paid, usd(6));
+  assert.deepEqual([sUSD, weUSD, xBASKET].map(v => money(v)), ["$10.60", "$11.00", "$11.80"]);
+  assert.equal(compareHoldings({ ...pool, hwm_rate: usd(2) }, 10, true).paid, 0n);
+  assert.equal(settlement(pool, usd(2), usd(135)).paid, 0n);
+  const capped = settlement(pool, usd(2), usd(140));
+  assert.ok(capped.paid > 0n && capped.paid < capped.owed);
+  assert.ok((usd(100) + capped.paid) * 135n <= usd(140) * 100n);
+});
+
+test("a depleted pool never advertises a fictitious dollar stake and restores sUSD first", () => {
+  const depleted = { ...pool, total_nav_usd: usd(80), eff_senior_nav_usd: usd(80), junior_nav_usd: 0n, hwm_rate: usd(2) };
+  const recovery = compareHoldings(depleted, 10, true);
+  assert.equal(recovery.xBASKET, null);
+  assert.equal(recovery.sUSD, usd(11));
+  assert.equal(recovery.after.junior, 0n);
+  assert.match(tradePause(depleted, "xBASKET", true), /no remaining backing/);
+  const empty = compareHoldings({ ...depleted, total_nav_usd: 0n, eff_senior_nav_usd: 0n, current_weusd_rate: 0n }, 0);
+  assert.deepEqual([empty.sUSD, empty.weUSD, empty.xBASKET], [null, null, null]);
+});
+
+test("a deposit changes the pool before a shock and uses actual quoted shares", () => {
+  const junior = depositImpact(pool, vault, "xBASKET", shares(10), shares(10), -20);
+  assert.equal(junior.currentValue, usd(10));
+  assert.equal(junior.before.junior, usd(60));
+  assert.equal(junior.after.junior, usd(28));
+  assert.equal(money(junior.value), "$4.67");
+  const senior = depositImpact(pool, vault, "sUSD", shares(10), shares(10), -40);
+  assert.equal(senior.currentValue, usd(10));
+  assert.equal(senior.before.senior, usd(110));
+  assert.equal(money(senior.value), "$8.73");
+  const half = depositImpact(pool, vault, "xBASKET", shares(10), shares(5), -20);
+  assert.equal(half.value, usd(28) / 11n);
+});
+
+test("coverage gates and unavailable pricing do not block eligible sUSD exits", () => {
+  const stale = { ...pool, underlying_status: 1 };
+  const locked = { ...pool, mint_senior_allowed: false, redeem_junior_allowed: false };
+  assert.equal(tradePause(stale, "sUSD", false), undefined);
+  assert.match(tradePause(stale, "xBASKET", false), /valuation/);
+  assert.match(tradePause(locked, "xBASKET", false), /130%/);
+  assert.match(tradePause(locked, "sUSD", true), /130%/);
+  assert.equal(tradePause(locked, "xBASKET", true), undefined);
+});

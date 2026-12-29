@@ -1,7 +1,8 @@
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk/base";
-import { Api, assembleTransaction } from "@stellar/stellar-sdk/rpc";
-import { contracts, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
+import { Api, assembleTransaction, inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
+import { contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
 import { address, integer, invocation, rpc, simulationError } from "./rpc.ts";
+import { previewEpoch, simulatedRebase } from "./read.ts";
 import { sign } from "./wallet.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
@@ -20,7 +21,7 @@ export function validRecipient(to: string, allowMuxed = true) {
   try {
     const { type } = Address.fromString(to);
     return (type === "account" || type === "contract" || (allowMuxed && type === "muxedAccount")) &&
-      to !== vault && to !== weUsd;
+      to !== v2.trancheVault && to !== vault && to !== weUsd;
   } catch {
     return false;
   }
@@ -29,6 +30,16 @@ export function validRecipient(to: string, allowMuxed = true) {
 export function contractCall(user: string, action: Action): { id: string; args: xdr.ScVal[] } {
   const owner = address(user);
   switch (action.method) {
+    case "sync_epoch":
+      return { id: v2.trancheVault, args: [] };
+    case "mint_senior":
+    case "mint_junior":
+    case "redeem_senior":
+    case "redeem_junior": {
+      if (action.amount <= 0n || action.minimum <= 0n) throw new Error("Request a positive tranche quote.");
+      const recipient = action.method.startsWith("redeem") ? [owner] : [];
+      return { id: v2.trancheVault, args: [owner, integer(action.amount), ...recipient, integer(action.minimum)] };
+    }
     case "mint_basket_pack":
       if (action.multiplier > 1000) throw new Error("The faucet allows up to 1,000 packs.");
       return { id: basketFaucet, args: [owner, positiveU32(action.multiplier)] };
@@ -61,15 +72,71 @@ export function contractCall(user: string, action: Action): { id: string; args: 
   }
 }
 
-export async function checkReceipt(hash: string, method: Action["method"]): Promise<Partial<Receipt> | null> {
+// The faucet returns void. A redemption returns the amounts owed, including
+// any failed transfers. Only the events in THIS transaction tell the two apart.
+export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents>[0],
+  method: Action["method"], owner: string): Partial<Receipt> {
+  const events = inspectDiagnosticEvents(result).filter(e => e.type === "contract" && e.inSuccessfulContractCall);
+  function credit(contract: string) {
+    const amount = events.find(e => e.contractId === contract && e.topics[0] === "mint" && e.topics[1] === owner)?.data;
+    return typeof amount === "bigint" && amount > 0n ? String(amount) : undefined;
+  }
+  if (method === "mint_basket_pack") {
+    const received = symbols.map(s => credit(tokens[s]));
+    return received.every(n => n !== undefined) ? { returned: received } : {};
+  }
+  if (method === "mint_senior") return { minted: credit(v2.trancheVault) };
+  if (method === "unwrap") {
+    const amount = events.find(e => e.contractId === vault && e.topics[0] === "transfer" &&
+      e.topics[1] === weUsd && e.topics[2] === owner)?.data;
+    return typeof amount === "bigint" && amount >= 0n ? { unwrapped: String(amount) } : {};
+  }
+  const own = events.filter(e => e.contractId === vault && e.topics[1] === owner);
+  if (method === "mint_shares") {
+    const data = own.find(e => e.topics[0] === "mint_shares")?.data;
+    const shares = data && typeof data === "object" && "shares" in data ? data.shares : undefined;
+    return { minted: credit(vault), mintedShares: typeof shares === "bigint" && shares > 0n ? String(shares) : undefined };
+  }
+  if (method === "redeem_amount" || method === "redeem_all" || method === "redeem_shares") {
+    const claimsCreated = symbols.filter(s => own.some(e => e.topics[0] === "claim_created" && e.topics[2] === tokens[s]));
+    // A missing event stream is different from five confirmed token deliveries.
+    const complete = symbols.every(s => events.some(e => e.contractId === tokens[s] && e.topics[0] === "transfer" &&
+      e.topics[1] === vault && e.topics[2] === owner));
+    if (claimsCreated.length || complete) return { claimsCreated };
+  }
+  return {};
+}
+
+export async function checkReceipt(hash: string, method: Action["method"], owner?: string): Promise<Partial<Receipt> | null> {
   const result = await rpc.getTransaction(hash);
   if (result.status === Api.GetTransactionStatus.NOT_FOUND) return null;
   if (result.status === Api.GetTransactionStatus.FAILED) {
     return { phase: "Failed", ledger: result.ledger, error: "The transaction failed on Testnet. Check the ledger receipt." };
   }
-  const outcome = method === "sync_rebase" && result.returnValue
-    ? outcomes[Number(scValToNative(result.returnValue))] : undefined;
-  return { phase: "Confirmed", outcome, ledger: result.ledger, error: undefined };
+  // A confirmed ledger result remains final even if a future return type is unknown.
+  let returned: string[] | undefined;
+  let outcome: Receipt["outcome"];
+  if (result.returnValue) {
+    try {
+      const raw = scValToNative(result.returnValue);
+      if (method === "sync_epoch") outcome = epochs[Number(raw)];
+      else if (method === "sync_rebase") outcome = outcomes[Number(raw)];
+      else if (typeof raw === "bigint") returned = [raw.toString()];
+      else if (Array.isArray(raw) && raw.length === symbols.length && raw.every(n => typeof n === "bigint")) {
+        returned = raw.map(String);
+      }
+    } catch {
+      // The explorer link still exposes the full receipt.
+    }
+  }
+  const confirmed = { phase: "Confirmed", outcome, ledger: result.ledger, returned, error: undefined } as const;
+  if (!owner) return confirmed;
+  try {
+    return { ...confirmed, ...receiptDetails(result, method, owner) };
+  } catch {
+    // A missing or undecodable event must never turn a success into a retry.
+    return confirmed;
+  }
 }
 
 export async function execute(wallet: Wallet, action: Action, progress: (patch: Partial<Receipt>) => void) {
@@ -79,6 +146,31 @@ export async function execute(wallet: Wallet, action: Action, progress: (patch: 
   const sim = await rpc.simulateTransaction(tx);
   if (Api.isSimulationError(sim)) throw simulationError(id, sim.error);
   if (Api.isSimulationRestore(sim)) throw new Error("The contract has archived data. Restore it before retrying.");
+  if ("minimum" in action && (!sim.result || scValToNative(sim.result.retval) !== action.minimum)) {
+    throw new Error("The pool quote changed. Review the new amount before signing.");
+  }
+  // Neither sync method accepts an on-chain limit. Check the latest simulation
+  // against the review before asking for a signature. The ledger result is final.
+  if (action.method === "sync_epoch" || action.method === "sync_rebase") {
+    const names = action.method === "sync_epoch" ? epochs : outcomes;
+    const code = sim.result && scValToNative(sim.result.retval);
+    const result = typeof code === "number" ? names[code] : undefined;
+    if (!result || result !== action.preview) {
+      throw new Error("The sync outcome changed. Review the new preview before signing.");
+    }
+    if (action.method === "sync_epoch") {
+      const current = await previewEpoch();
+      if (current.senior_nav_usd !== action.claim || epochs[current.outcome] !== action.preview) {
+        throw new Error("The senior claim or epoch changed. Review the new preview before signing.");
+      }
+    } else if (action.rebase) {
+      const current = simulatedRebase(sim, action.preview);
+      if (!current || current.before !== action.rebase.before || current.after !== action.rebase.after ||
+          current.shares !== action.rebase.shares) {
+        throw new Error("The projected reserve changed. Review the latest sync before signing.");
+      }
+    }
+  }
   progress({ phase: "Signing" });
   const signed = await sign(assembleTransaction(tx, sim).build(), wallet);
   const hash = Array.from(signed.hash(), n => n.toString(16).padStart(2, "0")).join("");
@@ -95,7 +187,7 @@ export async function execute(wallet: Wallet, action: Action, progress: (patch: 
   const deadline = Date.now() + 70_000;
   do {
     await new Promise(resolve => setTimeout(resolve, 1650));
-    const receipt = await checkReceipt(hash, action.method).catch(() => null);
+    const receipt = await checkReceipt(hash, action.method, wallet.address).catch(() => null);
     if (receipt) return receipt;
   } while (Date.now() < deadline);
   return { phase: "Unresolved", error: "Still waiting for Testnet. Check this hash before retrying." } as const;

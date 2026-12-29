@@ -1,8 +1,13 @@
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
-import { assets, explorer, symbols, type SymbolName, type Protocol } from "@/lib/model";
+import { useEffect, useId, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { Token, Coin as Medal, Star } from "@/velorum/marks";
+import { NoiseBackground } from "@/velorum/components/ui/stock";
+import { GlowingEffect } from "@/velorum/components/ui/atelier";
+import { explorer, symbols, type SymbolName, type Protocol } from "@/lib/model";
 import { shortId } from "@/lib/units";
 
 const paths = {
+  edit: "M14 7l3 3M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 5Z",
+  shield: "M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3ZM8.5 11.5l2.3 2.3 4.8-5",
   wallet: "M19 8V5a1 1 0 0 0-1.2-1L5 6.3A2.4 2.4 0 0 0 3 8.7V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H5.5M21 12h-4a2 2 0 0 0 0 4h4M17.5 14h.1",
   history: "M3.5 11a8.7 8.7 0 1 1 2.1 7M3.5 5.7v5.4h5.3M12 7.5V12l3 2",
   arrow: "M4 12h15m-6-6 6 6-6 6",
@@ -38,31 +43,34 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof paths;
   return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-export function Mark({ size = 34 }: { size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 36 36" fill="currentColor">
-    <path d="M8.5 3H35l-7.5 7.5H1zm0 11.25H30l-7.5 7.5H1zm0 11.25H35L27.5 33H1z" />
-  </svg>;
+export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET"; size?: number }) {
+  if (symbol === "sUSD" || symbol === "sUSD shares" || symbol === "xBASKET") {
+    const senior = symbol !== "xBASKET";
+    return <span className={"tranche-coin " + (senior ? "senior" : "junior")}
+      style={{ width: size, height: size }} aria-hidden="true">
+      {senior ? <Icon name="shield" size={Math.round(size * 0.62)} /> : <Star size={Math.round(size * 0.68)} />}
+    </span>;
+  }
+  const index = symbols.indexOf(symbol as SymbolName);
+  return index >= 0 ? <Token index={index} size={size} /> : <Medal wrapped={symbol === "weUSD"} size={size} />;
 }
 
-export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares"; size?: number }) {
-  const isAsset = symbol in assets;
-  const color = isAsset ? assets[symbol as SymbolName].color : symbol === "weUSD" ? "#233b36" : "#117856";
-  const stable = symbol === "tUSDC" || symbol === "tEURC";
-  return <span className={"coin coin-" + symbol} aria-hidden="true" style={{ "--coin": color, "--size": size + "px" } as CSSProperties}>
-    {stable && <svg viewBox="0 0 32 32" width="100%" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round">
-      <path d="M12 5.7a11 11 0 0 0 0 20.6m8 0a11 11 0 0 0 0-20.6" />
-      {symbol === "tUSDC"
-        ? <path strokeWidth="1.95" d="M19.7 12.6c-1-3.7-7.4-3.1-7.4.5 0 4.3 7.6 1.3 7.6 5.8 0 3.7-6.9 4.3-7.9.3M16 8.5v1.7m0 11.5v1.8" />
-        : <path strokeWidth="1.9" d="M20.1 11a5.1 5.1 0 0 0-3-1c-5.9 0-6.4 12 .1 12a5 5 0 0 0 3-1.1m-9.6-6.6h7.1m-7.1 3.4h6.7" />}
-    </svg>}
-    {symbol === "tCETES" && <Icon name="bank" size={size * 0.64} />}
-    {(symbol === "tAAPL" || symbol === "tNVDA") && <span className="brand-glyph" />}
-    {!isAsset && (symbol === "Shares" ? <Icon name="layers" size={size * 0.63} /> : <Mark size={size * 0.59} />)}
-  </span>;
+export function Ticket({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="ticket" aria-label={title}>
+    <NoiseBackground />
+    <GlowingEffect />
+    {children}
+  </section>;
 }
 
-export function Coins() {
-  return <span className="coin-stack">{symbols.map(s => <Coin key={s} symbol={s} size={28} />)}</span>;
+export function Primary({ children, type = "button", ...props }: ComponentPropsWithoutRef<"button">) {
+  return <button {...props} type={type} className="primary large">
+    <svg aria-hidden="true" className="moving-border" width="100%" height="100%">
+      <rect x=".75" y=".75" width="100%" height="100%" pathLength="100" rx="13" ry="13"
+        fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="8 92" />
+    </svg>
+    {children}
+  </button>;
 }
 
 export function Status({ value }: { value: Protocol["status"] }) {
@@ -76,15 +84,19 @@ export function Panel({ title, children, close }: { title: string; children: Rea
   const heading = useId();
   useEffect(() => {
     const node = dialog.current!;
+    const opener = document.activeElement;
     node.showModal();
-    return () => node.close();
+    return () => {
+      node.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   return <dialog ref={dialog} aria-labelledby={heading}
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target === dialog.current) close(); }}>
     <div className="panel">
       <div className="section-title"><h2 id={heading}>{title}</h2>
-        <button className="icon-button" onClick={close} aria-label="Close"><Icon name="close" size={21} /></button>
+        <button type="button" className="icon-button" onClick={close} aria-label="Close"><Icon name="close" size={21} /></button>
       </div>
       {children}
     </div>

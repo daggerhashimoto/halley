@@ -41,5 +41,42 @@
       "tAAPL": "CBBKBEI6VEQCYIGI6YDPLWYYQZIWW7RLWPRAN7N5DX7YOY2FJCMV7QKM",
       "tNVDA": "CAZOU7JQ6XK2EFAVQBDSLC56MBMPMW6YLZTO3NQ5TOPEBAKO5PBBUB2L"
     }
+  },
+  "v2": {
+    "deployedAtUtc": "2026-12-28T22:47:30Z",
+    "admin": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+    "contracts": {
+      "trancheVault": "CAO5ZQ4VW5UR3OB4YXJRV2ICEXCSRR2DL6K5VJMW5RLDHMC5FLNI7FGO",
+      "xBasket": "CDLIQZ7HZWTNEHVMO7CCKVZGJSZDOWVO2ECRMZEV2ZFJSHBWBKO2QVYC"
+    },
+    "wasmSha256": {
+      "trancheVault": "c1c92d69f7af4f626b9cc15a0995a4148d3a8c03d0f418affdb44d2bb3aaf4b6",
+      "xBasket": "a4ebc75745f17d545f74c25e78d6cc76ce41e95c2183fa3e9969f1ad1cc4161e"
+    },
+    "initialization": {
+      "txHash": "b207c8b54b7655e32f8c666984d4aec779f2489fd48d44b992164b47996d5573",
+      "seniorWeUsd": "1092890131599074",
+      "juniorWeUsd": "546445065799537",
+      "lockedSeniorShares": "1000000010000000",
+      "lockedJuniorShares": "500000005000000",
+      "initialTrancheState": {
+        "cr_bps": 15000,
+        "current_weusd_rate": "9150050",
+        "eff_senior_nav_usd": "1000000010",
+        "hwm_rate": "9150050",
+        "junior_leverage_bps": 30000,
+        "junior_nav_usd": "500000005",
+        "last_epoch_ts": 1798498046,
+        "mint_senior_allowed": true,
+        "redeem_junior_allowed": true,
+        "senior_nav_usd": "1000000010",
+        "total_junior_shares": "500000005000000",
+        "total_nav_usd": "1500000015",
+        "total_senior_shares": "1000000010000000",
+        "underlying_min_obs_ts": 1798497900,
+        "underlying_status": 0,
+        "weusd_balance": "1639335197398611"
+      }
+    }
   }
 }

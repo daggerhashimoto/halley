@@ -1,11 +1,12 @@
 // Live contract checks via simulateTransaction only. No signatures or broadcasts.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk/base";
-import { contracts, feeds, outcomes, symbols } from "../lib/model.ts";
-import { readBalances, readMarket, readProtocol, preview, previewSync } from "../lib/read.ts";
+import { contracts, v2, epochs, feeds, outcomes, symbols } from "../lib/model.ts";
+import { readRisk, previewRisk, previewEpoch, readBalances, readMarket, readPriceRules, readProtocol, preview, previewSync } from "../lib/read.ts";
 import { integer, value } from "../lib/rpc.ts";
 import { contractCall } from "../lib/transactions.ts";
-import { formatUnits, ONE_SHARE, SHARES, USD } from "../lib/units.ts";
+import { assetsFor, estimateBasket, formatUnits, ONE_SHARE, SHARES, USD } from "../lib/units.ts";
+import { examples, previewBasket, previewWallet } from "../lib/simulation.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, tokens } = contracts;
 const user = Keypair.random().publicKey();
@@ -31,6 +32,9 @@ assert.equal(await value(weUsd, "asset"), vault);
 assert.equal(await value(stressOracle, "decimals"), 14);
 assert.equal(await value(vault, "assets_from_shares", integer(ONE_SHARE)), protocol.rate);
 const market = await readMarket();
+const limits = await readPriceRules();
+assert.equal(limits.length, symbols.length);
+console.log("Vault price limits in basis points", limits.map(rule => rule.max_deviation_bps));
 assert.equal(market.length, symbols.length);
 for (const [i, row] of basket.entries()) {
   assert.equal(row.token, tokens[symbols[i]]);
@@ -49,6 +53,9 @@ assert.deepEqual(account.collateral, symbols.map(() => 0n));
 const [deposits, proceeds] = await Promise.all([preview("mint", ONE_SHARE), preview("redeem", ONE_SHARE)]);
 assert.deepEqual(deposits, basket.map(row => (row.pool_balance * ONE_SHARE + totalShares - 1n) / totalShares));
 assert.deepEqual(proceeds, basket.map(row => row.pool_balance * ONE_SHARE / totalShares));
+for (const [preview, mint] of [[deposits, true], [proceeds, false]]) {
+  assert.deepEqual(estimateBasket(basket.map(r => r.pool_balance), ONE_SHARE, totalShares, mint), preview);
+}
 console.log("Verified token metadata, oracle readings, account views and both five-leg quotes.");
 
 function simulate(action) {
@@ -60,7 +67,66 @@ await simulate({ method: "fx_carry_tick", bps: 100 });
 await simulate({ method: "equity_rally", bps: 500 });
 await simulate({ method: "equity_crash", bps: 2500 });
 await simulate({ method: "demo_reset" });
-const outcome = await previewSync();
+const { outcome, ledger: previewLedger, rebase } = await previewSync();
 assert.ok(outcomes.includes(outcome));
+if (rebase) {
+  assert.notEqual(outcome, "Tripped");
+  assert.equal(rebase.before, protocol.supply);
+  assert.equal(rebase.shares, protocol.totalShares);
+  assert.ok(rebase.after >= 0n);
+  console.log("Simulated reserve at ledger", previewLedger, formatUnits(rebase.before), "to", formatUnits(rebase.after));
+}
 await assert.rejects(simulate({ method: "claim", asset: "tUSDC", to: user }), /no remaining claim/);
 console.log("Simulated faucet, carry, rally, crash, reset, sync (" + outcome + ") and empty-claim rejection. No transactions sent.");
+
+const { trancheVault, xBasket } = v2;
+assert.equal(await value(trancheVault, "weusd"), weUsd);
+assert.equal(await value(trancheVault, "eusd"), vault);
+assert.equal(await value(trancheVault, "xbasket"), xBasket);
+assert.equal(await value(xBasket, "vault"), trancheVault);
+assert.equal(await value(trancheVault, "decimals"), USD);
+assert.equal(await value(xBasket, "decimals"), SHARES);
+const risk = await readRisk(user);
+const unchanged = previewBasket(protocol, { target: "all", move: 0 });
+assert.equal(unchanged.supply, protocol.supply);
+assert.equal(unchanged.rate, protocol.rate);
+for (const scenario of examples) {
+  const projected = previewBasket(protocol, scenario);
+  const expected = basket.reduce((sum, row, i) => {
+    const chosen = scenario.target === "all" || (scenario.target === "stocks" ? i >= 3 : i === 2);
+    const price = chosen ? row.price_usd * BigInt(100 + scenario.move) / 100n : row.price_usd;
+    return sum + row.pool_balance * price / 10_000_000n;
+  }, 0n);
+  assert.equal(projected.supply, expected);
+  assert.equal(projected.rate, ONE_SHARE * expected / protocol.totalShares);
+  assert.equal(previewWallet(protocol, account, risk, projected).now, 0n);
+  console.log(scenario.label, "100 eUSD example becomes", formatUnits(projected.example), "eUSD");
+}
+assert.deepEqual(risk.account, { senior: 0n, junior: 0n, shares: 0n });
+assert.equal(risk.value.eff_senior_nav_usd + risk.value.junior_nav_usd, risk.value.total_nav_usd);
+assert.equal(risk.value.current_weusd_rate, protocol.rate);
+assert.equal(assetsFor(risk.value.weusd_balance, protocol), risk.value.total_nav_usd);
+assert.ok(risk.value.last_epoch_ts > 0n && risk.value.hwm_rate > 0n && risk.value.weusd_balance > 0n);
+assert.ok(await previewRisk("redeem_senior", ONE_SHARE) > 0n);
+if (risk.value.underlying_status === 0) {
+  const settlement = await previewEpoch();
+  assert.ok(epochs[settlement.outcome]);
+  assert.equal(typeof settlement.senior_nav_usd, "bigint");
+  assert.equal(await simulate({ method: "sync_epoch" }), settlement.outcome);
+  console.log("Epoch preview and simulated settlement agree:", epochs[settlement.outcome]);
+} else {
+  assert.equal(risk.value.mint_senior_allowed, false);
+  assert.equal(risk.value.redeem_junior_allowed, false);
+  for (const method of ["mint_senior", "mint_junior", "redeem_junior"]) {
+    await assert.rejects(previewRisk(method, ONE_SHARE), /requires a live eUSD valuation/);
+  }
+  console.log("Confirmed that sUSD can be redeemed while deposits and xBASKET withdrawals are on hold.");
+}
+if (risk.value.underlying_status === 0 && risk.value.junior_nav_usd > 0n) {
+  assert.ok(await previewRisk("mint_junior", ONE_SHARE) > 0n);
+  if (risk.value.cr_bps >= 14000 && risk.value.mint_senior_allowed && risk.value.redeem_junior_allowed) {
+    assert.ok(await previewRisk("mint_senior", ONE_SHARE) > 0n);
+    assert.ok(await previewRisk("redeem_junior", ONE_SHARE) > 0n);
+  }
+}
+console.log("Verified tranche contract links, balances and available previews at ledger", risk.ledger);

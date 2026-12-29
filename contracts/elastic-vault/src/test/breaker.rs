@@ -110,6 +110,40 @@ fn a_second_agreeing_sync_after_fifteen_minutes_confirms() {
 }
 
 #[test]
+fn both_equities_need_a_new_observation_after_a_shared_rally() {
+    // Testnet ledger 6,498,531. The two stock prices each rose 15.75%
+    // while the demo basket gained only 5.42%, below the aggregate limit.
+    let cent = USD / 100;
+    let mut basket = demo_basket();
+    basket[AAPL].price = 15_750 * cent;
+    basket[NVDA].price = 12_600 * cent;
+    // At those prices one pack is below the $100 minimum seed.
+    for asset in &mut basket {
+        asset.seed *= 2;
+    }
+    let world = World::with_basket(basket);
+    world.assert_live(18_300 * cent);
+    world.set_price(AAPL, 18_230 * cent);
+    world.set_price(NVDA, 14_584 * cent);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    let pending = world.vault.pending_snapshot().unwrap();
+    assert_eq!(pending.new_nav, 19_292 * cent);
+
+    // At the delay boundary the old NVDA sample is still usable. Updating
+    // just AAPL must neither confirm the move nor restart the clock.
+    world.advance(CONFIRM_DELAY_SECS);
+    world.set_price(AAPL, 18_230 * cent);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Tripped);
+    assert_eq!(world.vault.pending_snapshot(), Some(pending));
+    assert_eq!(world.vault.total_supply(), 18_300 * cent);
+
+    world.set_price(NVDA, 14_584 * cent);
+    assert_eq!(world.vault.sync_rebase(), SyncOutcome::Applied);
+    world.assert_live(19_292 * cent);
+    world.assert_consistent();
+}
+
+#[test]
 fn an_unchanged_bad_print_cannot_confirm_itself() {
     // FX readings stay valid for an hour, longer than the confirmation delay.
     let world = World::new();

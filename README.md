@@ -6,17 +6,21 @@ Every `1.0000000 eUSD` represents a proportional `$1.00` claim on the vault's li
 
 ---
 
-## How to Run (1 Command)
+## [Open Velorum on Stellar Testnet](https://velorum.0ai.run)
 
-### Run the Web App Against Live Stellar Testnet
+The hosted app uses test tokens. You can inspect the reserve and try the Simulator without connecting a wallet.
+
+### Run the web app locally
 ```bash
 cd frontend && pnpm install && pnpm build && pnpm start
 ```
-Open [http://localhost:3000](http://localhost:3000), click **Connect wallet → Testnet demo wallet** (auto-funded via Friendbot—no browser extension needed), click **Get starter basket**, and mint/wrap/transfer/redeem or run the Market Shock & Rebase Simulator live on Stellar Testnet.
+Open [Velorum](http://localhost:3000), choose **Connect wallet → Testnet demo wallet**, then **Get starter basket**. Friendbot funds this browser-only test account. Use the five tokens to mint eUSD. Wrap shares into weUSD and open **Risk split** to mint sUSD or xBASKET. **Portfolio** shows your balances, collateral and claims.
+
+**Simulator** opens in local preview mode. **Shared Testnet** lets you review and sign oracle changes and rebases that affect everyone using this deployment. See the [frontend guide](frontend/README.md) for the wallet, receipt and test workflows.
 
 ### Run All Smart-Contract Tests, Lint & Compiled-WASM Builds
 ```bash
-make check          # fmt-check + clippy (-D warnings) + 6 optimized WASMs + 105 Rust/proptest tests
+make check          # fmt-check + clippy (-D warnings) + 8 WASMs + Rust and property tests
 make bench-budget   # prints worst-case 8-asset compiled-WASM resource usage vs Protocol 30 limits
 ```
 
@@ -29,11 +33,13 @@ cd frontend && pnpm test && pnpm test:live
 
 ## Live Stellar Testnet Deployment
 
-Full verified manifest (including WASM SHA-256 hashes, initial snapshot, and feed provenance): [`deployments/testnet.json`](./deployments/testnet.json)
+The [deployment manifest](./deployments/testnet.json) records the WASM hashes, initial snapshots and price sources. The shared Testnet V1 vault predates the NAV overflow changes on `main`. The deployed V2 pool still uses a 130% trading threshold, while `main` uses a single 115% coverage limit, a 65% sUSD share of gains and a $100/$25 seed. Publishing Velorum leaves the contracts unchanged.
 
 | Component | Stellar Testnet Contract / Address |
 | :--- | :--- |
 | **`ElasticVault` (`eUSD`, 7 dec)** | `CD62UNLNYQGZC6L24QS7CMYPFO7HX3DA25DACEYYRLTQZ3DAQJ34SHOJ` |
+| **`TrancheVault` (sUSD)** | `CAO5ZQ4VW5UR3OB4YXJRV2ICEXCSRR2DL6K5VJMW5RLDHMC5FLNI7FGO` |
+| **`XBasketToken`** | `CDLIQZ7HZWTNEHVMO7CCKVZGJSZDOWVO2ECRMZEV2ZFJSHBWBKO2QVYC` |
 | **`WeUsd` (`weUSD`, 13 dec)** | `CBPVPQAZ3GV5K3UVBA363EMODLZSRN5DXHLA2VKC3SBIMLKKADLSCPJC` |
 | **`StressOracle` (SEP-40 proxy + demo shocks)** | `CDSB4354VAQDUPVXARMRMMCDTQNPN6MUE6ZHYL2U4ARE5Q3NPJOPAMSS` |
 | **`BasketFaucet` (1-click 5-token starter pack)** | `CCVSFHW4XMQLNYSOWHLX25XEZBU2Z2EUAGWSFSOUGLYG2NI6ED6BBRYU` |
@@ -45,7 +51,8 @@ Full verified manifest (including WASM SHA-256 hashes, initial snapshot, and fee
 
 ### Verified On-Chain Testnet Receipts
 - **Vault Initialization & Permanent Locked Seed (`$199.97` live NAV):** [`d61e34f7...b0089`](https://stellar.expert/explorer/testnet/tx/d61e34f7e42074450257b7c264c5bb3ceae1ce2a7fa38f0efefbafee8e1b0089)
-- **End-to-End Frontend Receipts (12 confirmed transactions across 2 wallets: faucet, mint, wrap_amount, wrap_shares, unwrap, redeem_amount, redeem_shares, zero-dust transfer, redeem_all, sync_rebase):** See [`frontend/VERIFICATION.md`](./frontend/VERIFICATION.md)
+- [V2 initialization](https://stellar.expert/explorer/testnet/tx/b207c8b54b7655e32f8c666984d4aec779f2489fd48d44b992164b47996d5573) permanently locked about $150 of test collateral at 150% initial coverage.
+- The [Velorum browser checks](frontend/VERIFICATION.md) cover two-wallet round trips and a mobile journey from an empty Testnet wallet into xBASKET and back to the five basket tokens.
 
 ---
 
@@ -57,10 +64,13 @@ elastic/
 ├── contracts/
 │   ├── elastic-vault/             # eUSD SEP-41 rebasing token + proportional in-kind vault (soroban-sdk 28)
 │   ├── weusd-wrapper/             # 1:1 share-locked non-rebasing wrapper via OpenZeppelin v0.8 (soroban-sdk 28)
+│   ├── tranche-vault/             # sUSD senior shares, collateral checks and epoch settlement
+│   ├── xbasket-token/             # Junior xBASKET token
 │   └── mock-rwa-faucet/           # Testnet collateral tokens, 1-click BasketFaucet, StressOracle
 ├── adapters/
 │   └── pyth-price-adapter/        # Isolated soroban-sdk 26.1 workspace wrapping pyth-lazer-stellar-sdk 0.5
 ├── scripts/deploy-testnet.sh      # Reproducible Testnet deployment & manifest generator
+├── scripts/deploy-v2-testnet.sh   # Adds the two V2 contracts to the existing V1 deployment
 ├── deployments/testnet.json       # Verified contract IDs, WASM hashes, & oracle provenance
 └── frontend/                      # Next.js 16 + TypeScript app wired to live Stellar Testnet
 ```
@@ -69,7 +79,7 @@ elastic/
 1. **Oracle-Independent Issuance & Exit:** Minting `k` shares pulls $\lceil q_i k / S \rceil$ of each basket asset; redeeming `k` shares returns $\lfloor q_i k / S \rfloor$. Per-asset round-trip conservation ($o_i \le a_i$) holds regardless of oracle lag, weekend FX closures, or price spikes.
 2. **Single Authoritative Share Ledger & Permanent Seed:** One `Persistent` `Shares(Address)` map (`Instance` holds only bounded $\le 8$-asset global state), locked non-withdrawable seed (`LockedSeedShares`), live balances (`token.balance - reserved_claims`), and `U256` math—eliminating first-depositor inflation attacks, stock-split bookkeeping drift, and `Instance`-storage growth bombs.
 3. **Fault-Tolerant Multi-Asset Redemptions:** `redeem_shares` uses `try_transfer` per asset. If one token lacks a trustline or is frozen by an issuer, the other assets still deliver immediately and the blocked leg moves to an isolated `Persistent` `Claim(user, asset)` withdrawable via `claim()`.
-4. **Non-Reverting Circuit Breaker & Hardened Oracles:** `sync_rebase()` returns `Ok(SyncOutcome::Tripped)` (never reverting, so pause & pending snapshot state persist on-chain) on per-asset or aggregate deviation breaches, supports 15-minute independent auto-confirmation, filters Reflector spikes by median, and validates Pyth Lazer `feed_update_timestamp` (microseconds → seconds), exponent, channel, and confidence.
+4. **Circuit breaker and oracle checks.** A large price move can make `sync_rebase()` return `Ok(SyncOutcome::Tripped)`. The transaction succeeds and the vault records a pending snapshot. Confirming a persistent move requires another signed sync after at least 15 minutes with independent, agreeing readings within the allowed bounds. Nothing runs on a timer. See [how to check price recovery](frontend/README.md#recovering-from-a-price-hold). The vault filters Reflector spikes by median and checks the Pyth Lazer timestamp, exponent, channel and confidence.
 5. **Single-Signature `weUSD` Composability:** `weUSD` wraps `eUSD` shares 1:1 via Soroban nested authorization (one signature, zero standing allowances) using OpenZeppelin `stellar-tokens 0.8.0` exact-transfer balance storage, keeping stray share donations isolated from `total_assets()`.
 
 ---
@@ -96,4 +106,5 @@ Measured via `make bench-budget` using 8 separate WASM mock tokens and 8 separat
 - **V1 is a pure elastic reserve, not a risk-free fiat stablecoin:** Positive basket performance rebases balances up; drawdowns rebase balances down proportionally.
 - **Testnet asset provenance:** `tUSDC`, `tEURC`, and the `MXN` FX leg of `tCETES` read live from Stellar Testnet Reflector oracles. Local `tCETES` bond accrual (`1.08 MXN`) and `tAAPL`/`tNVDA` fallback prices (`$200`/`$160`, until a signed Pyth Pro payload is relayed into `PythPriceAdapter`) are clearly flagged in the UI.
 - **Public `burn` / `burn_from` disabled:** Disabled on both `eUSD` (`UseRedeem`) and `weUSD` (`UseUnwrap`) so callers cannot destroy shares without reclaiming underlying collateral.
-- **V2 Roadmap:** Build standalone composable **Dual-Tranche Volatility Buffer** (`weUSD` collateral → Senior positive-only rebasing `sUSD` + Junior leveraged buffer `xBASKET`), single-asset Soroswap Zapper router, and Mainnet integration with Etherfuse Stablebonds, Circle `EURC`/`USDC`, EquitX synthetics, and DTCC tokenized equities (H1 2027).
+- **V2 on Testnet:** Velorum’s Risk split deposits weUSD into the senior sUSD and junior xBASKET tranches. See [deployment and browser receipts](frontend/VERIFICATION.md).
+- **Roadmap:** Mainnet launch on yield-bearing Stellar RWA collateral, a single-asset Soroban Zapper router, and additional multi-asset vaults.

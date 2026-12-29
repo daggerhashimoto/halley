@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  assetsFor, formatUnits, inputUnits, MAX_I128, maxMintable, money, ONE_SHARE,
+  basketValue, DOLLAR, dollarValue, estimateBasket, portfolioValue, price, projectReserve, projectSplit, summarize,
+  assetsFor, formatUnits, inputUnits, MAX_I128, maxMintable, mintCapacity, mintChanges, money, ONE_SHARE,
   parseUnits, SHARES, sharesFor, USD, weight,
 } from "../lib/units.ts";
 
@@ -66,4 +67,80 @@ test("max mint protects every collateral leg including its round-up", () => {
   assert.equal(maxMintable(pool, [4n, 300n, 19n, 0n, 12n], total), 0n);
   assert.equal(maxMintable([0n], [10n], total), 0n);
   assert.equal(maxMintable([1n], [10n], MAX_I128 - 2n), 2n);
+});
+
+test("a split projection takes junior losses first and restores senior before junior", () => {
+  assert.deepEqual(projectSplit(150n, 100n, -40), { total: 90n, senior: 90n, junior: 0n });
+  assert.deepEqual(projectSplit(90n, 100n, 20), { total: 108n, senior: 100n, junior: 8n });
+});
+
+test("nominal mint capacity identifies the limiting token and respects every rounded leg", () => {
+  const basket = [41n, 27n, 7n, 3n, 22n].map(pool_balance => ({ pool_balance, price_usd: DOLLAR }));
+  const vault = { basket, totalShares: 1000n, supply: 100n };
+  const held = [50n, 27n, 4n, 3n, 22n];
+  assert.deepEqual(mintCapacity(vault, held), { shares: 571n, amount: 57n, limiting: 2 });
+  assert.equal(mintCapacity(vault, [50n, 27n, 4n, 0n, 22n]).amount, 0n);
+  const quote = n => estimateBasket(basket.map(row => row.pool_balance), sharesFor(n, vault, "mint"), 1000n, true);
+  assert.ok(quote(57n).every((n, i) => n <= held[i]));
+  assert.ok(quote(58n).some((n, i) => n > held[i]));
+});
+
+test("the mint preview reprices the new reserve before adding the wallet's existing shares", () => {
+  const basket = [{ pool_balance: 10n, price_usd: DOLLAR }, { pool_balance: 41n, price_usd: DOLLAR / 2n }];
+  const vault = { basket, totalShares: 300n, supply: 30n };
+  const balances = { shares: 98n, wrapped: 59n, collateral: [7n, 10n] };
+  const deposits = estimateBasket([10n, 41n], 31n, vault.totalShares, true);
+  assert.deepEqual(deposits, [2n, 5n]);
+  // 12 + floor(46 / 2) = 35 reserve units over 331 shares. The
+  // collateral remainder is worth 5 + floor(5 / 2) = 7.
+  assert.deepEqual(mintChanges(vault, balances, 31n, deposits), { collateral: 7n, eusd: 13n, underlying: 6n });
+  assert.equal(mintChanges(vault, balances, 31n, [8n, 5n]), undefined);
+  assert.deepEqual(balances.collateral, [7n, 10n]);
+});
+
+test("a local scenario changes only the selected asset and preserves the accepted prices", () => {
+  const basket = [
+    { pool_balance: 110n * DOLLAR, price_usd: 100n * DOLLAR },
+    { pool_balance: 10n * DOLLAR, price_usd: 150n * DOLLAR },
+  ];
+  const aapl = projectReserve(basket, 1, -20);
+  assert.equal(aapl.supply, 12200n * DOLLAR);
+  assert.deepEqual(aapl.prices, [100n * DOLLAR, 120n * DOLLAR]);
+  assert.equal(projectReserve(basket, -1, 50).supply, 18750n * DOLLAR);
+  assert.equal(projectReserve(basket, -1, 0).supply, 12500n * DOLLAR);
+  assert.equal(basketValue(basket.map(r => r.pool_balance), basket), 12500n * DOLLAR);
+});
+
+test("valuation floors each token first, even beyond safe Number precision", () => {
+  const tiny = [{ price_usd: 5000000n }, { price_usd: 5000000n }];
+  assert.equal(basketValue([1n, 1n], tiny), 0n);
+  assert.equal(basketValue([MAX_I128, 3n], tiny), MAX_I128 / 2n + 1n);
+  assert.equal(projectReserve([{ price_usd: 3n, pool_balance: DOLLAR }], 0, 50).supply, 4n);
+});
+
+test("a small nonzero holding or token price cannot look like zero", () => {
+  assert.equal(summarize(1n, SHARES), "<0.0001");
+  assert.equal(summarize(0n), "0");
+  assert.equal(summarize(10n ** 9n, SHARES), "0.0001");
+  assert.equal(price(1n), "$0.0000001");
+});
+
+test("portfolio includes all four positions, unused collateral and undelivered claims exactly once", () => {
+  const basket = [{ price_usd: DOLLAR }, { price_usd: 2n * DOLLAR }];
+  const wallet = { eusd: 10n, underlying: 4n, collateral: [11n, 13n], claims: [8n, 9n] };
+  assert.deepEqual(portfolioValue(wallet, basket, 2n, 3n),
+    { positions: 19n, collateral: 37n, claims: 26n, total: 82n });
+  assert.equal(dollarValue(82n), "<$0.01");
+  assert.equal(dollarValue(0n), "$0.00");
+  const starter = { ...wallet, eusd: 0n, underlying: 0n, claims: [0n, 0n] };
+  assert.equal(portfolioValue(starter, basket, 0n, 0n).total, 37n);
+});
+
+test("instant estimates round in contract direction and never overflow", () => {
+  const amounts = [0n, 1n, 5n, 10n];
+  assert.deepEqual(estimateBasket(amounts, 3n, 4n, true), [0n, 1n, 4n, 8n]);
+  assert.deepEqual(estimateBasket(amounts, 3n, 4n, false), [0n, 0n, 3n, 7n]);
+  assert.equal(estimateBasket(amounts, 5n, 4n, false), undefined);
+  assert.equal(estimateBasket([MAX_I128], 2n, 1n, true), undefined);
+  assert.equal(estimateBasket(amounts, 0n, 4n, true), undefined);
 });

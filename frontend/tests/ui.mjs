@@ -1,0 +1,508 @@
+// Against a running Velorum frontend. No wallet access or submitted transactions.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { chromium, firefox, webkit } from "playwright";
+
+const base = process.env.APP_URL || "http://127.0.0.1:3000";
+const name = process.argv[2] || "chromium";
+const engine = { chromium, firefox, webkit }[name];
+assert.ok(engine, "Choose chromium, webkit or firefox");
+const browser = await engine.launch({ executablePath: process.env.BROWSER_PATH });
+try {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  const calls = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("request", r => {
+    if (r.url().startsWith("https://soroban-testnet.stellar.org/") && r.method() === "POST") {
+      calls.push(r.postDataJSON().method);
+    }
+  });
+  page.setDefaultTimeout(25000);
+  const item = s => page.locator(s);
+  const tab = type => page.getByRole("tab", { name: type, exact: true });
+  const unit = name => page.getByRole("radio", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: typeof name === "string" }).first();
+  const open = target => item('[data-do="' + target + '"]').click();
+  const modal = page.getByRole("dialog");
+  const escape = async () => {
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "hidden" });
+  };
+  const layouts = new Map();
+  const fit = async (label, workspace = false) => {
+    for (const width of [320, 375, 430, 768, 861, 1024, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      const issues = await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        const errors = [];
+        if (document.documentElement.scrollWidth > innerWidth) errors.push("horizontal page overflow");
+        const scope = document.querySelector("dialog[open]") || document;
+        if (scope instanceof HTMLDialogElement && scope.scrollWidth > scope.clientWidth + 1) errors.push("horizontal dialog overflow");
+        for (const control of scope.querySelectorAll("button, a, input, summary")) {
+          const { width, height } = control.getBoundingClientRect();
+          if (!width || !height || !control.checkVisibility() || control.disabled) continue;
+          if (width < 43.8 || height < 43.8) {
+            errors.push("small target " + (control.getAttribute("aria-label") || control.textContent).trim().slice(0, 30) + " " + width + "×" + height);
+          }
+        }
+        for (const element of scope.querySelectorAll("button, h1, h2, select, input, .pair, .position-row, table")) {
+          const rect = element.getBoundingClientRect();
+          if (!rect.width || !rect.height || getComputedStyle(element).visibility === "hidden") continue;
+          if (rect.left < -1 || rect.right > innerWidth + 1) errors.push(element.outerHTML.slice(0, 100));
+          if (element.matches(".number-slot input") && (element.scrollWidth > element.clientWidth + 1 ||
+            element.scrollHeight > element.clientHeight + 1)) errors.push("clipped amount");
+        }
+        return errors;
+      });
+      assert.deepEqual(issues, [], label + " at " + width + "px: " + issues.join(", "));
+      if (workspace && width >= 861) {
+        const geometry = await page.evaluate(() => {
+          const box = selector => document.querySelector(selector).getBoundingClientRect();
+          const ticket = box("main .ticket");
+          return [ticket.left, ticket.width, ticket.top - box("main .spread").top,
+            Math.abs(ticket.right - box(".mast").right), Math.abs(ticket.right - box("footer").right)].map(Math.round);
+        });
+        if (!layouts.has(width)) {
+          assert.deepEqual(geometry.slice(-2), [0, 0], "align ticket, header and footer");
+          layouts.set(width, geometry);
+        }
+        assert.deepEqual(geometry, layouts.get(width), label + " workspace alignment at " + width);
+      }
+    }
+    const issues = await page.evaluate(async () => (await window.axe.run(document)).violations.map(v =>
+      [v.id, v.nodes.map(n => n.target)]));
+    assert.deepEqual(issues, [], label + " accessibility issues: " + JSON.stringify(issues));
+    console.log(name, label, "fits 320–1366px, no axe violations");
+  };
+
+  await page.goto(base);
+  await item(".asset").first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  await item(".ingredient:not(:disabled)").first().waitFor();
+  assert.equal(await item(".asset").count(), 5);
+  assert.equal(await page.title(), "Vault · Velorum · Stellar Testnet");
+  const originalRoute = page.url();
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await skip.focus();
+  assert.ok((await skip.boundingBox()).y >= 0);
+  await skip.press("Enter");
+  assert.ok(await item("main").evaluate(el => el === document.activeElement));
+  assert.equal(page.url(), originalRoute);
+  assert.equal(await item(".dust").first().evaluate(el => getComputedStyle(el).animationName), "none");
+  assert.equal(await item(".atlas").evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  // On a landscape phone, tabbing to a partly visible row must reveal its whole outline.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await item('[data-do="details"]').focus();
+  const firstAsset = item('[data-asset="0"]');
+  await firstAsset.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight - 7));
+  await page.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
+  assert.ok(await firstAsset.evaluate(el => el === document.activeElement && el.getBoundingClientRect().bottom <= innerHeight - 5));
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await item('[data-asset="1"]').focus();
+  assert.equal(await item(".ray[data-lit=true]").count(), 1);
+  assert.equal(await item(".ingredient[data-current=true]").count(), 1);
+  await fit("vault", true);
+  const amount = item(".ticket input[inputmode=decimal]").first();
+  // Enlarged text can crop a number vertically even when the row fits horizontally.
+  await item("html").evaluate(el => { el.style.fontSize = "200%"; });
+  for (const width of [320, 491, 861, 1121, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const visible = await amount.evaluate(async el => {
+      await new Promise(requestAnimationFrame);
+      const right = selector => document.querySelector(selector).getBoundingClientRect().right;
+      return el.scrollHeight <= el.clientHeight + 1 && el.clientHeight >= parseFloat(getComputedStyle(el).fontSize) &&
+        Math.abs(right(".mast") - right(".wallet")) <= 1;
+    });
+    assert.ok(visible, "show the complete amount and wallet button at 200% text and " + width + "px");
+  }
+  await page.setViewportSize({ width: 491, height: 800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  for (const trigger of ["activity", "about"]) {
+    await item('[data-do="' + trigger + '"]').hover();
+    const tip = item(".tip");
+    await tip.waitFor();
+    const box = await tip.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 491, "fit the enlarged tooltip");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+    assert.ok(await tip.isVisible(), "allow moving the pointer onto the tooltip");
+    await page.keyboard.press("Escape");
+    await tip.waitFor({ state: "hidden" });
+    await page.mouse.move(0, 0);
+  }
+  await item("html").evaluate(el => el.style.removeProperty("font-size"));
+  await page.setViewportSize({ width: 1366, height: 800 });
+  assert.ok(await unit("eUSD").isChecked());
+  assert.equal(await item(".ticket select").count(), 0);
+  const deposits = await item(".ingredient b").allTextContents();
+  const exactShares = (await item(".conversion").getAttribute("title")).split(" ")[0].replaceAll(",", "");
+  await unit("eUSD").press("ArrowRight");
+  assert.ok(await unit("Shares").isChecked());
+  assert.equal(await amount.inputValue(), exactShares);
+  assert.deepEqual(await item(".ingredient b").allTextContents(), deposits);
+  await fit("mint by exact shares");
+  await unit("Shares").press("ArrowLeft");
+  assert.equal(await amount.inputValue(), "50");
+  await unit("Shares").check();
+  await amount.fill("1.2345678901234");
+  await unit("eUSD").check();
+  assert.notEqual(await amount.inputValue(), "50");
+  await unit("Shares").check();
+  assert.equal(await amount.inputValue(), "1.2345678901234");
+  await unit("eUSD").check();
+  await amount.fill("1.00000001");
+  await item(".field-error").waitFor();
+  assert.ok(await amount.evaluate(el => el.getAttribute("aria-describedby").split(" ").some(id =>
+    document.getElementById(id)?.matches(".field-error"))));
+  await amount.fill("3.5");
+  await button("Breakdown").click();
+  assert.equal(await modal.locator("tbody tr").count(), 5);
+  await escape();
+  await tab("Mint").press("ArrowRight");
+  assert.equal(await tab("Redeem").getAttribute("aria-selected"), "true");
+  await unit("Shares").check();
+  await amount.fill("123.1234567890123");
+  await fit("redeem by exact shares");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const precise = "123456789123456789.1234567890123";
+  await amount.fill(precise);
+  await amount.blur();
+  assert.equal(await item(".full-amount").textContent(), precise);
+  assert.ok(await item(".full-amount").evaluate(el => el.clientWidth >= el.scrollWidth - 1));
+  await amount.focus();
+  assert.equal(await amount.inputValue(), precise);
+  await amount.fill("123.1234567890123");
+  await unit("Full balance").check();
+  assert.ok(!await amount.isEditable());
+  assert.equal(await amount.getAttribute("placeholder"), "—");
+  await item(".ticket").getByText("Connect your wallet to see your full balance.").waitFor();
+  await unit("Shares").check();
+  assert.equal(await amount.inputValue(), "123.1234567890123");
+  await unit("eUSD").check();
+  assert.ok(await amount.isEditable());
+  await tab("Redeem").press("End");
+  assert.equal(await tab("Send").getAttribute("aria-selected"), "true");
+  await tab("Send").press("Home");
+  assert.equal(await amount.inputValue(), "3.5");
+  await tab("Wrap").click();
+  await amount.fill("1");
+  const wrapped = await page.getByLabel("You receive", { exact: true }).inputValue();
+  await unit("Shares").check();
+  assert.equal(await amount.inputValue(), wrapped);
+  await unit("eUSD").check();
+  assert.equal(await amount.inputValue(), "1");
+  await button("Switch to unwrap").click();
+  assert.equal(await amount.inputValue(), "");
+  await amount.fill("1.2345678901234");
+  await tab("Send").click();
+  await unit("weUSD").check();
+  await amount.fill("0.25");
+  await page.getByLabel("Recipient").fill("incomplete");
+  await tab("Wrap").click();
+  assert.equal(await page.getByLabel("You unwrap", { exact: true }).inputValue(), "1.2345678901234");
+  await fit("unwrap");
+  await tab("Send").click();
+  assert.ok(await unit("weUSD").isChecked());
+  assert.equal(await amount.inputValue(), "0.25");
+  assert.equal(await page.getByLabel("Recipient").inputValue(), "incomplete");
+  await page.getByText(/Enter a Stellar account/).waitFor();
+  await fit("send");
+  await button("Go to wrap").click();
+  await page.getByLabel("You wrap", { exact: true }).waitFor();
+  await tab("Send").click();
+  assert.equal(await page.getByLabel("Recipient").inputValue(), "incomplete");
+  await tab("Mint").click();
+  assert.equal(await amount.inputValue(), "3.5");
+  const walletTrigger = item('[data-do="wallet"]');
+  await walletTrigger.press("Enter");
+  await modal.waitFor();
+  await fit("wallet");
+  await escape();
+  assert.ok(await walletTrigger.evaluate(el => el === document.activeElement));
+  await open("activity");
+  await modal.getByText("No activity yet").waitFor();
+  await escape();
+  await open("about");
+  await modal.getByText("How eUSD works").waitFor();
+  await escape();
+  await open("details");
+  await modal.locator("summary").click();
+  assert.equal(await modal.getByRole("link").count(), 7);
+  await fit("vault details");
+  await escape();
+
+  for (let i = 0; i < 5; i++) {
+    await item('[data-asset="' + i + '"]').click();
+    await modal.waitFor();
+    if (i === 3) await fit("asset details");
+    const size = await modal.locator(".compass .token").boundingBox();
+    assert.ok(Math.abs(size.width - size.height) < 2);
+    if (i !== 3) { await escape(); continue; }
+    await button("Simulate a price change").click();
+    const asset = button("Simulate tAAPL only");
+    await asset.waitFor();
+    assert.equal(await asset.getAttribute("aria-pressed"), "true");
+    assert.equal(await item(".simulator select").count(), 0);
+    await fit("local simulator", true);
+    const projected = item(".sim-outcome b").last();
+    const prior = await projected.textContent();
+    const slider = page.getByRole("slider");
+    await slider.press("ArrowRight");
+    assert.notEqual(await projected.textContent(), prior);
+    await button("Reset").click();
+    assert.equal(await slider.inputValue(), "0");
+    assert.equal(await projected.innerText(), "$100.00");
+    await button(/Stocks fall/).click();
+    assert.equal(await slider.inputValue(), "-25");
+    assert.equal(await item(".sim-coins [data-affected=true]").count(), 2);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const stocksResult = await projected.innerText();
+    assert.equal(await item(".sim-band label").count(), 5);
+    assert.equal(await item(".sim-basket").getByRole("button", { name: /^Simulate .* only$/ }).count(), 5);
+    for (const symbol of ["tUSDC", "tEURC", "tCETES", "tAAPL", "tNVDA"]) {
+      const segment = item('.sim-band label[for="sim-' + symbol + '"]');
+      // A tiny or zero reserve leg may be reachable only via its token button.
+      if (await segment.isVisible()) {
+        await segment.click();
+        assert.equal(await button("Simulate " + symbol + " only").getAttribute("aria-pressed"), "true");
+        assert.equal(await item(".sim-coins [data-affected=true]").count(), 1);
+      }
+    }
+    await button(/Stocks fall/).click();
+    assert.equal(await projected.innerText(), stocksResult);
+    await item(".simulator .scale").evaluate(el => el.scrollIntoView({ block: "center" }));
+    const compact = item(".mobile-estimate strong span");
+    await compact.waitFor();
+    assert.equal(await compact.innerText(), await projected.innerText());
+    const top = () => slider.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const start = await top();
+    for (const key of ["Home", "End"]) {
+      await slider.press(key);
+      assert.equal(await compact.innerText(), await projected.innerText());
+      assert.ok(Math.abs(await top() - start) < 4);
+    }
+    await button("Reset").click();
+    assert.ok(Math.abs(await top() - start) < 4);
+    await page.setViewportSize({ width: 320, height: 420 });
+    await item(".sim-wallet-action").evaluate(el => el.scrollIntoView({ block: "start" }));
+    await compact.waitFor({ state: "hidden" });
+    await item(".simulator .scale").evaluate(el => el.scrollIntoView({ block: "center" }));
+    await compact.waitFor();
+    assert.equal(await compact.innerText(), "$100.00");
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await button("Basket mix and vault details").click();
+    await modal.waitFor();
+    await escape();
+    await button(/Bond gains/).click();
+    assert.equal(await slider.inputValue(), "1");
+    assert.equal(await button("Simulate tCETES only").getAttribute("aria-pressed"), "true");
+    await button("Stablecoins").click();
+    assert.equal(await item(".sim-coins [data-affected=true]").count(), 2);
+    await button(/Whole basket/).click();
+    assert.equal(await projected.innerText(), "$80.00");
+    await button(/Edit example amount/).click();
+    const amount = page.getByLabel("Starting value in dollars");
+    for (const invalid of ["0", "0.005", "-8", "1e5"]) {
+      await amount.fill(invalid);
+      assert.ok(await button("Update example").isDisabled());
+    }
+    await fit("example amount validation");
+    await amount.fill("123,45");
+    await amount.press("Enter");
+    assert.equal(await projected.innerText(), "$98.76");
+    await button("Compare four tokens").click();
+    const chart = modal.locator(".risk-chart");
+    await chart.waitFor();
+    assert.equal(await chart.locator(".outcome").count(), 4);
+    assert.deepEqual((await chart.locator(".outcome b").allInnerTexts()).slice(0, 2), ["$98.76", "$98.76"]);
+    await modal.getByRole("slider").press("End");
+    // Each asset truncates to seven decimals before the reserve is revalued.
+    assert.match(await chart.locator(".outcome b").first().innerText(), /^\$185\.1[78]$/);
+    await fit("compare four token values");
+    await button("Back to preview").click();
+    assert.equal(await slider.inputValue(), "50");
+    await button(/Whole basket/).click();
+    await button("See all five prices").click();
+    assert.equal(await modal.locator("tbody tr").count(), 5);
+    await modal.getByText("Exact amounts").click();
+    await fit("all five price changes");
+    await button("Simulate just tNVDA").click();
+    assert.equal(await button("Simulate tNVDA only").getAttribute("aria-pressed"), "true");
+    const personalDraft = await projected.textContent();
+    await button("Shared Testnet").click();
+    await item(".sync-preview p").filter({ hasText: /would/ }).waitFor();
+    assert.equal(new URL(page.url()).hash, "#simulator/shared");
+    await page.getByText("How prices are checked").click();
+    assert.equal(await item(".oracle-rules dt").count(), 5);
+    await fit("shared simulator", true);
+    assert.ok(await item(".sync-preview").evaluate(el => {
+      const middle = node => {
+        const rect = node.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      return Math.abs(middle(el.querySelector(".status")) - middle(el.querySelector("p"))) <= 1;
+    }), "center the price status next to the shared preview");
+    await button("Edit shared prices").click();
+    await button(/Equity crash/).click();
+    const percent = page.getByLabel("Shock size in percent");
+    const bps = page.getByLabel("Shock size in basis points");
+    assert.equal(await percent.inputValue(), "25");
+    await unit("bps").check();
+    assert.equal(await bps.inputValue(), "2500");
+    await bps.fill("1225");
+    await unit("%").check();
+    assert.equal(await percent.inputValue(), "12.25");
+    await percent.fill("99.01");
+    await item(".sim-editor .field-error").waitFor();
+    await fit("shared price editor");
+    await percent.press("Escape");
+    await item(".shared-sim .ticket button:focus").filter({ hasText: "Edit shared prices" }).waitFor();
+    await button("Local preview").click();
+    await projected.waitFor();
+    assert.equal(await projected.textContent(), personalDraft);
+    assert.equal(await slider.inputValue(), "-20");
+    assert.equal(await button("Simulate tNVDA only").getAttribute("aria-pressed"), "true");
+    await page.evaluate(() => window.history.back());
+    await item(".shared-info").waitFor();
+    await page.evaluate(() => window.history.forward());
+    await projected.waitFor();
+    assert.equal(await projected.textContent(), personalDraft);
+    await button(/Edit example amount/).click();
+    await amount.fill("0.01");
+    await button("Update example").click();
+    await button(/Whole basket/).click();
+    assert.equal(await projected.innerText(), "<$0.01");
+    await button(/Edit example amount/).click();
+    await amount.fill("9999999999999.99");
+    await button("Update example").click();
+    await slider.press("End");
+    await fit("large example");
+    await button("Compare four tokens").click();
+    await chart.waitFor();
+    await fit("large token comparison");
+    await escape();
+    await open("Overview");
+    await item(".asset").first().waitFor();
+  }
+
+  await open("Portfolio");
+  const packs = page.getByLabel("Basket packs");
+  await packs.fill("0");
+  await item(".field-error").waitFor();
+  assert.equal(await item(".breakdown tbody tr").count(), 5);
+  assert.equal(await item(".breakdown tfoot td").innerText(), "—");
+  assert.ok(await packs.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.matches(".field-error")));
+  await button("Add pack").press("Enter");
+  assert.equal(await packs.inputValue(), "1");
+  await packs.fill("1001");
+  await button("Remove pack").press("Enter");
+  assert.equal(await packs.inputValue(), "1000");
+  await packs.fill("1000");
+  assert.ok(await button("Add pack").isDisabled());
+  await fit("portfolio", true);
+  // A receipt can appear with the pointer on the new action's bottom pixel.
+  // A moving hover target oscillates indefinitely when motion is reduced.
+  await page.setViewportSize({ width: 390, height: 884 });
+  for (const selector of [".portfolio-task .primary", "header .wallet"]) {
+    const action = item(selector);
+    await action.scrollIntoViewIfNeeded();
+    const box = await action.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 0.5);
+    const edges = await action.evaluate(async button => {
+      const bottoms = [];
+      for (let i = 0; i < 8; i++) {
+        await new Promise(requestAnimationFrame);
+        bottoms.push(button.getBoundingClientRect().bottom);
+      }
+      return bottoms;
+    });
+    assert.equal(new Set(edges).size, 1, selector + " must stay under the pointer");
+    await action.click();
+    await modal.waitFor();
+    await escape();
+  }
+  await page.mouse.move(1, 1);
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await button("How the tokens connect").click();
+  await modal.getByText("Bigger price swings").waitFor();
+  await fit("token map");
+  await modal.getByRole("button", { name: "Compare risks" }).click();
+  await item(".position-guide .lesson-links").waitFor();
+  await page.waitForFunction(() => document.title.startsWith("Risk split · "));
+  assert.equal(await item('nav [aria-current="page"]').innerText(), "Risk split");
+  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vault", "Portfolio", "Risk split", "Simulator"]);
+  assert.equal(await item(".risk .risk-chart, .risk .result-track, .risk .shock-tools").count(), 0);
+  assert.equal(await item(".position-paths p").count(), 2);
+  assert.equal(await item(".tranche-options [aria-pressed=true]").count(), 0);
+  await fit("risk split", true);
+  const frozen = await item(".risk-notice").isVisible();
+  if (frozen) {
+    await item(".risk-notice").click();
+    await item(".shared-info .sync-preview .status").waitFor();
+    assert.equal(new URL(page.url()).hash, "#simulator/shared");
+    await open("Risk");
+    await item(".position-guide .lesson-links").waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Choose sUSD").click();
+  await item(".order-heading").getByRole("heading", { name: "Mint sUSD" }).waitFor();
+  if (frozen) await item(".pause-notice").getByText("Minting paused").waitFor();
+  await button("Back to positions").click();
+  await button("Choose xBASKET").click();
+  await item(".order-heading").getByRole("heading", { name: "Mint xBASKET" }).waitFor();
+  await button("Change position").click();
+  await button("Redeem").click();
+  await item(".tranche-options button:first-child").click();
+  await item(".order-heading").getByRole("heading", { name: "Redeem sUSD" }).waitFor();
+  await page.getByLabel("You redeem", { exact: true }).waitFor();
+  await button("Change position").click();
+  await button("Mint").click();
+  await item(".tranche-options button:last-child").click();
+  await item(".order-heading").getByRole("heading", { name: "Mint xBASKET" }).waitFor();
+  await button("Change position").click();
+  assert.equal(await item(".tranche-options button:last-child").getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  await button("Change position").waitFor();
+  assert.equal(await item(".tranche-options").count(), 0);
+  await button("Back to positions").click();
+  await button("Compare $10 in each").click();
+  const exampleValue = token => item('.position-example .outcome[data-symbol="' + token + '"] b').innerText();
+  assert.equal(await button("No change").getAttribute("aria-pressed"), "true");
+  assert.equal(await exampleValue("weUSD"), "$10.00");
+  assert.equal(await item(".risk-chart, .result-track").count(), 0);
+  await button("+10%").click();
+  assert.equal(await exampleValue("weUSD"), "$11.00");
+  await button("−10%").click();
+  assert.equal(await exampleValue("weUSD"), "$9.00");
+  await button("No change").click();
+  await fit("optional $10 comparison");
+  await page.getByText("When would sUSD lose value?").click();
+  await button(/Try a \d+% drop/).click();
+  assert.equal(await exampleValue("xBASKET"), "$0.00");
+  assert.notEqual(await exampleValue("sUSD"), "$10.00");
+  await item(".custom-move summary").click();
+  await page.getByRole("slider").press("Home");
+  assert.equal(await exampleValue("sUSD"), "$0.00");
+  assert.equal(await exampleValue("weUSD"), "$0.00");
+  await fit("custom pool change");
+  await item(".custom-move summary").click();
+  await button("Back to positions").click();
+  await button("How gains are shared").click();
+  await button("+20%").click();
+  assert.equal(await item('[data-symbol="weUSD"] b').innerText(), "$12.00");
+  await fit("settled gains");
+  await button("Back to positions").click();
+  await button("Pool details").click();
+  await modal.getByText(/Next epoch|Epoch settlement requires/).first().waitFor();
+  await fit("tranche details");
+  await escape();
+  assert.ok(calls.length && calls.every(m => m === "simulateTransaction"));
+  assert.deepEqual(errors, []);
+  console.log(name, "browser checks passed with read-only RPC calls");
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,320 @@
+/* One weUSD balance backs two positions. The fork joins the same controls
+   at every width, so the coins and their descriptions stay together. */
+.notice.risk-notice {
+  width: 100%; text-align: left; padding-block: 10px; gap: 8px; flex-wrap: nowrap; align-items: center;
+}
+.notice.risk-notice > span:first-of-type { color: var(--ink2); }
+.notice.risk-notice > span:last-of-type { flex: none; margin-left: auto; font-weight: 560; }
+.notice.risk-notice:focus-visible { outline: 2px solid var(--accent); }
+.notice.risk-notice:hover > span:last-of-type { text-decoration: underline; }
+.risk-main, .position-guide, .deposit-scenario { min-width: 0; }
+.position-guide { container-type: inline-size; }
+.position-guide h1 { font-size: min(var(--title-size), 9cqw); }
+.position-intro {
+  font-size: clamp(16px, 2.65cqw, 20px);
+  margin-top: 10px; color: var(--ink2); line-height: 1.45; text-wrap: pretty;
+}
+.position-map {
+  --orb: clamp(72px, 15.3cqw, 120px);
+  --medal-size: clamp(59px, 12.4cqw, 94px);
+  isolation: isolate; padding-top: clamp(20px,3.7cqw,32px);
+}
+.pool-fork { pointer-events: none; }
+.pool-source {
+  position: relative; width: var(--orb); height: var(--orb);
+  display: grid; place-items: center; margin: 0 auto;
+}
+.pool-source::before {
+  content: ""; position: absolute; inset: -53% -116%; z-index: -1;
+  background: var(--galaxy) center / cover no-repeat;
+  mask-image: radial-gradient(ellipse closest-side, black 22%, transparent);
+  opacity: .66;
+}
+.pool-orbit {
+  position: absolute; width: 172%; height: 63%; border-radius: 50%;
+  transform: rotate(-14deg); border: 1px solid #f7d39378;
+}
+.pool-orbit svg {
+  color: #fff0d0; position: absolute; left: 11.5%; top: 17%;
+  transform: translate(-50%, -50%) rotate(14deg); filter: drop-shadow(0 0 5px #ffbd6b);
+}
+.pool-source .medal {
+  width: var(--orb); height: var(--orb);
+  filter: drop-shadow(0 3px 9px #020512b8);
+}
+.pool-source .latch {
+  width: 32%; height: 32%; bottom: 4%; right: 0;
+  color: #ffda9c; background: #192136; box-shadow: 0 0 0 1px #ffdeaa, 0 2px 8px #0e1019;
+}
+.pool-name {
+  position: absolute; left: calc(100% + 2.7cqw); white-space: nowrap;
+  font: 510 clamp(17px, 4.4cqw, 34px)/1.1 var(--face); letter-spacing: -.02em;
+  text-shadow: 0 2px 7px #080e1d;
+}
+.pool-paths {
+  position: relative; width: 50%; margin: 6px auto 7px;
+  height: clamp(42px, 10cqw, 80px); display: flex;
+}
+.pool-paths > span { position: relative; width: 50%; color: var(--tone); }
+.pool-paths > span:nth-child(2) { transform: scaleX(-1); }
+.pool-paths svg { position: absolute; overflow: visible; }
+.pool-paths > span > svg:first-child { inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 4px currentColor); }
+.pool-paths :is(.path-star, .path-end, .path-start) {
+  transform: translate(-50%, -50%); filter: drop-shadow(0 0 6px currentColor);
+}
+.path-start { left: 50%; top: 0; color: #ffebc4; }
+.path-star { left: 50%; top: 50%; }
+.path-end { left: 0; top: 100%; }
+.position-paths { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); position: relative; }
+.position-paths::after {
+  content: ""; position: absolute; top: calc(var(--medal-size) + 2cqw); bottom: 2px;
+  left: 50%; width: 1px; background: var(--rule);
+}
+.risk .position-paths h2 { font-size: clamp(25px, 5.5cqw, 42px); letter-spacing: -.02em; color: var(--tone); }
+.position-paths button { flex-direction: column; width: 100%; gap: clamp(10px, 2cqw, 16px); }
+.position-paths button > span:last-child {
+  width: 100%; display: flex; align-items: center; gap: 6px;
+}
+.position-paths :is(p, button > span:last-child) { padding-inline: 4.3cqw; }
+.position-paths p { font-size: clamp(16px,2.52cqw,19px); color: var(--ink2); line-height: 1.46; margin-top: 5px; text-wrap: pretty; }
+.position-map .tranche-coin {
+  width: var(--medal-size) !important; height: var(--medal-size) !important;
+  box-shadow: 0 0 0 1px var(--tone), 0 0 0 3px #10182a, 0 0 0 4px color-mix(in srgb, var(--tone) 60%, transparent),
+    inset 0 3px 7px #fff3, 0 0 25px color-mix(in srgb, var(--tone) 20%, transparent);
+  transition: filter .22s;
+}
+.position-map .tranche-coin svg { width: 63%; height: 63%; filter: drop-shadow(0 2px 6px #0007); }
+.position-paths button > span:last-child svg { opacity: .7; transition: transform .2s; }
+.position-paths button:is(:hover,:focus-visible,[aria-pressed=true]) .tranche-coin { filter: brightness(1.28); }
+.position-paths button:is(:hover,:focus-visible) > span:last-child svg { transform: translateX(3px); opacity: 1; }
+.position-map[data-selected=sUSD] [data-symbol=xBASKET] .tranche-coin,
+.position-map[data-selected=xBASKET] [data-symbol=sUSD] .tranche-coin { box-shadow: inset 0 0 0 1px currentColor; }
+.position-guide .lesson-links {
+  border-top: 1px solid var(--rule); padding-top: 11px; margin-top: clamp(18px,3.6cqw,30px);
+  gap: 2px 28px;
+}
+.workspace-view .lesson-links .link { font-size: clamp(15px,2.42cqw,18px); }
+.position-example .shock-tools { margin-block: 24px; }
+.position-example > section:first-child .outcome { padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.position-example .outcome b { font: 530 clamp(23px, 2.3vw, 34px)/1.1 var(--face); color: var(--tone); }
+.position-example .ticket .lesson-copy { margin-bottom: 18px; }
+.position-example .ticket .pair > b { min-width: 0; }
+.position-example .ticket .delta { justify-content: flex-end; }
+@container (max-width: 525px) {
+  .position-guide h1 { font-size: min(var(--title-size), 9.1cqw); }
+  .position-paths :is(p, button > span:last-child) { padding-inline: 0 3.6cqw; }
+  .position-paths > div:last-child :is(p, button > span:last-child) { padding-inline: 3.6cqw 0; }
+  .position-paths p { font-size: clamp(15px, 4.15cqw, 17px); }
+  .risk .position-paths h2 { font-size: clamp(23px,6.8cqw,30px); }
+  .position-paths button > span:last-child { gap: 1px; }
+  .position-paths button > span:last-child svg { width: 15px; }
+  .position-map { --orb: clamp(63px, 18cqw, 84px); --medal-size: clamp(50px, 15cqw, 68px); }
+  .pool-name { left: calc(100% + 3.5cqw); font-size: clamp(17px,4.8cqw,22px); }
+  .pool-paths { height: clamp(36px,11cqw,54px); }
+  .position-guide .lesson-links { column-gap: 20px; }
+  .position-guide .lesson-links .link { gap: 3px; }
+}
+
+.example-label, .risk-chart small { display: block; color: var(--ink3); font-size: 14px; line-height: 1.5; }
+.risk :is(h1, h2) em { font-style: normal; color: var(--accent); }
+.shock-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; flex: 1; }
+.shock-presets { display: flex; align-items: center; gap: 10px; }
+.shock-presets button {
+  min-height: var(--target); padding: 6px clamp(15px, 1.55vw, 24px); border: 1px solid #afcaff63;
+  background: #0e182993; border-radius: 32px; white-space: nowrap;
+  font-size: clamp(16px, 1.25vw, 20px); font-weight: 510;
+}
+.shock-presets button:hover { border-color: var(--accent); color: var(--accent); }
+.shock-presets button[aria-pressed=true] {
+  color: #ffedcb;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 3px 16px #ffce7914;
+  background: linear-gradient(165deg,#ffd69229,#fbd2930a);
+}
+.workspace-view .custom-move { margin: 0; }
+.workspace-view .custom-move summary { color: var(--ink2); font-size: 14px; }
+.workspace-view .custom-move[open] { width: 100%; }
+.custom-move:not([open]) .scale { display: none; }
+.workspace-view .custom-move .scale { margin: 0; }
+.lesson-view .ticket h3 {
+  font: 535 clamp(21px, 1.8vw, 27px)/1.2 var(--face);
+  letter-spacing: -.014em;
+}
+.stake-values { display: grid; gap: 14px; }
+.risk-chart.stake-values { margin: 0; border: 0; padding: 25px 0; gap: 22px; }
+.outcome { display: flex; align-items: center; gap: 16px; font-size: 19px; }
+.outcome .token-name { gap: 12px; font-weight: 540; }
+.outcome b { margin-left: auto; overflow-wrap: anywhere; text-align: right; }
+.risk-chart .outcome { display: grid; grid-template-columns: minmax(140px, 20%) 1fr minmax(76px, auto); gap: 13px; }
+@media (min-width: 861px) {
+  .risk-chart.stake-values { grid-template-columns: minmax(140px, 20%) minmax(0, 1fr) max-content; column-gap: 13px; }
+  .risk-chart > * { grid-column: 1 / -1; }
+  .risk-chart .outcome { grid-template-columns: subgrid; }
+}
+.risk-chart .outcome b { min-width: 4.3em; }
+.outcome-role { display: none; color: var(--ink2); }
+.result-track, .split-gain {
+  height: 17px; display: block; border-radius: 12px; background: #96b9ff26; position: relative;
+}
+.result-track > span {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--tone), white 20%), var(--tone) 50%, color-mix(in srgb, var(--tone), black 8%));
+  box-shadow: inset 0 1px 1px #ffffff8a;
+  transition: width .41s var(--move);
+}
+.result-track i { display: block; position: absolute; width: 0; border-left: 2px dashed #69718b; inset-block: -3px; }
+.lesson-copy, .trade-options > p, .paused-trade p, .pause-note {
+  font-size: clamp(16px, 1.25vw, 19px); color: var(--ink2); max-width: 65ch; line-height: 1.54;
+}
+.risk-meta { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--rule); gap: 4px 28px; }
+.workspace-view .risk-meta .link { color: var(--ink2); font-size: 15px; }
+.risk-task .ticket .modes + h2 { margin-block: var(--space) 0; }
+.order-heading { display: flex; align-items: center; gap: 14px; }
+.order-heading p { color: var(--ink2); margin-top: 4px; font-size: 15px; }
+.order-heading .change-position { margin-left: auto; text-decoration: underline; text-underline-offset: 4px; }
+.risk-task .order-heading h2 { font-size: clamp(27px, 2.15vw, 36px); }
+.order-heading + .trade-options { margin-top: 19px; padding-top: 18px; }
+.order-heading + .trade-options .amount-field { margin-top: 0; }
+.risk-task .tranche-options button { border-color: #a9c4fa5c; padding: 16px; gap: 15px; }
+.risk-task .tranche-options button > span:nth-child(2) { font: 525 clamp(23px, 1.85vw, 28px)/1.1 var(--face); letter-spacing: -.015em; }
+.risk-task .tranche-options button > svg { margin-left: auto; color: var(--ink2); }
+.risk-task .tranche-options button:is(:hover,[aria-pressed=true]) > svg { color: var(--tone); }
+.risk-task .tranche-options button[aria-pressed=true] { border-color: var(--tone); }
+.risk-task .tranche-options button:hover { border-color: var(--tone); }
+.risk-task .tranche-options small { font: 460 16px/1.32 var(--body); color: var(--ink2); margin-top: 5px; letter-spacing: 0; }
+.trade-options { padding-top: 21px; margin-top: var(--space); border-top: 1px solid var(--rule); }
+.trade-options .amount-field { margin-top: 0; }
+.risk-task .receive-value { margin-bottom: 6px; }
+.risk-task .receive-value strong { font-size: clamp(20px, 1.7vw, 28px); }
+.risk-task .receive-value strong .medal { align-self: center; }
+.risk-task .ticket-extras { margin-top: 14px; flex-wrap: wrap; gap: 4px 18px; justify-content: center; }
+.compact-impact { margin-top: 10px; }
+.risk-order .compact-impact + .primary { margin-top: 10px; }
+.paused-trade .pause-notice, .deposit-scenario .pause-note {
+  border-radius: 14px; border: 1px solid #f3c57d96; background: #facd860a;
+  margin: 18px 0 8px; padding: 20px; color: #ffe2ab;
+}
+.paused-trade h3, .pause-note { display: flex; align-items: center; gap: 10px; margin-block: 0 8px; color: var(--accent); }
+.paused-trade .pause-notice p { font-size: 15px; }
+.paused-trade .pause-notice .pair:last-child { border: 0; }
+.paused-trade .pause-notice .pair { min-height: 41px; }
+.deposit-scenario .pause-note { align-items: flex-start; }
+.pause-note svg { margin-top: 4px; }
+.deposit-scenario .example-label { margin-top: 14px; }
+.deposit-scenario h2 { margin-top: 28px; }
+.deposit-scenario .lesson-copy { margin-top: 10px; }
+.gain-amount {
+  display: flex; align-items: center; gap: clamp(14px,2vw,32px);
+  margin-block: clamp(24px,3vw,46px);
+  color: var(--accent); font-size: clamp(40px,4.25vw,72px);
+}
+.gain-amount > span { min-width: 0; text-wrap: balance; color: var(--tone, var(--ink)); }
+.gain-amount svg { color: var(--accent); }
+.gain-amount small { display: block; font: 480 16px/1.36 var(--body); margin-top: 6px; color: var(--ink2); }
+.lesson-view .ticket h2, .lesson-view .ticket h3, .lesson-view .intro-copy { margin-bottom: 22px; }
+.lesson-view .ticket h3 { margin-top: 26px; }
+.lesson-view .ticket .pair { min-height: 54px; padding-block: 6px; }
+.lesson-view .ticket .token-name { color: var(--ink); }
+.lesson-view .ticket .outcome { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.lesson-view .ticket .outcome b { font: 515 27px/1.2 var(--face); }
+.lesson-view .lesson-copy { margin-top: 22px; }
+.lesson-view .stake-values { gap: 0; }
+.lesson-view .split-gain { border-radius: 30px; height: 32px; margin-top: 18px; background-color: var(--junior); overflow: hidden; }
+.split-gain div { background: var(--senior); height: 100%; transition: width .36s var(--move); }
+.gain-key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 15px 20px; border-bottom: 1px solid var(--rule); }
+.gain-key span { display: inline-flex; gap: 9px; align-items: center; font-size: clamp(18px,1.6vw,23px); }
+.gain-key b { color: var(--accent); overflow-wrap: anywhere; }
+
+.lesson-view .ticket-note { color: var(--ink2); text-align: left; }
+.risk-task { grid-column: 2; grid-row: 1; }
+.risk-main { grid-column: 1; grid-row: 1; }
+@media (min-width: 861px) and (max-height: 830px) {
+  .position-map { --orb: clamp(66px, 12cqw, 98px); --medal-size: clamp(58px, 10.3cqw, 77px); padding-top: 17px; }
+  .pool-paths { height: clamp(39px, 7.8cqw, 60px); }
+  .position-guide .lesson-links { margin-top: 16px; padding-top: 6px; }
+  .risk-chart.stake-values { padding-block: 18px; gap: 15px; }
+  .risk-meta { margin-top: 10px; padding-top: 8px; }
+}
+
+@media (min-width: 861px) and (max-width: 1210px) {
+  .risk-chart.stake-values { grid-template-columns: 124px minmax(0, 1fr) max-content; }
+  .outcome { font-size: 16px; }
+  .outcome .token-name { gap: 8px; }
+  .risk-task .tranche-options button { padding: 12px; }
+  .risk-task .tranche-options small { font-size: 14px; }
+  .order-heading { gap: 9px; }
+  .order-heading .tranche-coin { width: 38px!important; height: 38px!important; }
+  .risk-chart .outcome b { min-width: 3.5em; }
+  .risk .shock-tools { gap: 4px 12px; }
+  .risk .shock-presets { gap: 6px; }
+  .shock-presets button { padding-inline: 15px; }
+  .risk .gain-amount { font-size: clamp(31px, 3.6vw, 40px); }
+}
+@media (max-width: 860px) {
+  .notice.risk-notice { padding: 10px; margin-top: 12px; line-height: 1.4; }
+  .order-heading { gap: 10px; }
+  .order-heading .tranche-coin { width: 38px!important; height: 38px!important; }
+  .order-heading .tranche-coin svg { width: 66%; height: 66%; }
+  .risk-task .order-heading h2 { font-size: clamp(21px, 6.2vw, 30px); }
+  .order-heading p { font-size: 14px; }
+  .risk:not(.ordering) .risk-task, .risk.ordering .risk-meta { display: none; }
+  .risk.ordering .risk-main:not(:has(.deposit-scenario)) { display: none; }
+  .risk.ordering .risk-main { order: 2; }
+  .risk.ordering .risk-task { order: 1; }
+  .risk.ordering:not(:has(.deposit-scenario)) h1.task-title { display: block; }
+  .compact-impact { display: block; border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 12px; }
+  .workspace-view .risk-order .compact-impact + .primary { margin-top: 6px; }
+  .deposit-scenario h1 { scroll-margin-top: 16px; }
+  .deposit-scenario .return-order { margin-top: 14px; }
+  .deposit-scenario .return-order svg { transform: rotate(180deg); }
+  .risk.ordering .deposit-scenario h1 { font-size: 28px; }
+  .risk.ordering .deposit-scenario { margin-bottom: 10px; }
+  .risk.ordering .deposit-scenario > .back-link { display: none; }
+  .example-label { font-size: 13px; }
+  .shock-tools { flex-wrap: wrap; gap: 5px 14px; }
+  .shock-presets { gap: 9px; }
+  .shock-tools .shock-presets { flex: 1; }
+  .shock-presets button { padding-inline: 14px; flex: 1; }
+  .workspace-view .custom-move summary { min-height: var(--target); padding-block: 10px; }
+  .risk-chart.stake-values { gap: 19px; padding: 11px 0 22px; }
+  .risk-chart .outcome { grid-template-columns: minmax(103px, 32%) 1fr auto; gap: 10px; }
+  .outcome, .risk-chart .outcome b { font-size: 16px; }
+  .risk-chart .outcome b { min-width: 0; }
+  .outcome .token-name { gap: 7px; }
+  .outcome-role { display: block; font-size: 14px; }
+  .outcome .token-name > :first-child { width: 28px!important; height: 28px!important; }
+  .outcome .token-name svg { width: 65%; height: 65%; }
+  .result-track { grid-row: 2; grid-column: 1 / -1; height: 12px; }
+  .lesson-copy, .trade-options > p, .pause-note { font-size: 16px; }
+  .risk .position-guide .primary { margin-top: 20px; }
+  .position-guide .lesson-links { margin-top: 16px; padding-top: 8px; }
+  .risk-meta { margin-top: 12px; padding-top: 8px; }
+  .risk-meta { gap: 0 14px; justify-content: space-between; }
+  .workspace-view .risk-meta .link { font-size: 14px; }
+  .risk-task .tranche-options button { padding: 13px; gap: 12px; }
+  .risk-task .tranche-options button > span:nth-child(2) { font-size: 22px; }
+  .risk-task .tranche-options .tranche-coin { width: 40px!important; height: 40px!important; }
+  .risk-task .tranche-options small { font-size: 14px; }
+  .risk-task .ticket .modes + h2 { margin: 21px 0 10px; }
+  .trade-options { padding-top: 17px; }
+  .gain-amount { font-size: clamp(27px, 8.2vw, 43px); gap: 12px; }
+  .gain-amount svg { width: 26px; }
+  .gain-amount small { font-size: 14px; }
+  .gain-key { font-size: 14px; gap: 5px; }
+  .gain-key span { font-size: 16px; gap: 6px; }
+  .gain-key .tranche-coin { width: 26px!important; height: 26px!important; }
+  .lesson-view .ticket .outcome b { font-size: 23px; }
+}
+@media (max-width: 374px) {
+  .order-heading { gap: 7px; }
+  .order-heading .tranche-coin { width: 30px!important; height: 30px!important; }
+  .risk-chart .outcome { gap: 7px; font-size: 15px; grid-template-columns: 96px 1fr auto; }
+  .outcome-role { font-size: 13px; }
+  .risk-chart .outcome b { font-size: 15px; }
+  .shock-presets button { padding-inline: 11px; font-size: 15px; }
+  .risk .shock-presets { gap: 6px; }
+  .gain-key .tranche-coin { display: none; }
+  .risk .ticket .pair { gap: 6px; }
+  .risk .ticket .pair .token-name { gap: 5px; }
+  .risk .ticket .pair .tranche-coin { display: none; }
+}

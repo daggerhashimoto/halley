@@ -1,109 +1,83 @@
-import { useState } from "react";
-import { assets, contracts, feeds, symbols, type Protocol, type SymbolName } from "@/lib/model";
+import { type CSSProperties } from "react";
+import { palette } from "@/velorum/marks";
+import { Allocation, Pair } from "./instruments";
+import { assets, contracts, v2, symbols, type Protocol, type SymbolName } from "@/lib/model";
 import { formatUnits as fmt, money, SHARES, USD, utc, weight } from "@/lib/units";
-import { Coin, Details, ExplorerLink, Icon, Panel, Status } from "./ui";
+import { Coin, Details, ExplorerLink, Icon, Panel, Status, Primary } from "./ui";
 
 type VaultProps = { vault: Protocol; details: () => void };
 
-export function ReserveHeader({ vault, details }: VaultProps) {
+export function ReserveNotice({ vault, details, risk }: VaultProps & { risk?: boolean }) {
+  if (risk && vault.status !== "Live") return <a className="notice warning risk-notice" href="#simulator/shared">
+    <Icon name="clock" />
+    <span>Deposits and xBASKET withdrawals need {vault.status === "Partial" ? "fresh prices." : "price confirmation."}</span>
+    <span>Check sync</span><Icon name="right" size={16} />
+  </a>;
   return <>
-    <section className="reserve-header" aria-label="Protocol overview">
-      <div className="reserve-copy">
-        <div className="reserve-label">
-          <h1>Total reserve value</h1>
-          <button className="info" aria-label="View vault details" onClick={details}><Icon name="info" size={16} /></button>
-          <Status value={vault.status} />
-        </div>
-        <div className="nav-value" title={money(vault.supply, USD)}>{money(vault.supply)}</div>
-        <dl className="metrics">
-          <div><dt>eUSD price</dt><dd>$1.00</dd></div>
-          <div><dt>Total shares</dt><dd title={fmt(vault.totalShares, SHARES)}>{fmt(vault.totalShares, SHARES, 4, 2)}</dd></div>
-          <div><dt>weUSD rate</dt><dd title={fmt(vault.rate) + " eUSD"}>{fmt(vault.rate, USD, 5, 4)} <span>eUSD</span></dd></div>
-        </dl>
-      </div>
-    </section>
     {(vault.status !== "Live" || vault.mintPaused || vault.pending) &&
       <div className="notice warning">
         <Icon name="caution" />
         <div>
-          {vault.mintPaused && "Minting is paused. "}
-          {vault.status === "Partial" && "A stale feed kept its last accepted price. "}
-          {vault.status === "CircuitBreakerTripped" && "The circuit breaker froze the accepted prices. "}
-          {vault.pending && "Pending NAV is " + money(vault.pending.new_nav) + ". "}
-          In-kind redemption remains open.
+          {vault.status === "Partial" && "Some prices are out of date. "}
+          {vault.status === "CircuitBreakerTripped" && "A large price move needs confirmation. "}
+          {vault.mintPaused ? "Minting is paused. You can still redeem eUSD for basket tokens." :
+            "You can still mint and redeem eUSD at the last accepted prices."}
         </div>
-        <button className="link" onClick={details}>View snapshot <Icon name="right" size={15} /></button>
+        {vault.status !== "Live" ?
+          <a className="link" href="#simulator/shared">Check price sync <Icon name="right" size={15} /></a> :
+          <button className="link" onClick={details}>Vault details <Icon name="right" size={15} /></button>}
       </div>}
   </>;
 }
 
-export function ReserveBasket({ vault, details }: VaultProps) {
-  const [selected, select] = useState<SymbolName | null>(null);
-  const [hovered, hover] = useState<SymbolName | null>(null);
-  const total = vault.basket.reduce((sum, item) => sum + item.value_usd, 0n);
-  const weights = vault.basket.map(item => weight(item.value_usd, total));
-  const liveFeeds = feeds.filter(feed => vault.live[feed]).length;
-  const simulated = vault.live.CETES ? 0 : 1;
-  const fallback = feeds.length - liveFeeds - simulated;
-  return <section className="card basket-card">
-    <div className="section-title">
-      <h2>Reserve basket</h2>
-      <button className="link details-link" onClick={details}>Vault details <Icon name="external" size={16} /></button>
-    </div>
-    <div className="allocation" aria-hidden="true" onMouseLeave={() => hover(null)}>
-      {symbols.map((sym, i) => <div key={sym}
-        onMouseEnter={() => hover(sym)} onClick={() => select(sym)}
-        style={{ flexGrow: weights[i], background: assets[sym].color, opacity: !hovered || sym === hovered ? 1 : 0.35 }} />)}
-    </div>
-    <table className="assets-table" aria-label="Vault collateral at accepted prices">
-      <thead><tr>
-        <th>Asset</th><th className="pool-col">Pool balance</th><th>Price</th><th>Value</th><th>Weight</th><th aria-label="Details" />
-      </tr></thead>
-      <tbody onMouseLeave={() => hover(null)}>
-        {vault.basket.map((item, i) => {
-          const sym = symbols[i];
-          return <tr key={sym} onClick={() => select(sym)}
-            className={hovered === sym ? "highlight" : ""}
-            onMouseEnter={() => hover(sym)}>
-            <th scope="row">
-              <button className="asset-link" aria-label={"View " + sym + " details"}
-                onFocus={() => hover(sym)} onBlur={() => hover(null)}>
-                <Coin symbol={sym} /><span>{sym}</span>
-              </button>
-            </th>
-            <td className="pool-col" title={fmt(item.pool_balance)}>{fmt(item.pool_balance, USD, 4, 2)}</td>
-            <td title={money(item.price_usd, USD)}>{money(item.price_usd, item.price_usd < 20_000_000n ? 4 : 2)}</td>
-            <td title={money(item.value_usd, USD)}>{money(item.value_usd)}</td>
-            <td>{weights[i].toFixed(2)}%</td>
-            <td><Icon name="right" size={16} /></td>
-          </tr>;
-        })}
-      </tbody>
-    </table>
-    <div className="basket-foot">
-      <span><i className="dot good" />{liveFeeds} live {liveFeeds === 1 ? "feed" : "feeds"}</span>
-      {fallback > 0 && <span><i className="dot muted-dot" />{fallback} fallback</span>}
-      {simulated > 0 && <span><i className="dot" />{simulated} simulated</span>}
-      <button className="info" aria-label="Explain oracle sources" onClick={details}><Icon name="info" size={15} /></button>
-    </div>
-    {selected && <AssetDetails symbol={selected} vault={vault} close={() => select(null)} />}
-  </section>;
-}
-
-function source(vault: Protocol, symbol: SymbolName) {
+export function priceSource(vault: Protocol, symbol: SymbolName) {
   const { feed } = assets[symbol];
+  if (vault.live[symbol === "tCETES" ? "MXN" : feed] === null) return "Unavailable";
   if (symbol === "tCETES") return vault.live.MXN ? "Live FX" : "Fallback FX";
   return vault.live[feed] ? "Live" : "Fallback";
 }
 
-function AssetDetails({ symbol, vault, close }: { symbol: SymbolName; vault: Protocol; close: () => void }) {
+export function About({ vault, close, simulate }: { vault: Protocol; close: () => void; simulate: () => void }) {
+  return <Panel title="How eUSD works" close={close}>
+    <p>Five tokens back the vault. When it accepts new prices, the value of your share of that basket can rise or fall.</p>
+    <Allocation vault={vault} />
+    <div className="info-pair">
+      <Coin symbol="eUSD" size={42} /><div><h3>eUSD changes in quantity</h3>
+        <p>The vault counts one eUSD per dollar of reserve value. A rebase changes your balance while your share count stays fixed.</p>
+      </div>
+    </div>
+    <div className="info-pair">
+      <Coin symbol="weUSD" size={42} /><div><h3>weUSD changes in value</h3>
+        <p>Wrap one share into one weUSD. Your token count stays fixed and its eUSD value follows the basket.</p>
+      </div>
+    </div>
+    <Pair label="1 weUSD now">{fmt(vault.rate)} eUSD</Pair>
+    <p className="help">Redemption returns the underlying test tokens in proportion to your shares. The dollar value is an accounting unit.</p>
+    <Primary onClick={() => simulate()}>Simulate a rebase <Icon name="arrow" /></Primary>
+  </Panel>;
+}
+
+export function AssetDetails({ symbol, vault, close, simulate }: {
+  symbol: SymbolName; vault: Protocol; close: () => void; simulate: (index: number) => void;
+}) {
   const { name, feed, source: provider } = assets[symbol];
   const index = symbols.indexOf(symbol);
   const row = vault.basket[index];
   const total = vault.basket.reduce((sum, item) => sum + item.value_usd, 0n);
   const pending = vault.pending;
   return <Panel title={symbol} close={close}>
-    <div className="asset-name"><Coin symbol={symbol} size={42} />{name}</div>
+    <div className="profile" style={{ "--tone": palette[index] } as CSSProperties}>
+      <div className="compass">
+        <svg aria-hidden="true" width="100%" viewBox="0 0 140 140" fill="none" stroke="currentColor">
+          <circle cx="70" cy="70" r="64" pathLength="300" strokeDasharray=".5 2.5" strokeWidth="4" opacity=".5" />
+          <circle cx="70" cy="70" r="55" strokeOpacity=".14" strokeWidth="5" />
+          <circle cx="70" cy="70" r="55" stroke="var(--tone)" strokeWidth="5" strokeLinecap="round"
+            pathLength="100" strokeDasharray={weight(row.value_usd, total) + " 100"} transform="rotate(-90 70 70)" />
+        </svg>
+        <Coin symbol={symbol} size={56} />
+      </div>
+      <div><small>{name} · {weight(row.value_usd, total).toFixed(2)}% of reserve</small><strong>{money(row.value_usd)}</strong></div>
+    </div>
     <Details rows={[
       ["Pool balance", fmt(row.pool_balance) + " " + symbol],
       ["Reserved claims", fmt(row.reserved_claims) + " " + symbol],
@@ -112,13 +86,14 @@ function AssetDetails({ symbol, vault, close }: { symbol: SymbolName; vault: Pro
       ["Reserve value", money(row.value_usd, USD)],
       ["Basket weight", weight(row.value_usd, total).toFixed(4) + "%"],
       ["Price source", provider],
-      [feed + " feed", vault.live[feed] ? "Live" : symbol === "tCETES" ? "Simulated" : "Fallback"],
-      ...(symbol === "tCETES" ? [["MXN/USD feed", vault.live.MXN ? "Live" : "Fallback"] as [string, string]] : []),
+      [feed + " feed", vault.live[feed] === null ? "Unavailable" : vault.live[feed] ? "Live" : symbol === "tCETES" ? "Simulated" : "Fallback"],
+      ...(symbol === "tCETES" ? [["MXN/USD feed", vault.live.MXN === null ? "Unavailable" : vault.live.MXN ? "Live" : "Fallback"] as [string, string]] : []),
       ["Token contract", <ExplorerLink key="token" id={row.token} />],
     ]} />
     {pending && <div className="notice warning">Pending {money(pending.prices[index], USD)} · {utc(pending.obs_ts[index])}</div>}
     {symbol === "tCETES" && <p className="help">The oracle multiplies a simulated local bond value, starting at 1.08 MXN, by MXN/USD.</p>}
     {(symbol === "tAAPL" || symbol === "tNVDA") && <p className="help">The Pyth adapter uses a relayed 24/7 equity index. If unavailable, the oracle starts from {symbol === "tAAPL" ? "$200" : "$160"} before simulated shocks.</p>}
+    <button className="secondary large" onClick={() => simulate(index)}>Simulate a price change <Icon name="arrow" /></button>
   </Panel>;
 }
 
@@ -127,15 +102,20 @@ function SnapshotRows({ vault, pending = false }: { vault: Protocol; pending?: b
   return <div className="snapshot-list">{symbols.map((sym, i) =>
     <div className="snapshot-line" key={sym}>
       <Coin symbol={sym} size={30} />
-      <div><strong>{sym}</strong><small>{source(vault, sym)} · {assets[sym].source}</small></div>
-      <div><strong>{money(data.prices[i], USD)}</strong><small>{utc(data.obs_ts[i])}</small></div>
+      <div><strong>{sym}</strong><small>{priceSource(vault, sym)} · {assets[sym].source}</small></div>
+      <div><strong>{money(data.prices[i], USD)}</strong><small className="timestamp">{utc(data.obs_ts[i])}</small></div>
     </div>)}</div>;
 }
 
 export function VaultDetails({ vault, close }: { vault: Protocol; close: () => void }) {
   const pending = vault.pending;
   return <Panel title="Vault details" close={close}>
-    <p className="help">A rebase changes your eUSD balance while each eUSD stays at $1.00. One weUSD holds one share, so its eUSD value changes instead.</p>
+    {vault.status !== "Live" && <div className="sync-invite">
+      <p>{pending ? "A large price move needs another sync. Waiting alone won’t update the vault." :
+        "A sync checks whether the vault can accept fresh prices."}</p>
+      <a className="link" href="#simulator/shared" onClick={close}>Check price sync <Icon name="right" /></a>
+    </div>}
+    <Allocation vault={vault} />
     <Details rows={[
       ["Valuation", <Status key="valuation" value={vault.status} />],
       ["Net asset value", money(vault.supply, USD)],
@@ -155,14 +135,16 @@ export function VaultDetails({ vault, close }: { vault: Protocol; close: () => v
     <h3>Accepted snapshot</h3>
     <p className="help">Prices and times reflect the last accepted readings. Source labels show upstream availability now. Testnet shocks can change either live or fallback prices.</p>
     <SnapshotRows vault={vault} />
-    <p className="help">tCETES uses two feeds, a {vault.live.CETES ? "live" : "simulated"} bond price and {vault.live.MXN ? "live" : "fallback"} MXN/USD. Each equity feed uses a fallback until its Pyth update arrives.</p>
-    <h3>Testnet contracts</h3>
+    <p className="help">tCETES combines its local bond price with MXN/USD. Select it in the basket to inspect both feeds. Each equity feed uses a fallback until its Pyth update arrives.</p>
+    <details className="more"><summary>Testnet contracts</summary>
     <Details rows={[
       ["Elastic vault", <ExplorerLink key="vault" id={contracts.elasticVault} />],
       ["weUSD wrapper", <ExplorerLink key="we" id={contracts.weUsd} />],
       ["Stress oracle", <ExplorerLink key="oracle" id={contracts.stressOracle} />],
       ["Basket faucet", <ExplorerLink key="faucet" id={contracts.basketFaucet} />],
       ["Pyth adapter", <ExplorerLink key="pyth" id={contracts.pythPriceAdapter} />],
-    ]} />
+      ["Tranche vault", <ExplorerLink key="tranche" id={v2.trancheVault} />],
+      ["xBASKET", <ExplorerLink key="junior" id={v2.xBasket} />],
+    ]} /></details>
   </Panel>;
 }

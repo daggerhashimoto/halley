@@ -1,3 +1,5 @@
+import type { Balances, Protocol } from "./model.ts";
+
 export const USD = 7;
 export const SHARES = 13;
 export const ONE_SHARE = 10_000_000_000_000n;
@@ -72,6 +74,14 @@ export function sharesFor(
   return (amount * vault.totalShares + extra) / vault.supply;
 }
 
+// Instant display during the RPC round trip. Only the contract preview can be signed.
+export function estimateBasket(pools: bigint[], shares: bigint, total: bigint, mint: boolean) {
+  if (shares <= 0n || total <= 0n || shares > (mint ? MAX_I128 - total : total)) return;
+  const extra = mint ? total - 1n : 0n;
+  const amounts = pools.map(pool => (pool * shares + extra) / total);
+  if (amounts.every(n => n <= MAX_I128)) return amounts;
+}
+
 // ceil(pool * shares / total) <= held iff shares <= floor(held * total / pool).
 export function maxMintable(pools: bigint[], balances: bigint[], total: bigint) {
   if (!pools.length || pools.length !== balances.length || pools.includes(0n)) return 0n;
@@ -79,4 +89,74 @@ export function maxMintable(pools: bigint[], balances: bigint[], total: bigint) 
     const available = balances[i] * total / pool;
     return available < limit ? available : limit;
   }, MAX_I128 - total);
+}
+
+export function mintCapacity(vault: Protocol, amounts: bigint[]) {
+  const pools = vault.basket.map(row => row.pool_balance);
+  const shares = maxMintable(pools, amounts, vault.totalShares);
+  const limiting = pools.findIndex((pool, i) => pool > 0n && amounts[i] * vault.totalShares / pool === shares);
+  return { shares, amount: assetsFor(shares, vault), limiting };
+}
+
+// Apply the five rounded deposits before pricing the new share supply, like
+// mint_shares. Subtract the token quantities first, not rounded dollar totals.
+export function mintChanges(vault: Protocol, balances: Balances, shares: bigint, deposits: bigint[]) {
+  const remaining = balances.collateral.map((held, i) => held - deposits[i]);
+  if (remaining.some(n => n < 0n)) return;
+  const supply = basketValue(vault.basket.map((row, i) => row.pool_balance + deposits[i]), vault.basket);
+  const next = { supply, totalShares: vault.totalShares + shares };
+  return {
+    collateral: basketValue(remaining, vault.basket),
+    eusd: assetsFor(balances.shares + shares, next),
+    underlying: assetsFor(balances.wrapped, next),
+  };
+}
+
+// A hypothetical move at the current senior claim, before any further epoch accrual.
+export function projectSplit(nav: bigint, claim: bigint, percent: number) {
+  const total = nav * BigInt(100 + percent) / 100n;
+  const senior = total < claim ? total : claim;
+  return { total, senior, junior: total - senior };
+}
+
+export const DOLLAR = 10_000_000n;
+
+export function summarize(value: bigint, decimals = USD, digits = 4) {
+  if (value > 0n && value < 10n ** BigInt(decimals - digits)) return "<" + formatUnits(1n, digits);
+  return formatUnits(value, decimals, digits);
+}
+
+export function price(value: bigint) {
+  if (value > 0n && value < 1000n) return money(value, USD);
+  return money(value, value < 2n * DOLLAR ? 4 : 2);
+}
+
+export function basketValue(amounts: bigint[], basket: { price_usd: bigint }[]) {
+  return amounts.reduce((sum, amount, i) => sum + amount * basket[i].price_usd / DOLLAR, 0n);
+}
+
+// Local price scenario at fixed quantities, before oracle filters or breaker checks.
+export function projectReserve(basket: { pool_balance: bigint; price_usd: bigint }[], target: number | number[], percent: number) {
+  const selected = (i: number) => typeof target === "number" ? target < 0 || target === i : target.includes(i);
+  const prices = basket.map((row, i) => selected(i)
+    ? row.price_usd * BigInt(100 + percent) / 100n : row.price_usd);
+  const supply = prices.reduce((sum, p, i) => sum + p * basket[i].pool_balance / DOLLAR, 0n);
+  return { prices, supply };
+}
+
+export function portfolioValue(
+  wallet: Pick<Balances, "eusd" | "underlying" | "collateral" | "claims">,
+  basket: Pick<Protocol["basket"][number], "price_usd">[],
+  senior: bigint,
+  junior: bigint,
+) {
+  // Only the wrapper's underlying value goes into the sum, never the share count.
+  const positions = wallet.eusd + wallet.underlying + senior + junior;
+  const collateral = basketValue(wallet.collateral, basket);
+  const claims = basketValue(wallet.claims, basket);
+  return { positions, collateral, claims, total: positions + collateral + claims };
+}
+
+export function dollarValue(value: bigint) {
+  return value > 0n && value < DOLLAR / 100n ? "<$0.01" : money(value);
 }

@@ -6,24 +6,39 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:worker": "opennextjs-cloudflare build",
+    "preview": "pnpm run build:worker && opennextjs-cloudflare preview",
+    "deploy": "pnpm run build:worker && opennextjs-cloudflare deploy",
     "start": "next start",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:live": "node --experimental-strip-types tests/testnet.mjs"
+    "test:live": "node --experimental-strip-types tests/testnet.mjs",
+    "test:freighter": "node --experimental-strip-types --experimental-test-module-mocks --test tests/freighter.mjs",
+    "test:ui": "node tests/ui.mjs",
+    "test:recovery": "node --experimental-strip-types tests/recovery.mjs",
+    "test:states": "node --experimental-strip-types tests/states.mjs",
+    "test:roundtrip": "node --experimental-strip-types tests/roundtrip.mjs"
   },
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.19"
+  },
   "packageManager": "pnpm@10.33.4",
   "dependencies": {
     "@stellar/freighter-api": "6.0.2",
     "@stellar/stellar-sdk": "17.5.0",
+    "motion": "15.0.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/node": "^22.19.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "~5.9.3"
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1",
+    "typescript": "~5.9.3",
+    "wrangler": "4.177.0"
   }
 }

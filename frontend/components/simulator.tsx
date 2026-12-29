@@ -1,110 +1,195 @@
-import { useEffect, useState } from "react";
-import { symbols, type Outcome, type Receipt, type Shock, type TradeContext } from "@/lib/model";
-import type { Reading } from "@/lib/read";
-import { formatUnits as fmt, money, USD, utc } from "@/lib/units";
-import { Coin, ExplorerLink, Icon, Status } from "./ui";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { symbols, type Receipt, type TradeContext } from "@/lib/model";
+import { examples, previewBasket, previewWallet, type Scenario, type Target } from "@/lib/simulation";
+import { DOLLAR, dollarValue, formatUnits as fmt } from "@/lib/units";
+import { Icon, Primary, Ticket } from "./ui";
+import { Scale } from "./instruments";
+import { useRisk } from "./use-risk";
+import { BasketEffect, ExampleAmount, PriceImpact, PriceImpactTable, PriceMove, TokenComparison, TokenEffect } from "./simulation-results";
+import { SharedSimulator } from "./simulation-shared";
 
-const shocks = [
-  { method: "fx_carry_tick", name: "FX carry", detail: "tCETES bond yield", icon: "bank", bps: 100 },
-  { method: "equity_rally", name: "Equity rally", detail: "tAAPL and tNVDA", icon: "up", bps: 500 },
-  { method: "equity_crash", name: "Equity crash", detail: "tAAPL and tNVDA", icon: "crash", bps: 2500 },
-] as const;
-
-const previewText = {
-  Applied: "The vault would accept the new prices.",
-  Partial: "The vault would carry forward at least one stale price.",
-  Tripped: "The breaker would freeze prices and save a pending snapshot.",
+type Props = {
+  context: TradeContext;
+  details: () => void;
+  last?: Receipt;
+  initialAsset: number;
+  shared: boolean;
+  changeMode: (shared: boolean) => void;
 };
 
-function Move({ bps, down }: { bps: number; down: boolean }) {
-  return <strong className={down ? "negative" : "positive"}>{down ? "−" : "+"}{(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</strong>;
+function ModeSwitch({ shared, changeMode }: Pick<Props, "shared" | "changeMode">) {
+  return <div className="modes" role="group" aria-label="Simulation mode">
+    <button aria-pressed={!shared} onClick={() => changeMode(false)}>Local preview</button>
+    <button aria-pressed={shared} onClick={() => changeMode(true)}>Shared Testnet</button>
+  </div>;
 }
 
-export function Simulator({ context, details, last }: {
-  context: TradeContext; details: () => void; last?: Receipt;
+const groups = [
+  ["stocks", "Stocks"], ["tCETES", "Bond"], ["stables", "Stablecoins"], ["all", "All five"],
+] as const;
+
+function ScenarioPicker({ scenario, change, targetsRef }: {
+  scenario: Scenario; change: (next: Scenario) => void; targetsRef: Ref<HTMLDivElement>;
 }) {
-  const { vault, wallet, balances, busy, submit, connect } = context;
-  const [method, choose] = useState<Shock>("fx_carry_tick");
-  const [input, setInput] = useState("100");
-  const [market, setMarket] = useState<Reading[] | null>(null);
-  const [preview, setPreview] = useState<Outcome | null>(null);
-  const [error, setError] = useState(false);
-  const bps = Number(input);
-  const down = method === "equity_crash";
-  const valid = Number.isInteger(bps) && bps >= 1 && bps <= 9900;
-  const shock = shocks.find(s => s.method === method)!;
-  const sync = last?.method === "sync_rebase";
-  const disabled = busy || (!!wallet && !balances);
-
-  useEffect(() => {
-    let current = true;
-    import("@/lib/read").then(({ readMarket, previewSync }) =>
-      Promise.all([readMarket(), previewSync().catch(() => null)]),
-    ).then(([list, outcome]) => {
-      if (current) { setMarket(list); setPreview(outcome); setError(false); }
-    }).catch(() => { if (current) { setMarket(null); setPreview(null); setError(true); } });
-    return () => { current = false; };
-  }, [vault.ledger, last?.hash]);
-
-  return <div className="workspace sim-grid">
-    <section className="card inset shocks">
-      <div className="section-title"><h2>Market simulator</h2><Icon name="pulse" size={23} /></div>
-      <p className="help intro">Shocks compound on the shared Testnet oracle. Apply a shock, then sync to see how the vault responds.</p>
-      <div className="scenarios" role="group" aria-label="Market shock">
-        {shocks.map(s => <button key={s.method} aria-pressed={s.method === method}
-          onClick={() => { choose(s.method); setInput(String(s.bps)); }}>
-          <Icon name={s.icon} size={20} />
-          <span>{s.name}<small>{s.detail}</small></span>
-          <Move bps={s.method === method && valid ? bps : s.bps} down={s.method === "equity_crash"} />
-        </button>)}
+  const { target, move } = scenario;
+  const custom = symbols.find(t => t === target && t !== "tCETES");
+  return <>
+    <div className="sim-presets" role="group" aria-label="Scenarios">
+      {examples.map(s => <button key={s.target} aria-pressed={s.target === target && move === s.move}
+        onClick={() => change(s)}>
+        <i><Icon name={s.icon} size={20} /></i>
+        <span>{s.label}</span><b className={s.move < 0 ? "loss" : "gain"}>{s.move < 0 ? "−" : "+"}{Math.abs(s.move)}%</b>
+      </button>)}
+    </div>
+    <div className="sim-targets" ref={targetsRef}>
+      <h3>Change prices for</h3>
+      <div role="group" aria-label="Change prices for">
+        {groups.map(([key, name]) => <button key={key} aria-pressed={target === key}
+          onClick={() => change({ target: key, move })}>{name}</button>)}
       </div>
-      <label className="stepper bps">Shock size
-        <span><input type="text" inputMode="numeric" maxLength={4} aria-label="Shock size in basis points"
-          value={input} onChange={e => { if (/^\d*$/.test(e.target.value)) setInput(e.target.value); }} /> bps</span>
-      </label>
-      {!valid && <p className="field-error">Choose 1 to 9,900 basis points.</p>}
-      {down && <p className="help">A 25% crash from normal prices trips the breaker on sync. Prices stay frozen until the vault accepts a reading.</p>}
-      <button className="primary large" disabled={disabled || !valid} onClick={() => wallet
-        ? void submit({ method, bps }, shock.name + " " + (down ? "−" : "+") + input + " bps") : connect()}>
-        {wallet ? "Apply " + (method === "fx_carry_tick" ? shock.name : shock.name.toLowerCase()) : "Connect wallet"}
-      </button>
-      <button className="link reset-shocks" disabled={disabled} onClick={() => wallet
-        ? void submit({ method: "demo_reset" }, "Reset shocks") : connect()}>
-        <Icon name="history" size={16} />Reset shocks
-      </button>
+    </div>
+    <Scale label={custom ? custom + " price change" : "Price change"} range={50} value={move}
+      change={value => change({ target, move: value })} />
+  </>;
+}
+
+export function Simulator({ context, details, last, initialAsset, shared, changeMode }: Props) {
+  const { wallet } = context;
+  const [scenario, setScenario] = useState<Scenario>(() => symbols[initialAsset]
+    ? { target: symbols[initialAsset], move: -20 } : examples[0]);
+  const [amount, setAmount] = useState(100n * DOLLAR);
+  const [personal, setPersonal] = useState(false);
+  const [panel, setPanel] = useState<"amount" | "prices" | "compare">();
+  const resultAnchor = useRef<HTMLDivElement>(null);
+  const targetsAnchor = useRef<HTMLDivElement>(null);
+  const [showCompact, setShowCompact] = useState(false);
+  useEffect(() => {
+    const result = resultAnchor.current;
+    const targets = targetsAnchor.current;
+    if (!result || !targets || typeof IntersectionObserver === "undefined") return;
+    // Retire the sticky result before it can cover the slider or the wallet action.
+    const inset = 44;
+    const observer = new IntersectionObserver(() => {
+      setShowCompact(result.getBoundingClientRect().bottom <= inset && targets.getBoundingClientRect().bottom > inset);
+    }, { rootMargin: "-" + inset + "px 0px 0px" });
+    observer.observe(result);
+    observer.observe(targets);
+    return () => observer.disconnect();
+  }, [shared, context.vault]);
+  useEffect(() => { if (shared) setPanel(undefined); }, [shared]);
+  const usingWallet = !!wallet && personal;
+  const risk = useRisk(usingWallet ? context : { ...context, wallet: null, balances: null },
+    (usingWallet || panel === "compare") && !shared);
+  const { state, failed, retry, loading } = risk;
+  // Never pair a new wallet balance with risk positions from a different refresh.
+  const snapshot = usingWallet && context.balances ? risk.snapshot : undefined;
+  const balances = snapshot?.balances;
+  const vault = snapshot?.vault ?? context.vault;
+  const updating = vault !== context.vault;
+  const mode = <ModeSwitch shared={shared} changeMode={changeMode} />;
+  const close = () => setPanel(undefined);
+  const choose = (target: Target) => { setScenario({ ...scenario, target }); close(); };
+  const toggleWallet = () => {
+    setPersonal(!usingWallet);
+    if (!wallet) context.connect();
+    if (window.matchMedia("(max-width: 860px)").matches) window.scrollTo(0, 0);
+  };
+
+  if (shared) return <div className="spread workspace-view simulator shared-sim">
+    <div className="mobile-mode">{mode}</div>
+    <SharedSimulator context={context} details={details} last={last} mode={mode} />
+  </div>;
+
+  const preview = previewBasket(vault, scenario, amount);
+  if (!preview) return <div className="spread workspace-view simulator">
+    <div className="mobile-mode">{mode}</div>
+    <section className="sim-cause">
+      <h1>Preview unavailable</h1>
+      <p className="sim-state" role="status">{vault.supply <= 0n ? "The reserve has no starting value." :
+        "The current basket and the vault’s accepted value don’t match. Refresh to try again."}</p>
+      <button className="link" onClick={details}>Vault details <Icon name="external" size={16} /></button>
     </section>
-    <section className="card inset rebase">
-      <div className="section-title"><h2>Rebase</h2><Status value={vault.status} /></div>
-      <p className="help intro">Compare accepted prices with the latest oracle readings. A sync checks freshness, medians and price limits before updating the vault.</p>
-      <table className="market-table">
-        <thead><tr><th>Asset</th><th>Accepted</th><th>Latest oracle</th></tr></thead>
-        <tbody>{vault.basket.map((asset, i) => {
-          const sample = market?.[i];
-          return <tr key={asset.token}>
-            <th scope="row"><span className="token-name"><Coin symbol={symbols[i]} size={28} />{symbols[i]}</span></th>
-            <td title={utc(asset.price_obs_ts)}>{money(asset.price_usd, USD)}</td>
-            <td title={sample ? utc(sample.timestamp) : ""}>
-              {sample ? "$" + fmt(sample.price, 14, 7, 7) : market || error ? "Unavailable" : <span className="skeleton line" />}
-            </td>
-          </tr>;
-        })}</tbody>
-      </table>
-      {preview && <p className="help sync-preview">
-        <strong>Sync preview</strong> {previewText[preview]}
-      </p>}
-      {balances && <p className="help personal-rebase">Your balance is {fmt(balances.eusd)} eUSD. Your weUSD is backed by {fmt(balances.underlying)} eUSD.</p>}
-      {vault.pending && <div className="notice warning">
-        <span>Pending NAV {money(vault.pending.new_nav)}</span>
-        <button className="link" onClick={details}>Review prices<Icon name="right" size={14} /></button>
-      </div>}
-      {last && <div className="last-sync">
-        <span>{sync ? "Last sync outcome · " + (last.outcome ?? "Confirmed") : last.label + " confirmed. Sync to update prices."}</span>
-        {last.hash && <ExplorerLink id={last.hash} type="tx">Receipt</ExplorerLink>}
-      </div>}
-      <button className="primary large" disabled={disabled}
-        onClick={() => wallet ? void submit({ method: "sync_rebase" }, "Sync rebase") : connect()}>
-        <Icon name="sync" size={17} />Sync rebase
-      </button>
-    </section>
+    <Ticket title="Market simulator">{mode}<Primary onClick={context.refresh}>Refresh prices <Icon name="sync" /></Primary></Ticket>
+  </div>;
+  const result = usingWallet && balances && state ? previewWallet(vault, balances, state, preview) : undefined;
+  const mismatch = result === null;
+  const error = context.loadError || (failed ? "Couldn’t read your risk positions." :
+    mismatch ? "Pool or wallet data changed during the preview." : "");
+  const ready = !usingWallet || (!!result && !error);
+  const empty = result && !result.holdings.length;
+  const now = result?.now ?? amount;
+  const after = result?.after ?? preview.example;
+  const compact = dollarValue(now).length + dollarValue(after).length > 21;
+  const showPrices = () => setPanel("prices");
+
+  return <div className="spread workspace-view simulator">
+    <div className="mobile-mode">{mode}</div>
+    <div className="sim-results">
+      <section className="sim-cause">
+        <PriceMove scenario={scenario} />
+        <div className="sim-source">
+          {usingWallet ? <button className="link" onClick={toggleWallet}>My wallet <Icon name="exchange" size={16} /></button> :
+            <button className="link" onClick={() => setPanel("amount")}>
+              <span><span className="sr-only">Edit example amount, </span>${fmt(amount)} example</span>
+              <Icon name="edit" size={16} />
+            </button>}
+          <span>{updating ? "Refreshing holdings…" : <><span className="local-label">Local only · </span>No transaction</>}</span>
+        </div>
+        <div ref={resultAnchor}>
+          {ready && !empty ? <BasketEffect now={now} after={after} /> :
+            empty ? <div className="sim-state">
+              <p>Your wallet has no Velorum holdings yet.</p>
+              <button className="link" onClick={toggleWallet}>Use the example</button>
+              <a className="link" href="#portfolio">Get a starter basket <Icon name="arrow" /></a>
+            </div> :
+              <div className="sim-state" role="status">
+                <p>{error || "Reading your wallet and risk positions…"}</p>
+                {error && <>
+                  <button className="link" onClick={failed ? retry : context.refresh} disabled={loading && failed}>
+                    {failed ? "Retry positions" : "Refresh balances"}
+                  </button>
+                  <button className="link" onClick={toggleWallet}>Use the example</button>
+                </>}
+              </div>}
+        </div>
+        <PriceImpact vault={vault} preview={preview} scenario={scenario} choose={choose} details={details} />
+      </section>
+      <section className="sim-explain">
+        {ready && !empty && <TokenEffect vault={vault} preview={preview} amount={amount} wallet={result}
+          wrapped={balances?.wrapped} />}
+        <div className="sim-links">
+          {!usingWallet && <button className="link detail-link" onClick={() => setPanel("compare")}>
+            Compare four tokens <Icon name="right" size={16} />
+          </button>}
+          <button className="link detail-link" onClick={showPrices}>See all five prices <Icon name="right" size={16} /></button>
+          {usingWallet && <a className="link" href="#portfolio">View portfolio <Icon name="arrow" size={16} /></a>}
+        </div>
+      </section>
+    </div>
+    <Ticket title="Market simulator">
+      {mode}
+      <div className="scenario-title">
+        <h2>Try a scenario</h2>
+        {showCompact && ready && !empty &&
+          <div aria-hidden="true" className="mobile-estimate">
+            <span>{compact ? "After" : usingWallet ? "My wallet" : "Example"}</span>
+            <strong>{!compact && <>{dollarValue(now)} <Icon name="arrow" /></>}
+              <span className={after < now ? "loss" : after > now ? "gain" : ""}>{dollarValue(after)}</span>
+            </strong>
+          </div>}
+      </div>
+      <ScenarioPicker scenario={scenario} change={setScenario} targetsRef={targetsAnchor} />
+      <div className="sim-wallet-action">
+        <Primary disabled={context.busy} onClick={toggleWallet}>
+          {usingWallet ? "Use the example" : "Use my wallet"}<Icon name={usingWallet ? "exchange" : "wallet"} />
+        </Primary>
+        <p className="ticket-note">{usingWallet ? "Switch back to your example without disconnecting." :
+          "Preview your holdings without signing."}</p>
+      </div>
+    </Ticket>
+    {panel === "amount" && <ExampleAmount amount={amount} close={close} apply={n => { setAmount(n); close(); }} />}
+    {panel === "prices" && <PriceImpactTable vault={vault} preview={preview} choose={choose} close={close} />}
+    {panel === "compare" && <TokenComparison vault={vault} preview={preview} risk={risk} scenario={scenario}
+      change={move => setScenario({ ...scenario, move })} refresh={context.refresh} close={close} />}
   </div>;
 }

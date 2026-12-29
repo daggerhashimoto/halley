@@ -1,96 +1,80 @@
-import { useState } from "react";
-import type { Receipt } from "@/lib/model";
+import { useEffect, useState } from "react";
 import { formatUnits as fmt, SHARES } from "@/lib/units";
-import { Details, ExplorerLink, Icon, Panel } from "./ui";
+import { Details, ExplorerLink, Icon, Panel, Primary } from "./ui";
 import type { Elastic } from "./use-elastic";
 
-type WalletProps = { app: Elastic; close: () => void };
+type WalletProps = { app: Elastic; close: () => void; portfolio: () => void; starter: boolean };
 
-export function WalletPanel({ app, close }: WalletProps) {
-  const { connection, connectError, connect, wallet, balances } = app;
+export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
+  const { connection, connectNotice, connect, wallet, balances } = app;
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
-  if (wallet) return <Panel title={wallet.kind === "demo" ? "Testnet demo wallet" : "Freighter"} close={close}>
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  if (starter && wallet) return <Panel title="Starter basket" close={close}>
+    {app.loadError ? <>
+      <p role="alert" className="field-error">{app.loadError}</p>
+      <button className="secondary large" disabled={app.refreshing} onClick={app.refresh}>Retry</button>
+    </> : <p role="status" className="connecting"><span className="spinner" />Checking your balances…</p>}
+  </Panel>;
+  if (wallet) return <Panel title={wallet.kind === "demo" ? "Testnet demo wallet" : "Varial wallet"} close={close}>
     <p className="address-text">{wallet.address}</p>
     <div className="address-actions">
-      <button className="link" onClick={async () => {
-        try { await navigator.clipboard.writeText(wallet.address); setCopied(true); }
-        catch { setCopyError(true); }
+      <button className="link" aria-live="polite" onClick={async () => {
+        try { await navigator.clipboard.writeText(wallet.address); setCopied(true); setCopyError(false); }
+        catch { setCopied(false); setCopyError(true); }
       }}><Icon name={copied ? "check" : "copy"} size={16} />{copied ? "Copied" : "Copy address"}</button>
       <ExplorerLink id={wallet.address} type="account">Stellar Expert</ExplorerLink>
     </div>
-    {copyError && <p className="help">Select the address above to copy it manually.</p>}
+    {copyError && <p className="help" role="status">Select the address above to copy it manually.</p>}
     {balances && <Details rows={[
       ["eUSD balance", fmt(balances.eusd)],
-      ["Internal shares", fmt(balances.shares, SHARES)],
+      ["eUSD shares", fmt(balances.shares, SHARES)],
       ["weUSD balance", fmt(balances.wrapped, SHARES)],
-      ["Underlying eUSD", fmt(balances.underlying)],
+      ["Value of weUSD in eUSD", fmt(balances.underlying)],
     ]} />}
+    <button className="link more-link" onClick={portfolio}>View all holdings in Portfolio <Icon name="right" /></button>
     {wallet.kind === "demo" && <p className="help">This Testnet key stays in this browser after disconnecting. Clearing site data deletes it. Only use it for test tokens.</p>}
     <button className="secondary large" disabled={app.busy} onClick={async () => { await app.disconnect(); close(); }}>
       <Icon name="logout" />Disconnect
     </button>
   </Panel>;
 
-  return <Panel title="Connect wallet" close={close}>
-    <p className="help intro">Use Stellar Testnet to try Elastic with test tokens.</p>
-    <div className="wallet-options">
-      <button disabled={!!connection} onClick={async () => { if (await connect("demo")) close(); }}>
-        <span className="option-icon"><Icon name="wallet" size={23} /></span>
-        <span>Testnet demo wallet<small>Funded by Friendbot. No extension needed.</small></span>
-        <Icon name="right" />
-      </button>
-      <button disabled={!!connection} onClick={async () => { if (await connect("freighter")) close(); }}>
-        <span className="option-icon freighter"><Icon name="star" size={23} /></span>
-        <span>Freighter<small>Connect your browser extension on Testnet.</small></span>
-        <Icon name="right" />
-      </button>
-    </div>
+  const status = <>
     {connection && <p role="status" className="connecting"><span className="spinner" />{connection}</p>}
-    {connectError && <p className="field-error" role="alert">{connectError}</p>}
-    <p className="help">The demo key is stored in this browser and signs here. Anyone with access to this browser can use it. Never send real funds.</p>
+    {connectNotice && <p className={connectNotice.canceled ? "help" : "field-error"}
+      role={connectNotice.canceled ? "status" : "alert"}>{connectNotice.text}</p>}
+  </>;
+  if (app.unfunded) return <Panel title="Activate on Testnet" close={close}>
+    <p>Your wallet needs test XLM to get started. Friendbot can send it for free to this address.</p>
+    <p className="address-text">{app.unfunded}</p>
+    <p className="help">This shares your public address with Friendbot. Open Varial after funding to refresh its balance before you sign.</p>
+    {status}
+    <Primary disabled={!!connection} onClick={async () => {
+      if (await connect("freighter", app.unfunded) && !starter) close();
+    }}>Get test XLM and connect <Icon name="right" /></Primary>
+    <button className="secondary large" disabled={!!connection} onClick={app.clearConnectError}>Choose another wallet</button>
   </Panel>;
-}
 
-const phases = {
-  Preparing: "Checking transaction",
-  Signing: "Waiting for signature",
-  Submitting: "Submitting to Testnet",
-  Pending: "Waiting for confirmation",
-  Failed: "Transaction failed",
-  Unresolved: "Check confirmation",
-  Confirmed: "Confirmed",
-};
-
-export function ReceiptBody({ item, app }: { item: Receipt; app: Elastic }) {
-  const { phase, error, hash, outcome } = item;
-  const ok = phase === "Confirmed";
-  const failed = phase === "Failed" || phase === "Unresolved";
-  return <div className="receipt-body">
-    <span className={"result-icon " + (ok ? "good" : failed ? "warning" : "")}>
-      {ok ? <Icon name="check" /> : failed ? <Icon name="caution" /> : <span className="spinner" />}
-    </span>
-    <div>
-      <strong>{item.label}</strong>
-      <p>{phases[phase]}{outcome && " · " + outcome}</p>
-      {error && <p className="negative">{error}</p>}
-      {ok && outcome === "Tripped" && <p>Prices are frozen pending confirmation.</p>}
-      {ok && outcome === "Partial" && <p>A stale feed kept its last accepted price.</p>}
-      <div className="receipt-links">
-        {hash && <ExplorerLink id={hash} type="tx">Stellar Expert</ExplorerLink>}
-        {phase === "Unresolved" && <button className="link" disabled={app.busy} onClick={() => app.recheck(item)}>Check again</button>}
-      </div>
+  return <Panel title="Connect wallet" close={close}>
+    <p className="help intro">{starter ? "Connect to review your free starter basket. You’ll confirm the five test tokens before signing." :
+      "New to Velorum? Start with a demo wallet, then get a free basket of five test tokens to mint eUSD."}</p>
+    <div className="wallet-options">
+      <button disabled={!!connection} onClick={async () => { if (await connect("demo") && !starter) close(); }}>
+        <span className="option-icon"><Icon name="wallet" size={23} /></span>
+        <span>Testnet demo wallet<small>Includes test XLM for fees. No extension needed.</small></span>
+        <Icon name="right" />
+      </button>
+      <button disabled={!!connection} onClick={async () => { if (await connect("freighter") && !starter) close(); }}>
+        <span className="option-icon freighter"><Icon name="star" size={23} /></span>
+        <span>Varial (Freighter)<small>Use your browser extension on Stellar Testnet.</small></span>
+        <Icon name="right" />
+      </button>
     </div>
-  </div>;
-}
-
-export function Activity({ app, close }: WalletProps) {
-  return <Panel title="Activity" close={close}>
-    <p className="help intro">Testnet transactions submitted from this browser with the connected account.</p>
-    {app.activity.length === 0 ? <p className="empty-activity">Your next transaction will appear here with its Stellar Expert link.</p> :
-      app.activity.map(item => <div className="history-item" key={item.hash}>
-        <time dateTime={new Date(item.time).toISOString()}>{new Date(item.time).toLocaleString()}</time>
-        <ReceiptBody item={item} app={app} />
-      </div>)}
+    {status}
+    <p className="help">The demo key is stored in this browser and signs here. Anyone with access to this browser can use it. Never send real funds.</p>
   </Panel>;
 }

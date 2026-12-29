@@ -3,7 +3,7 @@ import {
   TransactionBuilder, xdr,
 } from "@stellar/stellar-sdk/base";
 import { Api, Server } from "@stellar/stellar-sdk/rpc";
-import { contracts, networkPassphrase, rpcUrl, type Feed } from "./model.ts";
+import { contracts, v2, networkPassphrase, rpcUrl, type Feed } from "./model.ts";
 import { MAX_I128 } from "./units.ts";
 
 export const rpc = new Server(rpcUrl, { timeout: 12_000 });
@@ -41,8 +41,29 @@ const vaultErrors: Record<number, string> = {
   27: "The vault cannot convert nominal amounts at zero NAV.",
 };
 
+export class CoverageError extends Error {}
+
 export function simulationError(id: string, reason: string) {
   const code = reason.match(/Error\(Contract,\s*#(\d+)\)/)?.[1];
+  if (code && id === v2.trancheVault) {
+    if (code === "21") return new CoverageError("This amount would leave less than 130% backing for sUSD.");
+    const messages: Record<string, string> = {
+      10: "Enter a positive amount.",
+      11: "Choose a recipient other than the tranche vault.",
+      12: "This amount is too large.",
+      13: "Your sUSD balance is too low.",
+      14: "You don’t hold enough sUSD shares.",
+      20: "This trade requires a live eUSD valuation.",
+      22: "The vault cannot issue sUSD during a shortfall.",
+      23: "xBASKET has no remaining collateral.",
+      24: "This amount is too small to return any tokens.",
+      25: "The return fell below your minimum. Request a fresh quote.",
+      26: "The tranche vault didn’t receive the full amount of weUSD.",
+      27: "sUSD has no value at the current collateral price.",
+      29: "Senior yield is owed. New sUSD issuance is paused.",
+    };
+    if (messages[code]) return new Error(messages[code]);
+  }
   if (code && id === contracts.elasticVault && vaultErrors[+code]) return new Error(vaultErrors[+code]);
   if (code === "5" && id === contracts.stressOracle) {
     return new Error("The cumulative shock is outside the oracle’s limits. Try a smaller change or reset.");
@@ -54,17 +75,24 @@ export function simulationError(id: string, reason: string) {
 
 const anonymous = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 
-export async function read<T>(id: string, method: string, ...args: xdr.ScVal[]) {
+export async function publicSimulation(id: string, method: string, ...args: xdr.ScVal[]) {
   const tx = invocation(new Account(anonymous, "0"), id, method, args);
   // Public RPCs occasionally drop one of the concurrent reads. Retry a
   // transport failure once, keeping contract errors and writes single-shot.
   const sim = await rpc.simulateTransaction(tx).catch(async () => {
     await new Promise(resolve => setTimeout(resolve, 400));
-    return rpc.simulateTransaction(tx);
+    return rpc.simulateTransaction(tx).catch(() => {
+      throw new Error("Couldn’t reach Stellar Testnet. Check your connection and retry.");
+    });
   });
   if (Api.isSimulationError(sim)) throw simulationError(id, sim.error);
   if (!sim.result) throw new Error("No result from " + method + ".");
-  return { value: scValToNative(sim.result.retval) as T, ledger: sim.latestLedger };
+  return { value: scValToNative(sim.result.retval) as unknown, sim };
+}
+
+export async function read<T>(id: string, method: string, ...args: xdr.ScVal[]) {
+  const { value, sim } = await publicSimulation(id, method, ...args);
+  return { value: value as T, ledger: sim.latestLedger };
 }
 
 export async function value<T>(id: string, method: string, ...args: xdr.ScVal[]) {

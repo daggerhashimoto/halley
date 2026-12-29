@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activeWalletKey, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
+import { activeWalletKey, epochs, outcomes, symbols, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
 
 function errorText(error: unknown) {
   if (error instanceof Error && error.message.length < 240) return error.message;
@@ -10,11 +10,30 @@ function historyKey(address: string) {
   return "elastic.testnet.receipts." + address;
 }
 
+function rawAmount(value: unknown) {
+  return typeof value === "string" && /^\d{1,39}$/.test(value);
+}
+
 function savedActivity(address: string): Receipt[] {
   try {
     const list = JSON.parse(localStorage.getItem(historyKey(address)) ?? "[]");
-    return Array.isArray(list) ? list.filter(r => r && typeof r.label === "string" &&
-      typeof r.time === "number" && /^[0-9a-f]{64}$/.test(r.hash)).slice(0, 30) : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter(r => r && typeof r.label === "string" && typeof r.method === "string" &&
+      ["Submitting", "Pending", "Confirmed", "Unresolved", "Failed"].includes(r.phase) &&
+      Number.isSafeInteger(r.time) && r.time > 0 && r.time < 8_640_000_000_000_000 &&
+      typeof r.hash === "string" && /^[0-9a-f]{64}$/.test(r.hash) &&
+      (r.outcome === undefined || [...outcomes, ...epochs].includes(r.outcome)) &&
+      (r.error === undefined || typeof r.error === "string") &&
+      (r.ledger === undefined || Number.isSafeInteger(r.ledger)) &&
+      (r.recipient === undefined || typeof r.recipient === "string") &&
+      (r.token === undefined || [...symbols, "eUSD", "weUSD"].includes(r.token)) &&
+      (r.minted === undefined || rawAmount(r.minted)) &&
+      (r.mintedShares === undefined || rawAmount(r.mintedShares)) &&
+      (r.unwrapped === undefined || rawAmount(r.unwrapped)) &&
+      (r.claimsCreated === undefined || (Array.isArray(r.claimsCreated) &&
+        r.claimsCreated.every((s: unknown) => symbols.some(symbol => symbol === s)))) &&
+      (r.returned === undefined || (Array.isArray(r.returned) && [1, symbols.length].includes(r.returned.length) &&
+        r.returned.every(rawAmount)))).slice(0, 30);
   } catch {
     return [];
   }
@@ -27,7 +46,9 @@ export function useElastic(initial: Protocol | null) {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [connection, setConnection] = useState("");
-  const [connectError, setConnectError] = useState("");
+  const [connectNotice, setConnectNotice] = useState<{ text: string; canceled: boolean }>();
+  const [unfunded, setUnfunded] = useState<string>();
+  const [session, setSession] = useState(0);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [activity, setActivity] = useState<Receipt[]>([]);
@@ -77,7 +98,7 @@ export function useElastic(initial: Protocol | null) {
   }, []);
 
   useEffect(() => {
-    if (!initial || wallet) void refresh();
+    if (!initial || wallet || session) void refresh();
     const tick = () => {
       if (!document.hidden && !lock.current) void refresh();
     };
@@ -88,7 +109,7 @@ export function useElastic(initial: Protocol | null) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [wallet, refresh, initial]);
+  }, [wallet, refresh, initial, session]);
 
   useEffect(() => {
     if (!wallet) { setActivity([]); return; }
@@ -96,26 +117,27 @@ export function useElastic(initial: Protocol | null) {
     setActivity(records);
     const waiting = records.filter(r => ["Submitting", "Pending", "Unresolved"].includes(r.phase));
     if (!waiting.length) return;
+    // A reload can interrupt confirmation after a signature was already sent.
+    // Bring back the latest receipt so the user can check it before retrying.
+    const latest = waiting[0];
+    setReceipt({ ...latest, phase: "Pending", error: undefined });
     let active = true;
-    import("@/lib/transactions").then(async ({ checkReceipt }) => {
-      const updates = await Promise.all(waiting.map(async r => ({
-        hash: r.hash, result: await checkReceipt(r.hash!, r.method).catch(() => null),
-      })));
-      if (!active) return;
-      setActivity(list => list.map(r => {
-        const update = updates.find(item => item.hash === r.hash);
-        return update ? { ...r, ...(update.result ?? { phase: "Unresolved" as const }) } : r;
-      }));
-      if (updates.some(item => item.result?.phase === "Confirmed")) void refresh();
-    });
+    const api = import("@/lib/transactions");
+    for (const item of waiting) {
+      void api.then(({ checkReceipt }) => checkReceipt(item.hash!, item.method, wallet.address))
+        .catch(() => null).then(result => {
+          if (!active) return;
+          const merge = (r: Receipt): Receipt => {
+            if (r.hash !== item.hash || r.phase === "Confirmed" || r.phase === "Failed") return r;
+            return { ...r, ...(result ?? { phase: "Unresolved" }) };
+          };
+          setActivity(list => list.map(merge));
+          setReceipt(current => current && merge(current));
+          if (result?.phase === "Confirmed") void refresh();
+        });
+    }
     return () => { active = false; };
   }, [wallet, refresh]);
-
-  useEffect(() => {
-    if (receipt?.phase !== "Confirmed") return;
-    const id = window.setTimeout(() => setReceipt(null), 14_000);
-    return () => window.clearTimeout(id);
-  }, [receipt]);
 
   useEffect(() => {
     if (!wallet || !activity.length) return;
@@ -124,18 +146,28 @@ export function useElastic(initial: Protocol | null) {
     }
   }, [activity, wallet]);
 
-  async function connect(kind: Wallet["kind"]) {
+  function clearConnectError() {
+    setConnectNotice(undefined);
+    setUnfunded(undefined);
+  }
+
+  async function connect(kind: Wallet["kind"], fundAddress?: string) {
     if (connecting.current || lock.current) return false;
     connecting.current = true;
-    setConnection(kind === "demo" ? "Opening demo wallet…" : "Checking Freighter…");
-    setConnectError("");
+    setConnection(kind === "demo" ? "Opening demo wallet…" : "Checking Varial…");
+    setConnectNotice(undefined);
     try {
       const { connectWallet } = await import("@/lib/wallet");
-      const connected = await connectWallet(kind, setConnection);
+      const connected = await connectWallet(kind, setConnection, fundAddress);
+      if (connected.kind === "unfunded") {
+        setUnfunded(connected.address);
+        return false;
+      }
+      setUnfunded(undefined);
       setWallet(connected);
       return true;
     } catch (err) {
-      setConnectError(errorText(err));
+      setConnectNotice({ text: errorText(err), canceled: err instanceof WalletCanceled });
       return false;
     } finally {
       setConnection("");
@@ -146,6 +178,7 @@ export function useElastic(initial: Protocol | null) {
   async function disconnect() {
     if (lock.current) return;
     (await import("@/lib/wallet")).disconnect();
+    setSession(n => n + 1);
     setWallet(null);
     setBalances(null);
     setActivity([]);
@@ -157,7 +190,11 @@ export function useElastic(initial: Protocol | null) {
     if (lock.current || !wallet || loadError || !balances) return false;
     lock.current = true;
     setBusy(true);
-    let record: Receipt = { label, phase: "Preparing", time: Date.now(), method: action.method };
+    let record: Receipt = {
+      label, phase: "Preparing", time: Date.now(), method: action.method,
+      token: action.method === "transfer" ? action.token : action.method === "claim" ? action.asset : undefined,
+      recipient: "to" in action ? action.to : undefined,
+    };
     const update = (patch: Partial<Receipt>) => {
       record = { ...record, ...patch };
       setReceipt(record);
@@ -173,7 +210,7 @@ export function useElastic(initial: Protocol | null) {
       await refresh();
       return record.phase === "Confirmed";
     } catch (err) {
-      update({ phase: "Failed", error: errorText(err) });
+      update({ phase: err instanceof WalletCanceled && !record.hash ? "Canceled" : "Failed", error: errorText(err) });
       void refresh();
       return false;
     } finally {
@@ -187,10 +224,10 @@ export function useElastic(initial: Protocol | null) {
     lock.current = true;
     setBusy(true);
     try {
-      const { checkReceipt } = await import("@/lib/transactions");
-      const result = await checkReceipt(item.hash, item.method).catch(() => null);
+      const result = await import("@/lib/transactions").then(api =>
+        api.checkReceipt(item.hash!, item.method, wallet?.address)).catch(() => null);
       const updated: Receipt = { ...item, ...(result || { phase: "Unresolved", error: "Confirmation is not available yet." }) };
-      setReceipt(updated);
+      setReceipt(current => current?.hash === updated.hash ? updated : current);
       setActivity(list => list.map(r => r.hash === item.hash ? updated : r));
       if (result) await refresh();
     } finally {
@@ -200,8 +237,8 @@ export function useElastic(initial: Protocol | null) {
   }
 
   return {
-    vault, balances, wallet, refresh, refreshing, loadError, connect, disconnect, connection,
-    connectError, clearConnectError: () => setConnectError(""), submit, busy, receipt, activity, recheck,
+    vault, balances, wallet, session, refresh, refreshing, loadError, connect, disconnect, connection,
+    connectNotice, unfunded, clearConnectError, submit, busy, receipt, activity, recheck,
     dismiss: () => setReceipt(null),
   };
 }

@@ -27,18 +27,18 @@ fn junior_can_be_bought_before_a_known_price_move() {
     let vault = &world.vault;
     assert_eq!(vault.tranche_state().current_weusd_rate, USD);
 
-    // The $8 gain on $200, less sUSD's $2.40.
-    let bob_alone = 50 * USD + (8 * USD - 2_4000000) / 2;
+    // The $8 gain on $200, less sUSD's $2.60.
+    let bob_alone = 50 * USD + (8 * USD - 2_6000000) / 2;
     vault.mint_junior(&eve, &(100 * DOLLAR), &0);
     world.eusd.sync_rebase();
     let xbasket = world.xbasket.balance(&eve);
     vault.redeem_junior(&eve, &xbasket, &eve, &0);
 
-    // Holding weUSD through the move would have made $4. This made $4.80, and half
+    // Holding weUSD through the move would have made $4. This made $4.70, and half
     // of the difference came from Bob, who owns half of the other xBASKET.
     let is_about = |value: i128, target: i128| (value - target).abs() <= 2;
-    assert!(is_about(world.weusd_value(&eve), 104_8000000));
-    assert!(is_about(bob_alone - world.junior_value(&bob), 4000000));
+    assert!(is_about(world.weusd_value(&eve), 104_7000000));
+    assert!(is_about(bob_alone - world.junior_value(&bob), 3500000));
 }
 
 /// sUSD can leave while eUSD's breaker is tripped, paid in weUSD at the last
@@ -63,10 +63,10 @@ fn senior_leaving_a_tripped_breaker_carries_the_pending_move() {
         (world.weusd_value(&alice), world.junior_value(&bob))
     };
     let is_about = |value: i128, target: i128| (value - target).abs() <= 2;
-    // Equities are 40% of the basket, so these move weUSD by 10%. Staying earns 60%
+    // Equities are 40% of the basket, so these move weUSD by 10%. Staying earns 65%
     // of a rise and nothing of a fall; leaving takes all of either.
     for (equity_bps, if_stayed, if_left) in
-        [(2_500, 53 * USD, 55 * USD), (-2_500, 50 * USD, 45 * USD)]
+        [(2_500, 53_2500000, 55 * USD), (-2_500, 50 * USD, 45 * USD)]
     {
         let (stayed, bob_then) = run(equity_bps, false);
         let (left, bob_now) = run(equity_bps, true);

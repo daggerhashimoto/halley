@@ -115,13 +115,13 @@ impl ScriptedWorld {
     }
 }
 
-/// $1m of sUSD, $600k of it Alice's, and $350k of xBASKET, $50k of it Bob's: 135%
+/// $1m of sUSD, $600k of it Alice's, and $150k of xBASKET, $50k of it Bob's: 115%
 /// to the stroop.
 ///
 /// weUSD is worth $1 and nine tenths of a stroop, so sUSD's mark is $1. The next
-/// tenth takes the rate up a whole step. sUSD is then owed 60% of a stroop per weUSD
+/// tenth takes the rate up a whole step. sUSD is then owed 65% of a stroop per weUSD
 /// behind it, while the collateral gained a tenth of one: room for 100,000 of the
-/// 600,000 stroops owed.
+/// 650,000 stroops owed.
 pub struct AtTheLimit {
     pub world: ScriptedWorld,
     pub alice: Address,
@@ -133,15 +133,15 @@ impl AtTheLimit {
         let world = ScriptedWorld::new(1, 1);
         world.set_tenths_above_a_dollar(9);
         let thousand = 1_000 * DOLLAR;
-        world.weusd.faucet(&world.admin, &(700 * thousand));
-        world.vault.initialize(&(400 * thousand), &(300 * thousand));
+        world.weusd.faucet(&world.admin, &(500 * thousand));
+        world.vault.initialize(&(400 * thousand), &(100 * thousand));
         let bob = world.funded_user(50 * thousand);
         world.vault.mint_junior(&bob, &(50 * thousand), &0);
         let alice = world.funded_user(600 * thousand);
         world.vault.mint_senior(&alice, &(600 * thousand), &0);
         let state = world.vault.tranche_state();
         assert_eq!(state.senior_nav_usd, 10_000_000_900_000);
-        assert_eq!(state.total_nav_usd * 100, state.senior_nav_usd * 135);
+        assert_eq!(state.total_nav_usd * 100, state.senior_nav_usd * 115);
         assert_eq!(state.hwm_rate, 10_000_000);
         Self { world, alice, bob }
     }

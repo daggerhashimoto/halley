@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploys the V2 tranches (sUSD + xBASKET) on top of the V1 contracts recorded in
-# deployments/testnet.json, seeds them with ~$150 of weUSD, and adds a "v2"
+# deployments/testnet.json, seeds them with ~$125 of weUSD, and adds a "v2"
 # section to that file. V1 contracts are only called, never redeployed.
 set -euo pipefail
 
@@ -12,10 +12,10 @@ MANIFEST="$ROOT_DIR/deployments/testnet.json"
 IDENTITY="${STELLAR_IDENTITY:-elastic-deployer}"
 NETWORK="${STELLAR_NETWORK:-testnet}"
 
-# 7-decimal USD: $100 of senior and $50 of junior, a 150% collateral ratio.
+# 7-decimal USD: $100 of senior and $25 of junior, a 125% collateral ratio.
 SENIOR_SEED_USD=1000000000
-JUNIOR_SEED_USD=500000000
-MIN_CR_BPS=13500
+JUNIOR_SEED_USD=250000000
+MIN_CR_BPS=11500
 
 die() {
   echo "ERROR: $*" >&2
@@ -102,7 +102,7 @@ send "$EUSD_ID" sync_rebase >/dev/null
 STATUS="$(view "$EUSD_ID" valuation_status)"
 [[ "$STATUS" == "0" ]] || die "eUSD valuation is not Live (status $STATUS: 1 = partial, 2 = breaker tripped). A tripped breaker confirms on a sync 15 minutes later; rerun this script then. Nothing was deployed."
 
-echo "==> [3/6] Preparing ~\$150 of weUSD..."
+echo "==> [3/6] Preparing ~\$125 of weUSD..."
 # weUSD is not worth $1, so ask the wrapper how much of it each seed needs.
 SENIOR_WEUSD="$(view_raw "$WEUSD_ID" convert_to_shares --assets "$SENIOR_SEED_USD")"
 JUNIOR_WEUSD="$(view_raw "$WEUSD_ID" convert_to_shares --assets "$JUNIOR_SEED_USD")"
@@ -137,7 +137,7 @@ VAULT_ID="$(deploy_contract "$WASM_DIR/tranche_vault.wasm" "$VAULT_SALT" \
 echo "    TrancheVault:     $VAULT_ID"
 [[ "$VAULT_ID" == "$EXPECTED_VAULT_ID" ]] || die "the vault deployed at $VAULT_ID, but xBASKET is pinned to $EXPECTED_VAULT_ID."
 
-echo "==> [5/6] Seeding \$100 senior + \$50 junior..."
+echo "==> [5/6] Seeding \$100 senior + \$25 junior..."
 send "$VAULT_ID" initialize --senior_weusd "$SENIOR_WEUSD" --junior_weusd "$JUNIOR_WEUSD" >/dev/null
 INIT_TX_HASH="$(grep -oE '[0-9a-f]{64}' "$LOG" | head -n 1 || true)"
 [[ -n "$INIT_TX_HASH" ]] || echo "    WARNING: no transaction hash found in the CLI output." >&2

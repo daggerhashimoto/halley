@@ -50,9 +50,9 @@ use storage::{Config, Senior};
 ///
 /// Trades must never be allowed to leave less than a rebase needs. They could then
 /// keep sUSD's gains from being paid until a fall in price cancels them.
-pub const MIN_CR_BPS: u32 = 13_500;
+pub const MIN_CR_BPS: u32 = 11_500;
 /// Senior's part of the new gains earned on its own slice of the collateral.
-pub const SENIOR_YIELD_SHARE_BPS: u32 = 6_000;
+pub const SENIOR_YIELD_SHARE_BPS: u32 = 6_500;
 /// $50 in 7-decimal USD.
 pub const MIN_SEED_SENIOR_USD: i128 = 500_000_000;
 /// Shares minted per 7-decimal USD stroop of seed (13 share decimals).
@@ -110,7 +110,7 @@ pub struct TrancheState {
     /// vault does not enforce an age limit.
     pub underlying_min_obs_ts: u64,
     /// True while eUSD is `Live` and the collateral ratio, counting gains owed to
-    /// sUSD, is above 135%, which leaves room to pay those gains and then mint (or
+    /// sUSD, is above 115%, which leaves room to pay those gains and then mint (or
     /// redeem) some amount, unless the room is under a stroop. Previews give exact
     /// limits.
     pub mint_senior_allowed: bool,
@@ -141,7 +141,7 @@ impl TrancheVault {
     ///
     /// The seed keeps both share supplies above zero, which is what makes
     /// first-depositor inflation attacks and empty-tranche branches moot. The
-    /// 135% check also guarantees a non-empty junior tranche. Returns the
+    /// 115% check also guarantees a non-empty junior tranche. Returns the
     /// locked `(senior, junior)` shares.
     pub fn initialize(
         env: Env,
@@ -299,7 +299,7 @@ impl TrancheVault {
     ///
     /// Never blocked by the collateral ratio, which it can only improve. If that
     /// lets sUSD be paid gains it was owed, existing holders pay them, not the
-    /// depositor. While the ratio stays at or below 135%, the xBASKET cannot be
+    /// depositor. While the ratio stays at or below 115%, the xBASKET cannot be
     /// redeemed.
     ///
     /// It does need a junior NAV above zero: new money would otherwise be shared
@@ -332,7 +332,7 @@ impl TrancheVault {
     }
 
     /// Burns xBASKET for its share of junior NAV, paid in weUSD, as long as that
-    /// leaves sUSD at least 135% collateralized. Gains still owed to sUSD count as
+    /// leaves sUSD at least 115% collateralized. Gains still owed to sUSD count as
     /// already paid in both. Returns the weUSD paid.
     pub fn redeem_junior(
         env: Env,
@@ -507,7 +507,7 @@ impl TrancheVault {
         let rate = pool.weusd_rate(&env);
         let owed = pool.senior_yield(&env, rate)?;
         let senior_claim = math::add(pool.senior.nav, owed)?;
-        // Both operations lower the ratio, so sitting exactly at 135% leaves no room.
+        // Both operations lower the ratio, so sitting exactly at 115% leaves no room.
         let has_room = underlying_status == ValuationStatus::Live
             && math::compare_bps(&env, pool.total_nav, senior_claim, MIN_CR_BPS)?.is_gt();
         Ok(TrancheState {
@@ -877,7 +877,7 @@ impl Pool {
         math::mul_bps_div_floor(env, nav, rate - hwm_rate, SENIOR_YIELD_SHARE_BPS, hwm_rate)
     }
 
-    /// How much of that yield leaves sUSD 135% covered by `backing`, and the mark
+    /// How much of that yield leaves sUSD 115% covered by `backing`, and the mark
     /// once it is paid.
     ///
     /// The mark is the rate up to which sUSD has been paid. It only passes the

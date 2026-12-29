@@ -15,7 +15,7 @@ use crate::{EpochOutcome, TrancheState, ValuationStatus};
 
 const USERS: usize = 3;
 /// The collateral, in percent of sUSD's claim, that trades and payments must leave.
-const LIMIT_PERCENT: i128 = 135;
+const LIMIT_PERCENT: i128 = 115;
 
 fn floor_div(a: i128, b: i128, denominator: i128) -> i128 {
     i128::try_from(BigInt::from(a) * b / denominator).unwrap()
@@ -139,10 +139,10 @@ impl Model {
         Some(weusd)
     }
 
-    /// 60% of what sUSD's NAV gained between the high-water mark and `rate`.
+    /// 65% of what sUSD's NAV gained between the high-water mark and `rate`.
     fn owed_to_senior(&self, rate: i128) -> i128 {
         let rise = (rate - self.high_water).max(0);
-        let gain = BigInt::from(self.senior_nav) * rise * 60;
+        let gain = BigInt::from(self.senior_nav) * rise * 65;
         i128::try_from(gain / (BigInt::from(self.high_water) * 100)).unwrap()
     }
 
@@ -305,7 +305,7 @@ impl Harness {
     fn new() -> Self {
         let world = World::build(demo_basket(), Wasm::None);
         // A thin buffer, so that sequences reach the ratio limits and insolvency.
-        world.seed(61 * DOLLAR + 7, 25 * DOLLAR + 3);
+        world.seed(61 * DOLLAR + 7, 12 * DOLLAR + 3);
         // eUSD rounds in its holders' favor, so funding users moves its rate a bit.
         let eusd = (world.eusd.total_supply(), world.eusd.total_shares());
         let high_water = floor_div(DOLLAR, eusd.0, eusd.1);
@@ -313,7 +313,7 @@ impl Harness {
         let users: StdVec<_> = (0..USERS).map(|_| world.funded_user(wallet)).collect();
         let locked_senior = world.vault.locked_seed_shares();
         let locked_junior = world.xbasket.balance(&world.vault.address);
-        let collateral = 86 * DOLLAR + 10;
+        let collateral = 73 * DOLLAR + 10;
         let model = Model {
             eusd: (world.eusd.total_supply(), world.eusd.total_shares()),
             collateral,

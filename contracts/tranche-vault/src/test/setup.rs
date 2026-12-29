@@ -27,22 +27,22 @@ fn the_constructor_pins_every_address() {
 #[test]
 fn initialize_splits_the_seed_and_locks_it() {
     let world = World::unseeded();
-    world.fund(&world.admin, 150 * DOLLAR);
-    let locked = world.vault.initialize(&(100 * DOLLAR), &(50 * DOLLAR));
-    let expected = (100 * USD * SHARES_PER_STROOP, 50 * USD * SHARES_PER_STROOP);
+    world.fund(&world.admin, 125 * DOLLAR);
+    let locked = world.vault.initialize(&(100 * DOLLAR), &(25 * DOLLAR));
+    let expected = (100 * USD * SHARES_PER_STROOP, 25 * USD * SHARES_PER_STROOP);
     assert_eq!(locked, expected);
     assert_eq!(world.weusd.balance(&world.admin), 0);
 
     let state = world.vault.tranche_state();
-    assert_eq!(state.weusd_balance, 150 * DOLLAR);
-    assert_eq!(state.total_nav_usd, 150 * USD);
+    assert_eq!(state.weusd_balance, 125 * DOLLAR);
+    assert_eq!(state.total_nav_usd, 125 * USD);
     assert_eq!(state.senior_nav_usd, 100 * USD);
     assert_eq!(state.eff_senior_nav_usd, 100 * USD);
-    assert_eq!(state.junior_nav_usd, 50 * USD);
+    assert_eq!(state.junior_nav_usd, 25 * USD);
     assert_eq!(state.total_senior_shares, expected.0);
     assert_eq!(state.total_junior_shares, expected.1);
-    assert_eq!(state.cr_bps, 15_000);
-    assert_eq!(state.junior_leverage_bps, 30_000);
+    assert_eq!(state.cr_bps, 12_500);
+    assert_eq!(state.junior_leverage_bps, 50_000);
     assert_eq!(state.hwm_rate, USD);
     assert_eq!(state.current_weusd_rate, USD);
     assert_eq!(state.last_epoch_ts, NOW);
@@ -96,15 +96,15 @@ fn initialize_rejects_bad_seeds() {
         attempt(min_seed - SHARES_PER_STROOP, 50 * DOLLAR),
         Err(Ok(Error::SeedTooSmall))
     );
-    // Just under 135%, then exactly 135%: $17.50 behind $50.
-    let junior = 35 * DOLLAR / 2;
+    // Just under 115%, then exactly 115%: $7.50 behind $50.
+    let junior = 15 * DOLLAR / 2;
     assert_eq!(
         attempt(min_seed, junior - SHARES_PER_STROOP),
         Err(Ok(Error::CollateralRatioTooLow))
     );
     assert_eq!(world.weusd.balance(&world.admin), 1_000 * DOLLAR);
     attempt(min_seed, junior).unwrap().unwrap();
-    assert_eq!(world.vault.tranche_state().cr_bps, 13_500);
+    assert_eq!(world.vault.tranche_state().cr_bps, 11_500);
 }
 
 #[test]

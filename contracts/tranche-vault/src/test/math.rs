@@ -46,12 +46,12 @@ fn scaling_by_bps_is_exact_at_any_size() {
         .flat_map(|(a, b)| sizes.map(|denominator| (a, b, denominator)))
     {
         let unscaled = BigInt::from(a) * b / denominator;
-        let exact = BigInt::from(a) * b * 6_000 / (BigInt::from(denominator) * 10_000);
+        let exact = BigInt::from(a) * b * 6_500 / (BigInt::from(denominator) * 10_000);
         let expected = match i128::try_from(unscaled) {
             Ok(_) => Ok(i128::try_from(exact).unwrap()),
             Err(_) => Err(Error::MathOverflow),
         };
-        assert_eq!(mul_bps_div_floor(env, a, b, 6_000, denominator), expected);
+        assert_eq!(mul_bps_div_floor(env, a, b, 6_500, denominator), expected);
     }
     assert_eq!(mul_bps_div_floor(env, 1, 1, 1, 0), Err(Error::MathOverflow));
 }
@@ -59,12 +59,12 @@ fn scaling_by_bps_is_exact_at_any_size() {
 #[test]
 fn ratios_compare_exactly_at_any_size() {
     let env = &new_env();
-    assert_eq!(compare_bps(env, 135, 100, 13_500), Ok(Ordering::Equal));
+    assert_eq!(compare_bps(env, 115, 100, 11_500), Ok(Ordering::Equal));
     assert_eq!(
-        compare_bps(env, 1_349_999, 1_000_000, 13_500),
+        compare_bps(env, 1_149_999, 1_000_000, 11_500),
         Ok(Ordering::Less)
     );
-    assert_eq!(compare_bps(env, 1, 0, 13_500), Ok(Ordering::Greater));
+    assert_eq!(compare_bps(env, 1, 0, 11_500), Ok(Ordering::Greater));
     let half = i128::MAX / 2;
     assert_eq!(
         compare_bps(env, i128::MAX, half, 20_000),
@@ -106,7 +106,7 @@ fn enormous_pools_trade_exactly() {
     world.weusd.set_price(&(3 * USD), &(2 * raw));
     let state = vault.tranche_state();
     let rate = state.current_weusd_rate;
-    let raw_yield = BigInt::from(state.senior_nav_usd) * (rate - state.hwm_rate) * 6_000
+    let raw_yield = BigInt::from(state.senior_nav_usd) * (rate - state.hwm_rate) * 6_500
         / (BigInt::from(state.hwm_rate) * 10_000);
     assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
     let gained = vault.total_supply() - state.senior_nav_usd;
@@ -198,7 +198,7 @@ fn no_representable_price_stops_senior_from_leaving() {
     for price in [10i128.pow(36), 24 * 10i128.pow(35)] {
         world.weusd.set_price(&price, &DOLLAR);
         let state = vault.tranche_state();
-        gain = BigInt::from(state.senior_nav_usd) * (price - state.hwm_rate) * 6_000;
+        gain = BigInt::from(state.senior_nav_usd) * (price - state.hwm_rate) * 6_500;
         vault.redeem_senior(&user, &(DOLLAR / 4), &user, &0);
         assert_eq!(vault.tranche_state().hwm_rate, price);
     }

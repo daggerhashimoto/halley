@@ -39,8 +39,8 @@ pub struct Config {
 #[contracttype]
 #[derive(Clone)]
 pub struct Senior {
-    /// What sUSD is owed, 7-decimal USD. May exceed the collateral until the
-    /// next epoch writes the shortfall off.
+    /// What sUSD is owed, 7-decimal USD. Exceeds the collateral after a crash
+    /// that wipes junior out, until prices recover.
     pub nav: i128,
     /// Never zero once initialized: the locked seed cannot be redeemed.
     pub total_shares: i128,

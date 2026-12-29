@@ -205,10 +205,8 @@ impl World {
         user
     }
 
-    /// USD value of an xBASKET balance.
     pub fn junior_value(&self, user: &Address) -> i128 {
-        let state = self.vault.tranche_state();
-        state.junior_nav_usd * self.xbasket.balance(user) / state.total_junior_shares
+        junior_value(&self.vault, &self.xbasket, user)
     }
 
     pub fn weusd_value(&self, user: &Address) -> i128 {
@@ -259,6 +257,16 @@ impl World {
         assert_eq!(self.eusd.sync_rebase(), SyncOutcome::Partial);
         config
     }
+}
+
+/// USD value of an xBASKET balance.
+pub fn junior_value(
+    vault: &TrancheVaultClient,
+    xbasket: &XBasketTokenClient,
+    user: &Address,
+) -> i128 {
+    let state = vault.tranche_state();
+    state.junior_nav_usd * xbasket.balance(user) / state.total_junior_shares
 }
 
 pub fn new_env() -> Env {

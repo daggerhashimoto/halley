@@ -66,21 +66,21 @@ fn junior_trades_at_its_share_of_junior_nav() {
 }
 
 #[test]
-fn guarded_trades_stop_exactly_at_130_percent() {
-    // At $150 / $100, x more senior leaves (150 + x) / (100 + x) = 130% at x = $66.67.
+fn guarded_trades_stop_exactly_at_115_percent() {
+    // At $150 / $100, x more senior leaves (150 + x) / (100 + x) = 115% at x = $233.33.
     let world = World::new();
-    let user = world.funded_user(100 * DOLLAR);
+    let user = world.funded_user(240 * DOLLAR);
     let vault = &world.vault;
     let too_low = Err(Ok(Error::CollateralRatioTooLow));
-    let room = 666_666_666 * SHARES_PER_STROOP;
+    let room = 2_333_333_333 * SHARES_PER_STROOP;
     assert_eq!(
         vault.try_mint_senior(&user, &(room + SHARES_PER_STROOP), &0),
         too_low
     );
     vault.mint_senior(&user, &room, &0);
-    assert_eq!(vault.tranche_state().cr_bps, 13_000);
+    assert_eq!(vault.tranche_state().cr_bps, 11_500);
 
-    // At $150 / $100, junior can take $20 before reaching 130%.
+    // At $180 / $100, a $30 deposit can leave again.
     let world = World::new();
     let vault = &world.vault;
     let user = world.junior_holder(30 * DOLLAR);
@@ -89,27 +89,28 @@ fn guarded_trades_stop_exactly_at_130_percent() {
         Ok(Ok(30 * DOLLAR))
     );
     let user = world.junior_holder(5 * DOLLAR);
-    world.senior_holder(80 * DOLLAR);
-    // $235 / $180 leaves $1 of room.
+    world.senior_holder(260 * DOLLAR);
+    // $415 / $360 leaves $1 of room.
     assert_eq!(
         vault.try_redeem_junior(&user, &(DOLLAR + SHARES_PER_STROOP), &user, &0),
         too_low
     );
     vault.redeem_junior(&user, &DOLLAR, &user, &0);
     let state = vault.tranche_state();
-    assert_eq!(state.cr_bps, 13_000);
+    assert_eq!(state.total_nav_usd * 100, state.senior_nav_usd * 115);
     assert!(!state.mint_senior_allowed && !state.redeem_junior_allowed);
 }
 
 #[test]
-fn trades_that_raise_the_ratio_work_below_130_percent() {
+fn trades_that_raise_the_ratio_work_below_115_percent() {
+    // $352 / $300 is 117%, until the basket loses 4%.
     let world = World::new();
-    let senior = world.senior_holder(60 * DOLLAR);
+    let senior = world.senior_holder(200 * DOLLAR);
     let junior = world.junior_holder(2 * DOLLAR);
     world.move_equities(-1_000);
     let vault = &world.vault;
     let state = vault.tranche_state();
-    assert!(state.cr_bps < 13_000);
+    assert_eq!(state.cr_bps, 11_264);
     assert!(!state.mint_senior_allowed && !state.redeem_junior_allowed);
 
     let newcomer = world.funded_user(20 * DOLLAR);
@@ -124,10 +125,10 @@ fn trades_that_raise_the_ratio_work_below_130_percent() {
 
     vault.redeem_senior(&senior, &(10 * DOLLAR), &senior, &0);
     let after_redeem = vault.tranche_state().cr_bps;
-    assert!(after_redeem > state.cr_bps);
+    assert!(after_redeem > state.cr_bps && after_redeem < 11_500);
     vault.mint_junior(&newcomer, &(20 * DOLLAR), &0);
     let state = vault.tranche_state();
-    assert!(state.cr_bps > after_redeem && state.cr_bps > 13_000);
+    assert!(state.cr_bps > 11_500);
     assert!(state.mint_senior_allowed && state.redeem_junior_allowed);
     vault.redeem_junior(&junior, &DOLLAR, &junior, &0);
 }

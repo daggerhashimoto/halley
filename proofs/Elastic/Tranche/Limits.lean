@@ -1,6 +1,6 @@
 import Elastic.Tranche.Coalition
 import Elastic.Tranche.Coverage
-import Elastic.Tranche.Exit
+import Elastic.Tranche.Overflow
 /-!
 # What is *not* true of V2
 
@@ -381,6 +381,35 @@ theorem two_steps_can_stay_unpaid_above_a_quarter_of_the_seed :
     (s := (run c costly before).get (by decide +kernel)) (by decide +kernel)
   exact ⟨_, _, hr, hs, by decide +kernel⟩
 
+/-! ## Overflow -/
+
+/-- What `Elastic.Tranche.Overflow` asks for, after any run from `launch`. -/
+theorem launch_ready {s : State} {ops : List Op} (hr : run cfg launch ops = some s) (hf : Fits s)
+    (hk : Backed cfg s) : Ready cfg s :=
+  ⟨run_inv launch_initial.inv.2 hr, bounded_from_launch launch_initial hr, hf, hk⟩
+
+/-- Falls that leave xBASKET worth one stroop, each followed by a $100 deposit from Bob. -/
+def nearlyWipedOut : List Op :=
+  [.reprice 80000000080 (10 ^ 17) true] ++ buysXbasket bob (125 * one) ++
+    [.reprice 40000000040 (10 ^ 17) true] ++ buysXbasket bob (250 * one) ++
+    [.reprice 20000000020 (10 ^ 17) true, .wrap bob (500 * one)]
+
+/-- **xBASKET deposits can overflow after repeated wipeouts.** Whoever deposits when all xBASKET is
+worth one stroop gets as many new ones as there were, times the stroops they pay. Each such time
+multiplies the supply, here by a billion. At the third, a $100 deposit would need more xBASKET than
+an `i128` can count, and the contract refuses it, though the model without limits accepts it.
+Everything the contracts store still fits, so nothing but deposits is affected
+(`only_deposits_can_overflow`): Bob can still sell his xBASKET when cover is back. -/
+theorem xbasket_deposits_can_overflow :
+    ∃ s, run cfg launch nearlyWipedOut = some s ∧ s.juniorNav = 1 ∧ Ready cfg s ∧
+      (step cfg s (.mintJunior bob (500 * one))).isSome = true ∧
+      tryStep cfg s (.mintJunior bob (500 * one)) = none := by
+  have hr := run_succeeds (c := cfg) (s := launch) (ops := nearlyWipedOut) (by decide +kernel)
+  exact ⟨_, hr, by decide +kernel, launch_ready hr
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩ ⟨by decide +kernel, by decide +kernel⟩,
+    by decide +kernel, by rw [← Option.isNone_iff_eq_none]; decide +kernel⟩
+
 /-! ## The theorems are not vacuous
 
 The premises below are those of the theorems named, on states reached from `launch`. -/
@@ -496,16 +525,34 @@ example :
     rfl, rfl, ?_, ?_, no_coalition_profits launch_initial.inv.1 h hprice
       (by simp [Op.isInternal, Op.signedBy, Op.actor]) rfl⟩ <;> decide +kernel
 
-/-- `exit_never_overflows`, with a gain unpaid. -/
+/-- `only_deposits_can_overflow` and `exit_never_overflows`, with a gain unpaid. -/
 example :
-    ∃ (s : State) (k received : Nat),
-      s.owed ≠ 0 ∧ 0 < k ∧ (s.tryRedeem k received).isSome = true := by
-  have h := run_inv (ops := buysXbasket bob (50 * one) ++ buysSusd alice (50 * one) ++
-    [priceIs 10400000]) launch_initial.inv.2 rfl
-  have fits := exit_never_overflows (k := 50 * one) (received := 7 * one) launch_initial.inv.1 h
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  refine ⟨_, 50 * one, 7 * one, ?_, ?_, by rw [fits]; rfl⟩ <;> decide +kernel
+    let before := buysXbasket bob (50 * one) ++ buysSusd alice (50 * one) ++ [priceIs 10400000]
+    ∃ s, run cfg launch before = some s ∧ s.owed ≠ 0 ∧ Ready cfg s ∧
+      (tryStep cfg s (.redeemSenior alice (50 * one) alice)).isSome = true := by
+  intro before
+  have hr := run_succeeds (c := cfg) (s := launch) (ops := before) (by decide +kernel)
+  have ready := launch_ready hr
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩ ⟨by decide +kernel, by decide +kernel⟩
+  obtain ⟨_, h, _⟩ := exit_never_overflows (u := alice) (k := 50 * one) (to := alice)
+    launch_initial.inv.1 ready (by decide) (by decide) (by decide) (by decide +kernel)
+    (by decide +kernel)
+  exact ⟨_, hr, by decide +kernel, ready, by rw [h]; rfl⟩
+
+/-- `susd_deposits_never_overflow`: Alice puts $50 into sUSD after Bob has put $50 into xBASKET. -/
+example :
+    let before := buysXbasket bob (50 * one) ++ [.wrap alice (50 * one)]
+    ∃ s, run cfg launch before = some s ∧
+      (tryStep cfg s (.mintSenior alice (50 * one))).isSome = true := by
+  intro before
+  have hr := run_succeeds (c := cfg) (s := launch) (ops := before) (by decide +kernel)
+  have hs := step_succeeds (c := cfg) (s := (run cfg launch before).get (by decide +kernel))
+    (op := .mintSenior alice (50 * one)) (by decide +kernel)
+  have h := susd_deposits_never_overflow launch_initial hr (by decide +kernel)
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩ ⟨by decide +kernel, by decide +kernel⟩
+    (by decide +kernel) hs
+  exact ⟨_, hr, by rw [h]; rfl⟩
 
 end Elastic.Tranche.Limits

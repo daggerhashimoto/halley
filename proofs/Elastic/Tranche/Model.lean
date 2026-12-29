@@ -5,14 +5,12 @@ import Elastic.Sum
 
 An executable transcription of `TrancheVault` (`contracts/tranche-vault/src/lib.rs`), with the
 xBASKET balances and supply of `contracts/xbasket-token/src/lib.rs`. sUSD is the senior token,
-xBASKET the junior one. This file, and the overflow checks in `Elastic.Tranche.Exit` (`fit` to
-`tryRedeem`), are the V2 code to compare with the Rust: everything else is derived from them and
-checked by Lean.
+xBASKET the junior one. This file, and `Elastic.Tranche.Checked` for overflow, are the V2 code to
+compare with the Rust: everything else is derived from them and checked by Lean.
 
 Accounts are numbered and do not include the vault. `step` returns `none` where the contract
 returns an error and leaves the state alone. Amounts are `Nat`, so a call that would overflow an
-`i128` fails in the contract but not here; `Elastic.Tranche.Exit` covers overflow for sUSD
-redemptions. The contract also refuses to divide by zero. `Inv` shows that `shares`, `supply`,
+`i128` fails in the contract but not here; `Elastic.Tranche.Overflow` shows which calls can. The contract also refuses to divide by zero. `Inv` shows that `shares`, `supply`,
 `mark` and `eusdShares` are never zero, and every other divisor is guarded below.
 
 Left out: signatures and allowances, minimum-output limits, events and timestamps, storage expiry

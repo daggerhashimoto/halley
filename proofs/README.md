@@ -35,6 +35,11 @@ an issuer clawing back that asset, which no contract can prevent.
 | A payment never overdraws or underpays, and is exact while a raw share is worth at most one stroop (a millionfold rise from launch). Sending the full balance leaves no dust. | `payment_is_exact`, `full_payment_takes_every_share` |
 | Every weUSD can always be unwrapped, and every claim can be paid †. | `unwrap_never_blocked`, `claim_is_payable` |
 | An oracle move reaches balances only within the limits, or after 15 minutes, 2% agreement and a new observation. A trip changes no balance, and a NAV that does not fit in an `i128` always trips. | `applied_sync_was_checked`, `tripped_sync_freezes`, `overflowing_sync_trips` |
+| **Nobody can make up a price, the admin included.** Every accepted price, and every price waiting for confirmation, is the one from launch or one that the asset's feed showed to some `sync_rebase`. Prices never go back in time, and stay within the bounds as long as the admin leaves the oracle settings alone. | `every_price_was_read`, `prices_never_go_back_in_time`, `prices_stay_within_bounds` |
+| **`Live` means that one single sync read every price from a feed that was not stale at that moment**, or that they are the prices from launch, and that no other reading is waiting. It does not mean that they are recent now (see 7 below). | `live_prices_were_all_fresh`, `live_does_not_expire` |
+| Accepted prices change in only two ways: a sync that passes the breaker, or the admin confirming the reading that waits. A tripped valuation is freed only by those two, and only by a sync if no reading waits. | `prices_change_two_ways`, `only_a_check_frees_a_tripped_valuation` |
+| **The admin's oracle calls move nobody's assets.** `confirm_pending_snapshot` accepts exactly the waiting reading with the NAV the admin named, within an hour and within bounds. `update_asset_oracle` changes no price, balance or status and drops the waiting reading. | `admin_moves_no_assets`, `confirm_accepts_the_waiting_reading`, `update_oracle_changes_no_value` |
+| All of V1's theorems about books and balances hold with the status and the admin in the picture. | `Vault.play_is_run` |
 | The middle of three samples ignores one bad print. (Which samples are used is not modelled.) | `median_filters_one_outlier` |
 
 ## What is proved about V2
@@ -51,7 +56,7 @@ one eUSD accepted. One stroop is $0.0000001.
 | Claim | Theorem |
 | --- | --- |
 | **xBASKET loses first.** While the collateral covers sUSD's claim, a fall in price changes no sUSD balance. Past that point every sUSD share is worth the same part of what is left, and the vault takes no deposits. | `losses_hit_xbasket_first`, `shortfall_is_shared_equally`, `no_deposits_in_a_shortfall` |
-| **sUSD can always be redeemed for what is left**, in any shortfall and while eUSD's breaker is tripped. It pays the displayed balance in weUSD at the accepted price, to within a stroop and one raw weUSD. It is refused only if that comes to nothing: a displayed stroop is enough while one weUSD is worth less than $1,000,000. No realistic price makes it overflow. | `exit_is_always_open`, `a_stroop_is_enough`, `exit_pays_what_is_shown`, `exit_never_overflows` |
+| **sUSD can always be redeemed for what is left**, in any shortfall and while eUSD's breaker is tripped. It pays the displayed balance in weUSD at the accepted price, to within a stroop and one raw weUSD. It is refused only if that comes to nothing: a displayed stroop is enough while one weUSD is worth less than $1,000,000. It does not overflow at any price of weUSD, under the size limits given below. | `exit_is_always_open`, `a_stroop_is_enough`, `exit_pays_what_is_shown`, `exit_never_overflows` |
 | **What each sUSD share is owed never falls**, through any run and any prices, except that each redemption can cost all other holders together at most a stroop. It can be *worth* less than it is owed: that is a shortfall. | `step_claim`, `claim_never_falls`, `holder_claim_never_falls` |
 | **Nobody can trade value out of V2 while the price stays the same.** Take any group of accounts and any run in which only they trade. They end with no more than they started with, unpaid gains included, plus at most a stroop and one more per sUSD redemption. xBASKET is counted before deducting sUSD's unpaid gain. Counted at what it can be redeemed for, its holders can gain a little by splitting a payout (5 below). Proved while one weUSD costs less than about $31, or no more than sUSD was last paid at. | `no_coalition_profits`, `late_money_earns_nothing`, `ordinary_price_from_launch` |
 | At the accepted price, and once due gains are paid: an sUSD exit costs the sUSD that stays less than a stroop and does not lower the collateral ratio, and no trade lowers what an xBASKET is worth. | `exits_do_not_hurt_those_who_stay`, `senior_exit_never_lowers_the_ratio`, `trades_never_lower_xbasket` |
@@ -61,6 +66,24 @@ one eUSD accepted. One stroop is $0.0000001.
 | **Buying xBASKET and selling it straight back costs only rounding, if the sale is allowed**: two stroops, the value of one raw xBASKET and of one raw weUSD, and a share of any gain still unpaid, which is at most the last stroop's under the conditions of `no_gain_is_held_back`. Below 115% xBASKET cannot be sold, though it can be bought while it is worth anything (2 below). | `an_xbasket_round_trip_costs_only_rounding` |
 | Deposits and xBASKET exits are not underpaid by more than rounding, with xBASKET deposits priced *before* deducting sUSD's unpaid gain and exits *after*. | `senior_deposit_is_fair`, `junior_deposit_is_fair`, `junior_deposit_shares_unpaid_gains`, `junior_exit_is_fair` |
 | An account that signs nothing and has approved nobody loses no tokens. weUSD is only ever moved. Displayed sUSD never adds up to more than it is worth. | `bystander_loses_nothing`, `weusd_is_conserved`, `balances_sum_to_worth` |
+| **An overflow can only refuse a call, never change what it does.** Whatever the numbers, a V2 call that gets through the contracts' checked arithmetic does exactly what the model says. So every theorem here holds for it. | `an_overflow_only_refuses` |
+| **Only a deposit can overflow, and only if the new total of sUSD shares or xBASKET is too large to store.** Redemptions, transfers and `sync_epoch` never do, by shares or by amount, however far the price has moved since launch. This holds while the stored numbers fit in an `i128`, all eUSD is worth less than $3 × 10^30, and every weUSD has an eUSD share behind it (proved in the next section). | `only_deposits_can_overflow`, `only_a_large_deposit_overflows`, `amounts_never_overflow`, `bounded_from_launch` |
+| sUSD deposits do not overflow either while all eUSD is worth less than $8 × 10^24, for the first 250 million sUSD redemptions. xBASKET deposits can (8 below). | `susd_deposits_never_overflow` |
+
+## What is proved about V1 and V2 together
+
+One model holds eUSD, weUSD, the tranche vault and xBASKET, and V2 reads its prices and keeps its
+collateral in V1. These theorems are in the namespace `Elastic.System`, in
+[`Elastic/System.lean`](Elastic/System.lean).
+[`Elastic/System/Example.lean`](Elastic/System/Example.lean) runs a history through it.
+
+| Claim | Theorem |
+| --- | --- |
+| **Every history of the whole is a history of V1 and a history of V2**, so the theorems about any run of V1, and those about any run of V2, hold with the two together. To V1, V2 is an account that sends weUSD. To V2, everything that happens in eUSD is a change of its price or status. | `run_is_a_vault_run`, `run_is_a_pool_run` |
+| Every weUSD, V2's included, has an eUSD share behind it, and there are always at least 100 whole weUSD's worth of shares. | `weusd_is_backed` |
+| **On top of the V1 model, no V2 call overflows but a deposit too large to store**, under the same size limits: the stored numbers fit in an `i128`, and all eUSD is worth less than $3 × 10^30. That weUSD is backed is no longer assumed. | `v2_calls_do_not_overflow`, `pool_is_ready` |
+| **V2 takes deposits, pays gains and lets xBASKET leave only at prices that were checked**: one single sync read them all from feeds that were not stale at that moment, or they are eUSD's launch prices, and no other reading waits. They can still be old (7 under V1's limits). | `v2_trades_at_checked_prices` |
+| weUSD from V2 can always be unwrapped into eUSD, whatever V2, the oracle or the admin do. | `weusd_can_always_be_unwrapped` |
 
 ## What is not true of V2
 
@@ -101,6 +124,11 @@ important first. Those marked ‡ also run against the Rust contracts, in
    weUSD at $100, a gain too small to show can be taken by a large deposit: $0.00006 in the example
    (`a_gain_too_small_to_show_can_be_taken`). With one weUSD at $0.0000002 a large xBASKET deposit
    can be refused where a smaller one is taken (`an_xbasket_deposit_can_be_too_large`).
+8. **xBASKET deposits can overflow after repeated wipeouts**
+   (`xbasket_deposits_can_overflow`). Whoever deposits when all xBASKET is worth a few stroops
+   multiplies its supply enormously. In the example the third $100 deposit, each made with xBASKET
+   worth one stroop, is refused. Deposits then stay limited until xBASKET is worth more or some of
+   it is redeemed. Nothing else is affected.
 
 ## What is not true of V1
 
@@ -121,14 +149,26 @@ The first four also run against the Rust contracts in
    (`display_holds_steady`).
 6. With two usable samples the "median" is the lower one, so a low spike gets through to the
    breaker.
+7. **`Live` does not expire.** If nobody calls `sync_rebase`, the status stays `Live` and trades use
+   the last accepted prices, however old (`live_does_not_expire` in
+   [`Elastic/Status.lean`](Elastic/Status.lean)). `snapshot_min_obs_ts` tells their age.
+8. **The admin can set any price at once** by pointing an asset at a feed of their own, letting a
+   sync trip and confirming it, all in the same second (`admin_can_set_any_price_at_once`). That
+   changes displayed balances and everything V2 pays, but moves no basket asset.
+9. New bounds do not apply to the price already accepted (`live_price_can_be_out_of_bounds`), and
+   the NAV after a confirmation is worked out anew, so it can differ from the one the admin named
+   (`confirmed_nav_can_differ`).
 
 ## How far to trust this
 
 The proofs are about transcriptions of the Rust, not about the compiled contracts. For V1 that is
-[`Elastic/Model.lean`](Elastic/Model.lean). For V2 it is
-[`Elastic/Tranche/Model.lean`](Elastic/Tranche/Model.lean), and for overflow the functions from
-`fit` to `tryRedeem` in [`Elastic/Tranche/Exit.lean`](Elastic/Tranche/Exit.lean). Those are the
-files to review. Evidence that they match:
+[`Elastic/Model.lean`](Elastic/Model.lean) and the first half of
+[`Elastic/Status.lean`](Elastic/Status.lean). For V2 it is
+[`Elastic/Tranche/Model.lean`](Elastic/Tranche/Model.lean), and for overflow
+[`Elastic/Tranche/Checked.lean`](Elastic/Tranche/Checked.lean), which writes the same calls out with
+every checked step. How the two meet is in the first section of
+[`Elastic/System.lean`](Elastic/System.lean). Those are the files to review. Evidence that they
+match:
 
 - V1: 480 random calls to the real contracts, replayed step by step: pools, shares, balances,
   claims, wallets and NAV all agree. Four of the twelve runs flood one asset to near
@@ -138,17 +178,25 @@ files to review. Evidence that they match:
 - V2: 560 recorded steps, 131 of them changes of eUSD's price or status and 162 refused calls,
   replayed the same way. Most runs open with calls chosen to reach a crash, a shortfall or thin
   collateral, and go on with random ones. The model must refuse the same calls for the same reason,
-  except the 3 that overflow an `i128`, which it does not model. Nine of the fourteen runs use the
+  except the 3 deposits that overflow. The checked version must refuse those too, and agree with
+  every other step. Nine of the fourteen runs use the
   real eUSD, weUSD and xBASKET contracts. The other five use a stand-in for eUSD and weUSD, to reach
   extreme values, worthless collateral and gains that are paid only in part.
 - The unit tests of `math.rs` and the published numbers of the Testnet deployment.
 
-V2's overflow functions in `Exit.lean` have only been compared by reading. No recording covers them.
+V1's status and admin calls have been compared by reading, and by running nine of the contract's own
+tests on the model ([`Elastic/Status/Conformance.lean`](Elastic/Status/Conformance.lean)). No
+recording covers them.
+
+How V1 and V2 are joined in `System.lean` has only been compared by reading. So has the place of
+each overflow check in `Checked.lean`, beyond the 3 recorded overflows.
 
 Assumed rather than proved:
 
-- For V2's overflow theorem: every weUSD is backed by an eUSD share, and at least one whole weUSD's
-  worth of eUSD shares exists. Both come from V1.
+- For V2's overflow theorems: eUSD's total of shares fits in an `i128`, and so does five times its
+  NAV. The contract stores the total and the NAV as `i128`s, but only the NAV itself is proved to
+  fit.
+- Only the tranche vault's own code acts for its account, and only it mints and burns xBASKET.
 - Basket tokens move exactly the amount asked. (`mint_shares` rejects any that do not.)
 - The weUSD contract signs for its shares only inside `unwrap`.
 - "At accepted prices" is only as good as the oracle. Between a donation, split or clawback and
@@ -156,9 +204,7 @@ Assumed rather than proved:
   `valuation_status`: a vault whose NAV has stopped fitting in an `i128` reports it from the next
   redemption or sync on.
 
-Not covered: which samples a median feed uses (recorded feeds use `lastprice`), the stored
-`valuation_status` (the contract's own tests check it), the admin's
-`confirm_pending_snapshot` and `update_asset_oracle`, authorization,
+Not covered: which samples a median feed uses (recorded feeds use `lastprice`), authorization,
 storage expiry, resource limits, a token contract that misbehaves when called, and the Pyth adapter.
 
 Not covered for V2:
@@ -168,8 +214,7 @@ Not covered for V2:
 - That anyone trades or calls `sync_epoch` before a gain is lost.
 - How long xBASKET can be locked in.
 - What sUSD fetches in a market. It redeems for weUSD at the last price eUSD accepted.
-- Overflow in anything but an sUSD redemption by shares. Such a call fails and changes nothing.
+- Overflow in `initialize`, the views and the `quote_*` previews.
 - The views `cr_bps`, `junior_leverage_bps`, `mint_senior_allowed` and `redeem_junior_allowed`. The
   contract's own tests check them.
-- V1 and V2 together as one system. V2's proofs let eUSD's price and status change in any way.
 - Allowances, signatures, minimum-output limits, storage expiry and resource limits.

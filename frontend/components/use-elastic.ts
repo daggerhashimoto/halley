@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activeWalletKey, epochs, outcomes, symbols, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
+import { activeWalletKey, contracts, legacy, epochs, outcomes, symbols, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
 
 function errorText(error: unknown) {
   if (error instanceof Error && error.message.length < 240) return error.message;
@@ -7,7 +7,7 @@ function errorText(error: unknown) {
 }
 
 function historyKey(address: string) {
-  return "elastic.testnet.receipts." + address;
+  return "elastic.testnet.receipts." + (legacy ? "" : contracts.elasticVault + ".") + address;
 }
 
 function rawAmount(value: unknown) {

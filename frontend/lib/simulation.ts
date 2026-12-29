@@ -1,15 +1,20 @@
-import { symbols, type Balances, type Outcome, type Protocol, type SymbolName } from "./model.ts";
+import { legacy, symbols, type Balances, type Outcome, type Protocol, type SymbolName } from "./model.ts";
 import type { PriceRule, Reading, readRisk, TrancheState } from "./read.ts";
 import {
-  assetsFor, DOLLAR, ONE_SHARE, parseUnits, portfolioValue, projectReserve, projectSplit, weight,
+  assetsFor, tokenValue, DOLLAR, ONE_SHARE, parseUnits, portfolioValue, projectReserve, projectSplit, weight,
 } from "./units.ts";
 
 export type Target = "all" | "stocks" | "stables" | SymbolName;
 export type Scenario = { target: Target; move: number };
-export const examples = [
+export const examples = legacy ? [
   { label: "Stocks fall", target: "stocks", move: -25, icon: "crash" },
   { label: "Bond gains", target: "tCETES", move: 1, icon: "bank" },
   { label: "Whole basket", target: "all", move: -20, icon: "layers" },
+] as const : [
+  { label: "Credit dips", target: "deJAAA", move: -3, icon: "layers" },
+  { label: "T-bills gain", target: "deJTRSY", move: 1, icon: "bank" },
+  { label: "Peso falls", target: "CETES", move: -5, icon: "crash" },
+  { label: "Gold rises", target: "XAUM", move: 8, icon: "up" },
 ] as const;
 
 export function targets(target: Target): readonly SymbolName[] {
@@ -25,14 +30,15 @@ export function previewBasket(vault: Protocol, scenario: Scenario, stake = 100n 
   // The frozen reserve can differ from live quantities. A zero-percent move
   // must reproduce the starting value before we can attribute a gain or loss.
   if (vault.supply <= 0n || vault.totalShares <= 0n ||
-      vault.basket.some(row => row.pool_balance * row.price_usd / DOLLAR !== row.value_usd) ||
+      vault.basket.some(row => tokenValue(row.pool_balance, row) !== row.value_usd) ||
       vault.basket.reduce((sum, row) => sum + row.value_usd, 0n) !== vault.supply) return null;
   const selected = targets(scenario.target);
   const indexes = selected.map(symbol => symbols.indexOf(symbol));
+  if (indexes.some(i => i < 0)) return null;
   const { supply, prices } = projectReserve(vault.basket, indexes, scenario.move);
   const affected = indexes.reduce((sum, i) => sum + vault.basket[i].value_usd, 0n);
-  const basket = vault.basket.map(({ pool_balance }, i) => ({
-    price_usd: prices[i], value_usd: pool_balance * prices[i] / DOLLAR,
+  const basket = vault.basket.map((row, i) => ({
+    token_decimals: row.token_decimals, price_usd: prices[i], value_usd: tokenValue(row.pool_balance, row, prices[i]),
   }));
   const future = { supply, totalShares: vault.totalShares };
   return {
@@ -89,8 +95,8 @@ export function previewWallet(vault: Protocol, balances: Balances, risk: Awaited
   // token at its own price, keeping unclaimed tokens separate from spendable ones.
   const items = (amounts: bigint[]) => amounts.flatMap((amount, i) => amount > 0n ? [{
     symbol: symbols[i], amount,
-    now: amount * vault.basket[i].price_usd / DOLLAR,
-    after: amount * future.basket[i].price_usd / DOLLAR,
+    now: tokenValue(amount, vault.basket[i]),
+    after: tokenValue(amount, future.basket[i]),
   }] : []);
   const holdings = [
     { label: "eUSD", held: balances.shares > 0n, now: balances.eusd, after: eusd },
@@ -145,12 +151,12 @@ export function priceBreaches(accepted: bigint[], proposed: (bigint | null)[], r
 // Testnet's stress feed uses 14 decimals and the vault uses 7. The actual
 // oracle rounds its cumulative multiplier and the vault can use a median.
 // This estimate is for the editor only, never a quote or a transaction limit.
-export function estimatePriceEdit(readings: Reading[], bond: boolean, signedBps: number) {
+export function estimatePriceEdit(readings: Reading[], target: Target, signedBps: number) {
   const scale = 10_000n + BigInt(signedBps);
+  const selected = targets(target);
   return symbols.map((symbol, i) => {
-    const selected = bond ? symbol === "tCETES" : symbol === "tAAPL" || symbol === "tNVDA";
     const reading = readings[i];
-    return selected && reading ? reading.price * scale / (10_000n * DOLLAR) : null;
+    return selected.includes(symbol) && reading ? reading.price * scale / (10_000n * DOLLAR) : null;
   });
 }
 

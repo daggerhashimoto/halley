@@ -61,6 +61,14 @@
 .ticket-heading h2 { color: var(--ink); }
 .modes + .ticket-heading { margin-top: 24px; }
 .ticket-note { text-align: center; word-spacing: .05em; font-size: 13px; margin-top: 16px; }
+.precision-toggle { min-height: var(--target); font-size: 14px; margin-block: 2px; }
+.breakdown-wrap { container: amounts / inline-size; min-width: 0; }
+.breakdown-wrap[data-exact="false"] { container-name: rounded-amounts; }
+@container rounded-amounts (max-width: 305px) {
+  .breakdown .token-name { gap: 4px; }
+  .breakdown .token-name .token { width: 21px !important; height: 21px !important; }
+  .breakdown th, .breakdown td { font-size: 13px; }
+}
 .breakdown { width: 100%; font-size: 14px; margin: 12px 0 0; }
 .breakdown th, .breakdown td { font-size: inherit; padding-block: 10px; font-weight: 520; min-width: 0; overflow-wrap: anywhere; }
 .breakdown td:nth-child(2) { color: var(--ink2); }
@@ -71,11 +79,29 @@
 .breakdown thead th { color: var(--ink3); font-weight: 485; height: auto; font-size: 13px; }
 .breakdown tfoot { border-top: 1px solid var(--rule); }
 .breakdown tfoot :is(th,td) { font-size: 16px; font-weight: 570; padding-top: 16px; color: var(--ink); }
-.breakdown + .pair { border: 0; min-height: 36px; }
+.breakdown-wrap + .pair { border: 0; min-height: 36px; }
 .ledger-section .pair { font-size: 15px; }
 @media (max-width:400px) {
   .breakdown :is(td, th) { font-size: 13px; }
   .breakdown .token-name { gap: 6px; }
+}
+
+/* Keep full precision available for review. A quantity has its own line when
+   the three columns would split an 18-decimal amount or its dollar value. */
+@container amounts (max-width: 394px) {
+  .breakdown, .breakdown :is(thead,tbody,tfoot) { display: block; }
+  .breakdown tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .breakdown thead tr { grid-template-columns: auto 1fr auto; }
+  .breakdown thead th:nth-child(2) { text-align: left; padding-left: 4px; }
+  .breakdown thead th:nth-child(2)::before { content: "/ "; }
+  .breakdown tbody tr { padding-block: 8px; row-gap: 2px; }
+  .breakdown-wrap .breakdown tbody :is(th, td) { padding-block: 0; }
+  .breakdown tbody td:nth-child(2) {
+    grid-row: 2; grid-column: 1 / -1; padding-left: 0; text-align: left;
+    font-variant-numeric: tabular-nums; line-height: 1.4;
+  }
+  .breakdown tbody td:last-child, .breakdown tfoot td { text-align: right; }
+  .breakdown tfoot tr { gap: 10px; }
 }
 
 /* Shared ticket controls */
@@ -176,7 +202,11 @@ dialog::backdrop { background: #030611be; backdrop-filter: blur(9px); }
 .receipt-title strong { font: 450 31px/1.2 var(--face); }
 .receipt-title p { color: var(--ink2); font-size: 16px; }
 .result-basket { padding: 12px 15px; background: var(--light); border-radius: 12px; margin: 13px 0; }
-.result-basket .pair { min-height: 33px; border-bottom: none; }
+.result-basket .pair { min-height: 33px; border-bottom: none; flex-wrap: wrap; row-gap: 2px; }
+.result-basket .pair > b { margin-inline-start: auto; }
+@media (max-width: 360px) {
+  .result-basket .pair { padding-block: 5px; }
+}
 .result-basket .pair > span { color: var(--ink2); }
 .result-basket + p { margin-bottom: 10px; }
 @media (max-height: 970px) {

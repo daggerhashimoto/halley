@@ -1,15 +1,15 @@
 // Explicit opt-in. Uses isolated, Friendbot-funded demo wallets on localhost only.
-// No shared oracle changes. Diagnostic screenshots never include any wallet keys.
+// Only the separately gated prices mode edits and restores a new Testnet oracle.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { scValToNative, TransactionBuilder } from "@stellar/stellar-sdk/base";
-import { contracts, epochs, explorer, networkPassphrase, outcomes, rpcUrl, v2 } from "../lib/model.ts";
-import { previewEpoch, previewSync, readBalances, readProtocol, readRisk } from "../lib/read.ts";
+import { assets, contracts, symbols, reference, epochs, explorer, networkPassphrase, outcomes, rpcUrl, v2 } from "../lib/model.ts";
+import { previewEpoch, previewSync, readBalances, readMarket, readProtocol, readRisk } from "../lib/read.ts";
 import { address as stellarAddress, rpc } from "../lib/rpc.ts";
 import { receiptDetails } from "../lib/transactions.ts";
-import { formatUnits, money, parseUnits, portfolioValue, SHARES } from "../lib/units.ts";
+import { formatUnits, inputUnits, mintEstimate, quantity, money, parseUnits, portfolioValue, SHARES, USD } from "../lib/units.ts";
 
 const base = new URL(process.env.APP_URL || "http://127.0.0.1:3000");
 assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
@@ -124,18 +124,22 @@ async function reloadDuringConfirmation(page) {
   return hash;
 }
 
-async function confirm(owner, method, { minimize = false, reload = false, token, recipient, next, expectedOutcome } = {}) {
+async function confirm(owner, method, { minimize = false, reload = false, token, recipient, next, expectedOutcome, bps } = {}) {
   const { page, address } = owner;
   const panel = dialog(page);
   const step = String(hashes.length + 1).padStart(2, "0") + "-" + method;
   await btn(panel, /^Confirm /).waitFor();
+  const full = btn(panel, "Show exact amounts");
+  const roundedReview = await panel.innerText();
+  await checkUI(page, step + "-review");
+  if (await full.isVisible()) await full.click();
   const preview = await panel.innerText();
   const sync = method === "sync_rebase" || method === "sync_epoch";
   if (sync) {
     assert.ok(expectedOutcome && preview.includes(expectedOutcome), "check the sync outcome before signing");
     if (method === "sync_rebase") assert.equal(expectedOutcome, "Applied", "only apply a live price update");
   }
-  await checkUI(page, step + "-review");
+  if (await btn(panel, "Show rounded amounts").isVisible()) await btn(panel, "Show rounded amounts").click();
   await btn(panel, /^Confirm /).click();
   const interruptedHash = reload && await reloadDuringConfirmation(page);
   if (minimize) {
@@ -144,6 +148,8 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   }
   await panel.locator(".receipt-title strong").filter({ hasText: /Confirmed|failed|Check confirmation/ }).waitFor({ timeout: 110000 });
   await checkUI(page, step + "-result");
+  const roundedReceipt = await panel.innerText();
+  if (await full.isVisible()) await full.click();
   const result = await panel.innerText();
   assert.ok(result.includes("Confirmed"), result);
   const href = await panel.locator("a").getAttribute("href");
@@ -161,19 +167,25 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   const invocation = tx.operations[0].func.invokeContract;
   assert.equal(new TextDecoder().decode(invocation.functionName.bytes), method);
   const contract = method === "mint_basket_pack" ? contracts.basketFaucet :
+    method === "move_asset" || method === "demo_reset" ? contracts.stressOracle :
     method === "sync_epoch" || /_(senior|junior)$/.test(method) ? v2.trancheVault :
     method.startsWith("wrap_") || method === "unwrap" || token === "weUSD" ? contracts.weUsd : contracts.elasticVault;
   assert.deepEqual(invocation.contractAddress, stellarAddress(contract).address);
   const args = invocation.args.map(arg => scValToNative(arg));
   if (sync) assert.deepEqual(args, []);
   else assert.equal(args[0], address);
+  if (method === "move_asset") assert.deepEqual(args, [address, ["Stellar", contracts.tokens[token]], bps]);
+  if (method === "demo_reset") assert.deepEqual(args, [address]);
   if (method.startsWith("redeem_")) assert.equal(args[method === "redeem_all" ? 1 : 2], address);
   const actual = record.returnValue ? scValToNative(record.returnValue) : undefined;
   const details = receiptDetails(record, method, address);
   if (method === "mint_basket_pack") {
-    assert.equal(details.returned?.length, 5);
-    for (const raw of details.returned) {
-      const units = formatUnits(BigInt(raw));
+    assert.equal(details.returned?.length, symbols.length);
+    for (const [i, raw] of details.returned.entries()) {
+      const units = formatUnits(BigInt(raw), assets[symbols[i]].decimals);
+      const compact = quantity(BigInt(raw), assets[symbols[i]].decimals);
+      assert.ok(roundedReview.includes(compact) && roundedReceipt.includes(compact));
+      if (units !== compact) assert.ok(!roundedReview.includes(units) && !roundedReceipt.includes(units));
       assert.ok(preview.includes(units) && result.includes(units), "show each funded token in review and receipt");
     }
   }
@@ -194,9 +206,12 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
     assert.ok(result.includes(expectedOutcome), "receipt must show the recorded sync outcome");
   } else if (Array.isArray(actual)) {
     assert.deepEqual(actual, args.at(-1));
-    for (const n of actual) {
-      assert.ok(preview.includes(formatUnits(n)), "missing reviewed leg");
-      assert.ok(result.includes(formatUnits(n)), "missing returned leg");
+    for (const [i, n] of actual.entries()) {
+      const units = formatUnits(n, assets[symbols[i]].decimals);
+      const compact = quantity(n, assets[symbols[i]].decimals);
+      assert.ok(roundedReview.includes(compact) && roundedReceipt.includes(compact));
+      assert.ok(preview.includes(units), "missing reviewed leg");
+      assert.ok(result.includes(units), "missing returned leg");
     }
   } else if (typeof actual === "bigint") {
     assert.ok(result.includes(formatUnits(actual, SHARES)), "missing returned amount");
@@ -243,7 +258,7 @@ async function unwrap(owner) {
 
 async function checkExited(address) {
   const balances = await readBalances(address);
-  assert.deepEqual([balances.eusd, balances.wrapped, balances.shares, ...balances.claims], Array(8).fill(0n));
+  assert.deepEqual([balances.eusd, balances.wrapped, balances.shares, ...balances.claims], Array(3 + symbols.length).fill(0n));
   assert.deepEqual((await readRisk(address)).account, { senior: 0n, junior: 0n, shares: 0n });
 }
 
@@ -332,6 +347,63 @@ async function syncAndSettle(owner) {
   assert.equal(pool.senior_nav_usd, epoch.senior_nav_usd);
   assert.equal(pool.redeem_junior_allowed, true);
   console.log("Epoch", epochs[epoch.outcome], "with", formatUnits(pool.senior_nav_usd), "senior claim");
+}
+
+// For a newly deployed basket only, before publishing its addresses. All
+// edits are below vault limits. Never sync the edited prices into the vault.
+async function priceJourney() {
+  assert.equal(process.env.TESTNET_PRICE_EDITS, contracts.stressOracle, "Specify the new Testnet oracle address.");
+  const owner = await wallet(1280);
+  const { page } = owner;
+  const baseline = reference.assets.map(a => BigInt(a.price8) * 1_000_000n);
+  const market = async () => (await readMarket()).map(sample => sample?.price);
+  const initial = await readProtocol();
+  assert.equal(initial.status, "Live");
+  assert.deepEqual(initial.accepted.prices, baseline.map(n => n / 10_000_000n));
+  assert.deepEqual(await market(), baseline, "The shared feed already has changes. Stop here.");
+  await nav(page, "Simulator");
+  await btn(page, "Shared Testnet").click();
+  const expected = [...baseline];
+  const steps = [["Credit", -25], ["T-bills", 10], ["Peso", -50], ["Gold", 50]];
+  try {
+    for (const [i, [name, bps]] of steps.entries()) {
+      const token = symbols[i];
+      assert.deepEqual(await market(), expected);
+      await btn(page, "Edit shared prices").click();
+      await page.locator(".sim-editor .sim-presets button").filter({ hasText: token }).click();
+      await btn(page, bps < 0 ? "Decrease" : "Increase").click();
+      await page.locator("#price-size").fill(String(Math.abs(bps) / 100));
+      await btn(page, "Review " + name).click();
+      await dialog(page).getByText(token, { exact: true }).waitFor();
+      assert.equal(await dialog(page).locator(".price-limits li").count(), 0);
+      await confirm(owner, "move_asset", { bps, token, next: "View sync preview" });
+      expected[i] = baseline[i] * (10_000n + BigInt(bps)) / 10_000n;
+      assert.deepEqual(await market(), expected);
+      const preview = await previewSync();
+      assert.equal(preview.outcome, "Applied");
+      const projected = initial.basket.reduce((sum, row, j) =>
+        sum + row.pool_balance * (expected[j] / 10_000_000n) / 10n ** BigInt(row.token_decimals), 0n);
+      assert.equal(preview.rebase.after, projected);
+      assert.equal(preview.rebase.before, initial.supply);
+      console.log(token, bps, "bps, verified prospective NAV", formatUnits(projected));
+    }
+  } finally {
+    const current = await market();
+    if (!current.every((v, i) => v === baseline[i])) {
+      assert.deepEqual(current, expected, "Unrecognized concurrent changes, leaving the shared feed alone.");
+      await btn(page, "Edit shared prices").click();
+      await btn(page, "Review reset").click();
+      await confirm(owner, "demo_reset", { next: "View sync preview" });
+    }
+  }
+  assert.deepEqual(await market(), baseline);
+  const final = await readProtocol();
+  assert.deepEqual(final.accepted, initial.accepted);
+  assert.equal(final.supply, initial.supply);
+  assert.equal((await previewSync()).rebase.after, initial.supply);
+  await verifyEmpty(owner, 5);
+  assert.deepEqual(faults, []);
+  console.log("Verified four independent Testnet moves and reset. Original readings and accepted NAV preserved.");
 }
 
 async function reloadJourney() {
@@ -499,14 +571,24 @@ async function twoWalletJourney() {
   await btn(page, "Max").click();
   await amount(page).waitFor();
   assert.ok(Number(await amount(page).inputValue()) > 10);
-  const maxMint = parseUnits(await amount(page).inputValue(), 7);
+  const maxMint = parseUnits(await amount(page).inputValue(), USD);
+  assert.equal(await page.locator(".capacity b").innerText(), mintEstimate(maxMint) + " eUSD");
+  const roundedMax = mintEstimate(maxMint);
+  if (roundedMax.startsWith("≈")) {
+    assert.equal(await page.locator(".short-amount").innerText(), roundedMax);
+    await amount(page).focus();
+    assert.equal(await amount(page).inputValue(), inputUnits(maxMint, USD));
+  }
+  await checkUI(page, "mint-limit");
+  await amount(page).fill(inputUnits(maxMint + 1n, USD));
+  await page.getByRole("alert").filter({ hasText: "Choose Max" }).first().waitFor();
   await btn(page, "50%").click();
   assert.equal(parseUnits(await amount(page).inputValue(), 7), maxMint / 2n);
   await btn(page, "Max").click();
   assert.equal(parseUnits(await amount(page).inputValue(), 7), maxMint);
   await amount(page).fill("10");
   await btn(page, "See exact deposits").click();
-  assert.equal(await dialog(page).locator("tbody tr").count(), 5);
+  assert.equal(await dialog(page).locator("tbody tr").count(), symbols.length);
   await page.keyboard.press("Escape");
   await checkUI(page, "portfolio-before-mint");
   await btn(page, "Review mint").click();
@@ -601,10 +683,12 @@ async function twoWalletJourney() {
   await checkUI(page, "sync-preview");
   await page.keyboard.press("Escape");
   await btn(page, "Edit shared prices").click();
-  await btn(page, /Equity crash/).click();
-  await btn(page, "Review Equity crash").click();
+  await btn(page, /Gold.*XAUM/).click();
+  await btn(page, "Decrease").click();
+  await page.locator("#price-size").fill("25");
+  await btn(page, "Review Gold").click();
   await dialog(page).locator(".pair").getByText("−25%", { exact: true }).waitFor();
-  await dialog(page).locator(".price-limits li").nth(1).waitFor();
+  await dialog(page).locator(".price-limits li").first().waitFor();
   await page.keyboard.press("Escape");
   await b.page.reload();
   await b.page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
@@ -620,7 +704,8 @@ async function twoWalletJourney() {
 }
 
 try {
-  if (process.argv[2] === "reload") await reloadJourney();
+  if (process.argv[2] === "prices") await priceJourney();
+  else if (process.argv[2] === "reload") await reloadJourney();
   else if (process.argv[2] === "starter") await starterJourney();
   else if (process.argv[2] === "guided") await guidedJourney();
   else if (process.argv[2] === "sync") await guidedJourney(true);

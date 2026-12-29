@@ -52,6 +52,64 @@ fn new_env() -> Env {
 }
 
 #[test]
+fn independent_asset_moves_respect_auth_limits_and_reset() {
+    let env = new_env();
+    let admin = Address::generate(&env);
+    let user = Address::generate(&env);
+    let mut feeds = Vec::new(&env);
+    for group in [
+        ShockGroup::Credit,
+        ShockGroup::Treasury,
+        ShockGroup::Peso,
+        ShockGroup::Gold,
+    ] {
+        feeds.push_back(Feed {
+            asset: Asset::Stellar(Address::generate(&env)),
+            quote: Quote::Usd,
+            base_price: SCALE,
+            group,
+            source: Source::Simulated,
+        });
+    }
+    let id = env.register(StressOracle, (&admin, &feeds));
+    let oracle = StressOracleClient::new(&env, &id);
+    let gold = feeds.last().unwrap().asset;
+    assert_eq!(
+        oracle.try_move_asset(&user, &gold, &100),
+        Err(Ok(OracleError::NotAuthorized))
+    );
+    oracle.set_public_demo(&true);
+    for bps in [0, -9901, 9901, i32::MIN, i32::MAX] {
+        assert_eq!(
+            oracle.try_move_asset(&user, &gold, &bps),
+            Err(Ok(OracleError::ShockOutOfRange))
+        );
+    }
+    assert_eq!(
+        oracle.try_move_asset(&user, &Asset::Stellar(Address::generate(&env)), &1),
+        Err(Ok(OracleError::UnknownFeed))
+    );
+    for (index, feed) in feeds.iter().enumerate() {
+        let bps = [-300, 200, -500, 800][index];
+        assert_eq!(oracle.lastprice(&feed.asset).unwrap().price, SCALE);
+        oracle.move_asset(&user, &feed.asset, &bps);
+        assert_eq!(
+            oracle.lastprice(&feed.asset).unwrap().price,
+            SCALE * (10000 + i128::from(bps)) / 10000
+        );
+    }
+    oracle.move_asset(&user, &gold, &100);
+    assert_eq!(
+        oracle.lastprice(&gold).unwrap().price,
+        SCALE * 10908 / 10000
+    );
+    oracle.demo_reset(&user);
+    for feed in feeds.iter() {
+        assert_eq!(oracle.lastprice(&feed.asset).unwrap().price, SCALE);
+    }
+}
+
+#[test]
 fn mock_token_mint_freeze_clawback_and_split() {
     let env = new_env();
     let admin = Address::generate(&env);

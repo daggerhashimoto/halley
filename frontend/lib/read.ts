@@ -4,7 +4,7 @@ import {
   type Outcome, type Pending, type Protocol, type Rebase, type Snapshot,
 } from "./model.ts";
 import { address, CoverageError, integer, oracleAsset, publicSimulation, read, value } from "./rpc.ts";
-import { ONE_SHARE, USD } from "./units.ts";
+import { ONE_SHARE } from "./units.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
 type SnapshotInfo = { status: number; nav_usd: bigint; accepted: Snapshot; min_obs_ts: bigint };
@@ -28,8 +28,8 @@ export async function readProtocol(retry = true): Promise<Protocol> {
     ]);
 
   const { accepted, min_obs_ts } = snapshot.value;
-  if (basket.length !== symbols.length || !valuations[status] || totalShares <= 0n ||
-      symbols.some((sym, i) => basket[i].token !== tokens[sym] || basket[i].token_decimals !== USD)) {
+  if (basket.length !== symbols.length || pack.length !== symbols.length || !valuations[status] || totalShares <= 0n ||
+      symbols.some((sym, i) => basket[i].token !== tokens[sym] || basket[i].token_decimals !== assets[sym].decimals)) {
     throw new Error("The Testnet vault no longer matches this deployment.");
   }
   // A rebase or trade may close in the middle of the parallel simulations. A tripped
@@ -47,7 +47,7 @@ export async function readProtocol(retry = true): Promise<Protocol> {
     live: Object.fromEntries(sources) as Protocol["live"],
     pack: symbols.map(sym => {
       const item = pack.find(entry => entry.token === tokens[sym]);
-      if (!item) throw new Error("The faucet does not match this basket.");
+      if (!item || typeof item.amount !== "bigint" || item.amount <= 0n) throw new Error("The faucet does not match this basket.");
       return item.amount;
     }),
   };
@@ -94,7 +94,7 @@ export async function readPriceRules(): Promise<PriceRule[]> {
 }
 
 export function readMarket() {
-  // Preserve the other four quotes if just one upstream read fails.
+  // Preserve the other quotes if just one upstream read fails.
   return Promise.all(symbols.map(async sym => {
     const sample = await value<Reading>(stressOracle, "lastprice", oracleAsset(assets[sym].feed)).catch(() => null);
     return sample && typeof sample.price === "bigint" && sample.price > 0n &&

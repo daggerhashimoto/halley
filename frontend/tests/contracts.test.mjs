@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { clientConfig, packUnits } from "../scripts/all-weather.mjs";
+import manifest from "../../deployments/all-weather-testnet.json" with { type: "json" };
+import original from "../../deployments/testnet.json" with { type: "json" };
+import current from "../lib/testnet.json" with { type: "json" };
+import previous from "../lib/legacy-testnet.json" with { type: "json" };
 import test from "node:test";
 import { Account, Keypair, nativeToScVal, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
-import { contracts, v2, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
+import { assets, contracts, v2, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
 import { previewSync, quoteRisk, readMarket, readProtocol, simulatedRebase } from "../lib/read.ts";
 import { address, integer, oracleAsset, read, rpc } from "../lib/rpc.ts";
 import { checkReceipt, contractCall, execute, receiptDetails, validRecipient } from "../lib/transactions.ts";
@@ -11,27 +15,48 @@ import { MAX_I128, money, ONE_SHARE, weight } from "../lib/units.ts";
 const user = Keypair.random().publicKey();
 const recipient = Keypair.random().publicKey();
 const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
-const limits = [10n, 20n, 30n, 40n, 50n];
+const limits = [51000000000000000001n, 23900587323472652088n, 30n, 40n];
 const amount = 12345678901234567n;
-const manifest = new URL("../../deployments/testnet.json", import.meta.url);
 
 test("the network and addresses are Testnet-only", () => {
   assert.equal(networkPassphrase, "Test SDF Network ; September 2015");
   assert.equal(rpcUrl, "https://soroban-testnet.stellar.org");
   assert.equal(explorer, "https://stellar.expert/explorer/testnet");
-  assert.deepEqual(symbols, ["tUSDC", "tEURC", "tCETES", "tAAPL", "tNVDA"]);
+  assert.deepEqual(symbols, ["deJAAA", "deJTRSY", "CETES", "XAUM"]);
   assert.deepEqual(Object.keys(tokens), symbols);
   for (const id of [vault, weUsd, stressOracle, basketFaucet, ...Object.values(tokens)]) {
     assert.equal(scValToNative(address(id)), id);
   }
 });
 
-test("bundled addresses agree with the deployment manifest", { skip: !existsSync(manifest) }, () => {
-  const live = JSON.parse(readFileSync(manifest, "utf8"));
-  assert.deepEqual(contracts, live.contracts);
-  assert.deepEqual(v2, live.v2.contracts);
-  assert.equal(networkPassphrase, live.networkPassphrase);
-  assert.equal(rpcUrl, live.rpcUrl);
+test("both vaults match their deployment manifests and use separate contracts", () => {
+  assert.deepEqual(current, clientConfig(manifest));
+  assert.deepEqual(previous.contracts, original.contracts);
+  assert.deepEqual(previous.v2, original.v2.contracts);
+  assert.equal(previous.networkPassphrase, networkPassphrase);
+  assert.equal(previous.rpcUrl, rpcUrl);
+  const old = new Set([...Object.values(previous.contracts), ...Object.values(previous.contracts.tokens), ...Object.values(previous.v2)]);
+  const ids = [vault, weUsd, stressOracle, basketFaucet, ...Object.values(tokens), ...Object.values(v2)];
+  assert.equal(new Set(ids).size, 10);
+  assert.ok(ids.every(id => StrKey.isValidContract(id) && !old.has(id)));
+});
+
+test("the starter pack is the minimum token mix reaching each target at the snapshot", () => {
+  assert.deepEqual(current.reference.assets.map(a => a.targetBps), [5500, 2500, 1200, 800]);
+  const seed = manifest.initialization.initialBasketState;
+  for (const [i, { symbol, price8, targetBps }] of current.reference.assets.entries()) {
+    const { decimals } = assets[symbol];
+    const pack = packUnits(targetBps, decimals, price8);
+    const value = amount => amount * (BigInt(price8) / 10n) / 10n ** BigInt(decimals);
+    const target = BigInt(targetBps) * 100_000n;
+    assert.ok(value(pack) >= target && value(pack - 1n) < target, symbol);
+    assert.equal(seed[i].token, tokens[symbol]);
+    assert.equal(seed[i].token_decimals, decimals);
+    assert.equal(BigInt(seed[i].pool_balance), pack * 2n);
+    assert.equal(BigInt(seed[i].value_usd), value(pack * 2n));
+  }
+  assert.equal(manifest.v2.initialization.initialTrancheState.cr_bps, 12500);
+  assert.throws(() => packUnits(800, 9, 0n));
 });
 
 function check(action, expectedId, expectedArgs) {
@@ -68,16 +93,25 @@ test("wrap, unwrap and both transfers use exact i128 amounts", () => {
   }
 });
 
-test("all six SEP-40 identifiers are Other(Symbol), shocks have unsigned magnitude", () => {
-  assert.deepEqual(feeds, ["USDC", "EUR", "CETES", "AAPL", "NVDA", "MXN"]);
+test("Testnet prices use Stellar addresses and a signed move per asset", () => {
+  assert.deepEqual(feeds, ["deJAAA", "deJTRSY", "CETES", "XAUM"]);
   for (const feed of feeds) {
     const asset = oracleAsset(feed);
-    assert.deepEqual(scValToNative(asset), ["Other", feed]);
-    assert.deepEqual(asset.vec.map(item => item.type), ["scvSymbol", "scvSymbol"]);
+    assert.deepEqual(scValToNative(asset), ["Stellar", tokens[feed]]);
+    assert.deepEqual(asset.vec.map(item => item.type), ["scvSymbol", "scvAddress"]);
+    for (const bps of [-9900, -1, 1, 9900]) {
+      const { id, args } = contractCall(user, { method: "move_asset", asset: feed, bps });
+      assert.equal(id, stressOracle);
+      assert.deepEqual(args.map(a => scValToNative(a)), [user, ["Stellar", tokens[feed]], bps]);
+      assert.equal(args[2].type, "scvI32");
+    }
   }
-  for (const [method, bps] of [["fx_carry_tick", 100], ["equity_rally", 500], ["equity_crash", 2500]]) {
-    check({ method, bps }, stressOracle, [user, bps]);
+  for (const bps of [0, 0.5, NaN, -9901, 9901]) {
+    assert.throws(() => contractCall(user, { method: "move_asset", asset: "XAUM", bps }));
   }
+  assert.throws(() => oracleAsset("AAPL"));
+  assert.throws(() => contractCall(user, { method: "move_asset", asset: "tAAPL", bps: 10 }));
+  assert.throws(() => contractCall(user, { method: "equity_rally", bps: 100 }));
   check({ method: "demo_reset" }, stressOracle, [user]);
   check({ method: "sync_rebase" }, vault, []);
 });
@@ -97,7 +131,7 @@ test("malformed calls and unsafe destinations fail before signing", () => {
   const muxed = StrKey.encodeMed25519PublicKey(new Uint8Array(40));
   assert.equal(validRecipient(muxed), true);
   assert.equal(validRecipient(muxed, false), false);
-  assert.throws(() => contractCall(user, { method: "claim", asset: "tUSDC", to: muxed }));
+  assert.throws(() => contractCall(user, { method: "claim", asset: "deJAAA", to: muxed }));
 });
 
 test("sync outcomes including Tripped are confirmed transactions", async t => {
@@ -151,7 +185,7 @@ test("a smaller amount is offered only after a positive contract preview for tha
     return amount > limit ? { error: "Error(Contract, #21)" } : { result: { retval: integer(amount * 2n) } };
   });
   const first = await quoteRisk("redeem_junior", 101n);
-  assert.match(first.error, /130%/);
+  assert.match(first.error, /115%/);
   assert.equal(first.suggestion, 50n);
   assert.deepEqual(inputs, [101n, 50n]);
   assert.deepEqual(await quoteRisk("redeem_junior", 50n), { output: 100n });
@@ -198,12 +232,12 @@ test("missing and malformed oracle readings leave the other symbols in place", a
   const sample = (price, timestamp) => nativeToScVal({ price: integer(price), timestamp: nativeToScVal(timestamp, { type: "u64" }) });
   t.mock.method(rpc, "simulateTransaction", async tx => {
     const feed = scValToNative(tx.operations[0].func.invokeContract.args[0])[1];
-    const retval = { USDC: sample(1n, 2n), EUR: nativeToScVal(null), CETES: sample(0n, 2n),
-      AAPL: sample(2n, 9_000_000_000_000n), NVDA: sample(5n, 6n) }[feed];
+    const retval = { [tokens.deJAAA]: sample(1n, 2n), [tokens.deJTRSY]: nativeToScVal(null),
+      [tokens.CETES]: sample(0n, 2n), [tokens.XAUM]: sample(5n, 6n) }[feed];
     return { result: { retval }, latestLedger: 1 };
   });
   assert.deepEqual(await readMarket(), [
-    { price: 1n, timestamp: 2n }, null, null, null, { price: 5n, timestamp: 6n },
+    { price: 1n, timestamp: 2n }, null, null, { price: 5n, timestamp: 6n },
   ]);
 });
 
@@ -256,7 +290,7 @@ test("the dashboard loads while one asset's value overflows", async t => {
   const supply = 1_000_000_000n;
   const accepted = { obs_ts: numbers(symbols.map(() => 7n), "u64"), prices: numbers(symbols.map(() => 5n), "i128") };
   const basket = symbols.map((sym, i) => struct({
-    token: tokens[sym], token_decimals: 7, pool_balance: i === 3 ? MAX_I128 : 9n, reserved_claims: 0n,
+    token: tokens[sym], token_decimals: assets[sym].decimals, pool_balance: i === 3 ? MAX_I128 : 9n, reserved_claims: 0n,
     price_usd: 5n, price_obs_ts: 7n, value_usd: i === 3 ? MAX_I128 : 45n,
   }, {
     token: "address", token_decimals: "u32", pool_balance: "i128", reserved_claims: "i128",
@@ -336,11 +370,11 @@ test("receipt details use only successful events for this wallet and the expecte
   assert.deepEqual(details("redeem_shares", deliveries), { claimsCreated: [] });
   assert.deepEqual(details("redeem_all", deliveries.slice(1)), {});
   assert.deepEqual(details("redeem_amount", [
-    event(vault, "claim_created", [user, tokens.tEURC], integer(5n)),
-    event(vault, "claim_created", [recipient, tokens.tCETES], integer(5n)),
-    event(vault, "claim_created", [user, tokens.tNVDA], integer(7n), false),
-    event(weUsd, "claim_created", [user, tokens.tAAPL], integer(5n)),
-  ]), { claimsCreated: ["tEURC"] });
+    event(vault, "claim_created", [user, tokens.deJTRSY], integer(5n)),
+    event(vault, "claim_created", [recipient, tokens.CETES], integer(5n)),
+    event(vault, "claim_created", [user, tokens.XAUM], integer(7n), false),
+    event(weUsd, "claim_created", [user, tokens.deJAAA], integer(5n)),
+  ]), { claimsCreated: ["deJTRSY"] });
 });
 
 test("receipts distinguish contract outputs from requested limits and final wallet balances", async t => {
@@ -348,7 +382,7 @@ test("receipts distinguish contract outputs from requested limits and final wall
   t.mock.method(rpc, "getTransaction", async () => ({ status: "SUCCESS", ledger: 300, returnValue: raw }));
   raw = nativeToScVal(limits.map(integer));
   for (const method of ["mint_shares", "redeem_amount", "redeem_shares", "redeem_all"]) {
-    assert.deepEqual((await checkReceipt("test", method)).returned, ["10", "20", "30", "40", "50"]);
+    assert.deepEqual((await checkReceipt("test", method)).returned, limits.map(String));
   }
   raw = integer(amount);
   for (const method of ["wrap_amount", "wrap_shares", "unwrap", "claim", "mint_senior", "mint_junior", "redeem_senior", "redeem_junior"]) {

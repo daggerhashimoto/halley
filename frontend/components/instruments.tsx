@@ -2,7 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import { Star, palette } from "@/velorum/marks";
 import { NumberFlow } from "@/velorum/components/ui/atelier";
 import { symbols, type Protocol } from "@/lib/model";
-import { basketValue, DOLLAR, dollarValue, formatUnits as fmt, money, weight } from "@/lib/units";
+import { basketValue, tokenValue, dollarValue, formatUnits, quantity, money, weight } from "@/lib/units";
 import { Coin, Icon } from "./ui";
 
 export function Pair({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -43,20 +43,29 @@ export function Scale({ label, value, change, range }: {
   </div>;
 }
 
-export function Breakdown({ amounts, vault, label }: { amounts: bigint[] | undefined; vault: Protocol; label: string }) {
+export function PrecisionToggle({ exact, setExact }: { exact: boolean; setExact: (next: boolean) => void }) {
+  return <button type="button" className="link precision-toggle" onClick={() => setExact(!exact)}>
+    {exact ? "Show rounded amounts" : "Show exact amounts"}
+  </button>;
+}
+
+export function Breakdown({ amounts, vault, label, exact = false }: {
+  amounts: bigint[] | undefined; vault: Protocol; label: string; exact?: boolean;
+}) {
+  const fmt = exact ? formatUnits : quantity;
   const total = amounts && basketValue(amounts, vault.basket);
-  return <table className="breakdown" aria-label={label}>
+  return <div className="breakdown-wrap" data-exact={exact}><table className="breakdown" aria-label={label}>
     <thead><tr><th>Asset</th><th>Units</th><th>Value</th></tr></thead>
     <tbody>{symbols.map((symbol, i) => {
-      const value = amounts && amounts[i] * vault.basket[i].price_usd / DOLLAR;
+      const value = amounts && tokenValue(amounts[i], vault.basket[i]);
       return <tr key={symbol}>
         <th scope="row"><span className="token-name"><Coin symbol={symbol} size={26} />{symbol}</span></th>
-        <td>{amounts ? fmt(amounts[i]) : "—"}</td>
+        <td title={amounts && formatUnits(amounts[i], vault.basket[i].token_decimals)}>{amounts ? fmt(amounts[i], vault.basket[i].token_decimals) : "—"}</td>
         <td title={value === undefined ? undefined : money(value, 7)}>{value === undefined ? "—" : dollarValue(value)}</td>
       </tr>;
     })}</tbody>
     <tfoot><tr><th scope="row" colSpan={2}>{label}</th><td>{total === undefined ? "—" : dollarValue(total)}</td></tr></tfoot>
-  </table>;
+  </table></div>;
 }
 
 export function Allocation({ vault }: { vault: Protocol }) {

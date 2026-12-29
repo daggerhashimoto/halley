@@ -1,8 +1,9 @@
-import { symbols, type Action, type Balances, type FollowUp, type Protocol, type TradeContext, type Wallet } from "@/lib/model";
-import { assetsFor, dollarValue, formatUnits as fmt, money, SHARES, sharesFor, shortId, USD } from "@/lib/units";
+import { useState } from "react";
+import { assets, symbols, type Action, type Balances, type FollowUp, type Protocol, type TradeContext, type Wallet } from "@/lib/model";
+import { assetsFor, dollarValue, formatUnits, quantity, SHARES, sharesFor, shortId, USD } from "@/lib/units";
 import { syncExplanation } from "@/lib/simulation";
 import { epochExplanation } from "@/lib/risk";
-import { Breakdown, Pair } from "./instruments";
+import { Breakdown, Pair, PrecisionToggle } from "./instruments";
 import { Coin, Icon, Panel, Primary } from "./ui";
 import { RebaseImpact } from "./simulation-results";
 import { PriceMoves } from "./price-limits";
@@ -21,11 +22,12 @@ const names: Record<Action["method"], string> = {
   mint_shares: "mint", redeem_shares: "redemption", redeem_all: "redemption", redeem_amount: "redemption",
   wrap_amount: "wrap", wrap_shares: "wrap", unwrap: "unwrap", mint_basket_pack: "starter basket",
   transfer: "transfer", claim: "claim", sync_rebase: "price sync", sync_epoch: "epoch sync",
-  equity_rally: "equity rally", equity_crash: "equity crash", fx_carry_tick: "bond carry", demo_reset: "reset",
+  move_asset: "price move", equity_rally: "equity rally", equity_crash: "equity crash", fx_carry_tick: "bond carry", demo_reset: "reset",
   mint_senior: "sUSD mint", mint_junior: "xBASKET mint", redeem_senior: "sUSD redemption", redeem_junior: "xBASKET redemption",
 };
 
-function Summary({ order }: { order: Order }) {
+function Summary({ order, exact }: { order: Order; exact: boolean }) {
+  const fmt = exact ? formatUnits : quantity;
   const { action, balances, vault } = order;
   if ("limits" in action) {
     const mint = action.method === "mint_shares";
@@ -35,7 +37,7 @@ function Summary({ order }: { order: Order }) {
       <div className="order-hero"><Coin symbol="eUSD" size={46} />
         <div>{fmt(assetsFor(shares, vault))} eUSD<small>{fmt(shares, SHARES)} shares {mint ? "to mint" : "to redeem"}</small></div>
       </div>
-      <Breakdown amounts={action.limits} vault={vault} label={mint ? "Max. deposit" : "Min. return"} />
+      <Breakdown exact={exact} amounts={action.limits} vault={vault} label={mint ? "Max. deposit" : "Min. return"} />
       <p className="help">{mint ? "Deposits round up. Minting stops if any amount exceeds its limit." :
         "If a token can’t be delivered, you can claim it in Portfolio."} A rebase can change your eUSD balance.</p>
     </>;
@@ -63,10 +65,10 @@ function Summary({ order }: { order: Order }) {
     </>;
   }
   if ("bps" in action) return <>
-    <Pair label={action.method === "fx_carry_tick" ? "tCETES" : "tAAPL and tNVDA"}>
-      {action.method === "equity_crash" ? "−" : "+"}{fmt(BigInt(action.bps), 2)}%
+    <Pair label={action.method === "move_asset" ? action.asset : action.method === "fx_carry_tick" ? "tCETES" : "tAAPL and tNVDA"}>
+      {action.method === "equity_crash" || action.bps < 0 ? "−" : "+"}{fmt(BigInt(Math.abs(action.bps)), 2)}%
     </Pair>
-    <Pair label="Size">{action.bps.toLocaleString("en-US")} {action.bps === 1 ? "basis point" : "basis points"}</Pair>
+    <Pair label="Size">{Math.abs(action.bps).toLocaleString("en-US")} {Math.abs(action.bps) === 1 ? "basis point" : "basis points"}</Pair>
     {action.estimatedBreaches && <PriceMoves estimate moves={action.estimatedBreaches} />}
     <p className="warning">This changes the feed for everyone on Testnet. A separate sync updates balances and can pause Risk split deposits and xBASKET withdrawals.</p>
   </>;
@@ -74,7 +76,7 @@ function Summary({ order }: { order: Order }) {
     case "mint_basket_pack":
       return <>
         <p>Receive {action.multiplier} free {action.multiplier === 1 ? "pack" : "packs"} of Testnet collateral in this wallet.</p>
-        <Breakdown amounts={vault.pack.map(n => n * BigInt(action.multiplier))} vault={vault} label="Basket value" />
+        <Breakdown exact={exact} amounts={vault.pack.map(n => n * BigInt(action.multiplier))} vault={vault} label="Basket value" />
       </>;
     case "wrap_amount":
     case "wrap_shares":
@@ -95,7 +97,7 @@ function Summary({ order }: { order: Order }) {
       const amount = action.method === "transfer" ? action.amount : balances.claims[symbols.indexOf(action.asset)];
       return <>
         <div className="order-hero"><Coin symbol={token} size={46} />
-          <div>{fmt(amount, token === "weUSD" ? SHARES : USD)} {token}<small>{action.method === "claim" && action.to === order.wallet.address ? "Claim to your wallet" : "Send to"}</small></div>
+          <div>{action.method === "claim" ? fmt(amount, assets[action.asset].decimals) : formatUnits(amount, token === "weUSD" ? SHARES : USD)} {token}<small>{action.method === "claim" && action.to === order.wallet.address ? "Claim to your wallet" : "Send to"}</small></div>
         </div>
         <p className="address-text">{action.to}</p>
         <p className="help">{action.method === "claim" && action.to === order.wallet.address ?
@@ -108,12 +110,12 @@ function Summary({ order }: { order: Order }) {
         <p className="help">{vault.status === "Live" ? syncExplanation[action.preview] :
           action.preview === "Applied" ? "This sync would restore live prices. The pool still checks its backing for each trade." :
           "This sync would leave Risk split deposits and xBASKET withdrawals on hold."}</p>
-        {action.rebase && <RebaseImpact rebase={action.rebase} balances={balances} />}
+        {action.rebase && <RebaseImpact rebase={action.rebase} balances={balances} exact={exact} />}
         <p className="warning">This sync affects the shared Testnet vault. Accepted changes affect every eUSD balance and the price of weUSD. The vault checks the latest readings again when the transaction runs.</p></>;
     case "sync_epoch":
       return <>
         <Pair label="Epoch preview">{action.preview}</Pair>
-        <Pair label="Projected value of all sUSD">{money(action.claim, 7)}</Pair>
+        <Pair label="Projected value of all sUSD">{dollarValue(action.claim)}</Pair>
         <p className="help">{epochExplanation[action.preview]}</p>
         <p className="warning">This settles the shared pool at the current weUSD rate for all sUSD and xBASKET holders.</p></>;
     case "demo_reset":
@@ -145,10 +147,15 @@ export function currentOrder(order: Order, context: TradeContext) {
 export function Review({ order, context, confirm, close }: {
   order: Order; context: TradeContext; confirm: () => void; close: () => void;
 }) {
+  const [exact, setExact] = useState(false);
+  const { action } = order;
+  const hasAmounts = "limits" in action || "minimum" in action || (action.method === "sync_rebase" && !!action.rebase) ||
+    ["claim", "wrap_amount", "wrap_shares", "unwrap", "mint_basket_pack"].includes(action.method);
   const title = names[order.action.method];
   const current = currentOrder(order, context);
   return <Panel title={"Review " + title} close={close}>
-    <Summary order={order} />
+    <Summary order={order} exact={exact} />
+    {hasAmounts && <PrecisionToggle exact={exact} setExact={setExact} />}
     <div className="signer">
       <Icon name="wallet" />
       <span>{order.wallet.kind === "demo" ? "Demo wallet" : "Varial"} · {shortId(order.wallet.address)}

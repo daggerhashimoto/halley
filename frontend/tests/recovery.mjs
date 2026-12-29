@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { scValToNative, TransactionBuilder } from "@stellar/stellar-sdk/base";
-import { networkPassphrase, rpcUrl } from "../lib/model.ts";
+import { contracts, networkPassphrase, rpcUrl } from "../lib/model.ts";
 
 const base = process.env.APP_URL || "http://127.0.0.1:3000";
 const browser = await chromium.launch();
@@ -74,8 +74,8 @@ try {
   const beforeFeedLoss = await page.locator(".notice.warning").allTextContents();
   blocked.add("is_live");
   await refresh();
-  await see(page.locator(".feed-summary").filter({ hasText: "6 unavailable" }));
-  assert.equal(await page.locator(".asset").count(), 5);
+  await see(page.locator(".feed-summary").filter({ hasText: "4 unavailable" }));
+  assert.equal(await page.locator(".asset").count(), 4);
   assert.deepEqual(await page.locator(".notice.warning").allTextContents(), beforeFeedLoss);
   blocked.clear();
   blocked.add("snapshot_info");
@@ -85,16 +85,16 @@ try {
   blocked.clear();
   await button("Retry").click();
   await gone(page.getByText(/Can’t refresh the vault/));
-  await gone(page.getByText(/6 unavailable/));
+  await gone(page.getByText(/4 unavailable/));
   console.log("Missing source status and stale vault recovery passed.");
 
-  blocked.add("AAPL");
+  blocked.add(contracts.tokens.XAUM);
   await open("Simulator");
   await button("Shared Testnet").click();
   await see(button("Retry readings"));
   await see(page.locator(".sync-preview p").filter({ hasText: /would/ }));
   const prices = page.locator(".market-table tbody td:last-child");
-  assert.deepEqual((await prices.allTextContents()).map(v => v.startsWith("$")), [true, true, true, false, true]);
+  assert.deepEqual((await prices.allTextContents()).map(v => v.startsWith("$")), [true, true, true, false]);
   assert.equal(await prices.nth(3).innerText(), "Unavailable");
   blocked.clear();
   blocked.add("lastprice");
@@ -116,7 +116,8 @@ try {
   blocked.clear();
   await refresh();
   await gone(page.getByText(/Some price checks are unavailable/));
-  await button(/Equity crash/).click();
+  await button(/Gold.*XAUM/).click();
+  await button("Decrease").click();
   await page.getByLabel("Shock size in percent").fill("99");
   await see(page.locator(".sim-editor .price-limits"));
   await button("Back to sync").click();

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { TradeContext, TrancheMethod } from "@/lib/model";
+import { coverage, type TradeContext, type TrancheMethod } from "@/lib/model";
 import type { TrancheState } from "@/lib/read";
 import { tradePause, type depositImpact, type Position } from "@/lib/risk";
-import { assetsFor, dollarValue, formatUnits as fmt, inputUnits, parseUnits, SHARES, summarize, weight } from "@/lib/units";
+import { assetsFor, dollarValue, formatUnits as fmt, quantity, inputUnits, parseUnits, SHARES, weight } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
 import { Pair } from "./instruments";
 import { AmountField, Submit } from "./trade";
@@ -73,7 +73,7 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
     e.preventDefault();
     if (!usable || !method || !amount || !output || context.busy) return;
     context.review({ method, amount, minimum: output, estimatedValue },
-      (mint ? "Mint " : "Redeem ") + token + " · " + input + " " + (mint ? "weUSD" : unit), () => setInput(""));
+      (mint ? "Mint " : "Redeem ") + token + " · " + quantity(amount, SHARES) + " " + (mint ? "weUSD" : unit), () => setInput(""));
   }}>
     <fieldset disabled={context.busy}>
       <AmountField label={mint ? "You deposit" : "You redeem"} unit={mint ? "weUSD" : unit}
@@ -85,7 +85,7 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
           {estimatedValue !== undefined && <span className="quote-value">≈ {dollarValue(estimatedValue)}</span>}
         </div>
         <strong><Coin symbol={receiving} size={29} />
-          {output ? "≈ " + summarize(output, SHARES, 6) : amount && !error && !context.loadError ? "Checking…" : "—"} {receiving}
+          {output ? "≈ " + quantity(output, SHARES) : amount && !error && !context.loadError ? "Checking…" : "—"} {receiving}
         </strong>
       </div>
       {output && <details className="more"><summary>Exact quote and minimum</summary>
@@ -108,7 +108,7 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
       {quote.changed ? <button type="button" className="link more-link" disabled={loading} onClick={context.refresh}>
         Refresh prices
       </button> : suggestion ? <button type="button" className="link more-link" onClick={() => setInput(inputUnits(suggestion, SHARES))}>
-        Try {fmt(suggestion, SHARES)} {mint ? "weUSD" : unit} <Icon name="arrow" />
+        Try {quantity(suggestion, SHARES)} {mint ? "weUSD" : unit} <Icon name="arrow" />
       </button> : quote.retryable && <button type="button" className="link more-link" disabled={loading}
         onClick={() => { quote.retry(); retry(); }}>Refresh quote</button>}
     </fieldset>
@@ -161,7 +161,7 @@ export function Paused({ reason, pool, refresh, loading, choice, value }: {
       </>}
     </div>
     {!priceHold && <details className="more"><summary>How coverage works</summary>
-      <p className="help">Coverage compares the pool’s value with the amount owed to sUSD. At 130%, each $1 claimed by sUSD has $1.30 of backing. The pool also accounts for unpaid gains before allowing a trade.</p>
+      <p className="help">Coverage compares the pool’s value with the amount owed to sUSD. At the {coverage}% minimum, each $1 claimed by sUSD has ${(coverage / 100).toFixed(2)} of backing. The pool also accounts for unpaid gains before allowing a trade.</p>
     </details>}
     {priceHold ? <a className="secondary large check-sync" href="#simulator/shared">
       Check price sync <Icon name="arrow" />

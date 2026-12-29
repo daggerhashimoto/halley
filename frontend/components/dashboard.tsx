@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import { legacy, priceActions, symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import { shortId } from "@/lib/units";
 import { WalletPanel } from "./wallet";
 import { Activity, ReceiptNotice, ReceiptPanel } from "./receipts";
@@ -58,11 +58,11 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   };
   const claims = balances?.claims.some(n => n > 0n);
   const lastShock = app.activity.find(record => record.phase === "Confirmed" &&
-    ["fx_carry_tick", "equity_rally", "equity_crash", "demo_reset", "sync_rebase"].includes(record.method));
+    (record.method === "sync_rebase" || priceActions.includes(record.method)));
 
   const pageTitle = shared && view === "Simulator" ? "Shared Testnet simulator" : screens[view];
   useEffect(() => {
-    document.title = pageTitle + " · Velorum · Stellar Testnet";
+    document.title = pageTitle + (legacy ? " · Legacy vault" : "") + " · Velorum · Stellar Testnet";
   }, [pageTitle]);
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
     receipt?.method === "redeem_senior" || receipt?.method === "redeem_junior" ?
       { label: "Unwrap weUSD", go: () => trade("Unwrap", returned) } :
     receipt?.method === "unwrap" ? { label: "Redeem eUSD", go: () => trade("Redeem", returned) } :
-    receipt && ["demo_reset", "equity_crash", "equity_rally", "fx_carry_tick"].includes(receipt.method) ?
+    receipt && priceActions.includes(receipt.method) ?
       { label: "View sync preview", go: () => go("Simulator", true) } :
       view !== "Portfolio" ? { label: "View portfolio", go: () => go("Portfolio") } : undefined;
 
@@ -185,6 +185,10 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
           target.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}>
+      {legacy && <div className="notice">
+        <Icon name="basket" /><span>Legacy vault · Your five-token balances and history stay here.</span>
+        {!busy && <a className="link" href="/#portfolio">All-Weather vault <Icon name="right" size={15} /></a>}
+      </div>}
       {vault && loadError && <div className="notice warning" role="alert">
         <Icon name="caution" /><span>{loadError}</span>
         <button className="link" disabled={app.refreshing} onClick={app.refresh}>Retry</button>

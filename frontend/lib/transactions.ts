@@ -1,14 +1,14 @@
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk/base";
 import { Api, assembleTransaction, inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
-import { contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
-import { address, integer, invocation, rpc, simulationError } from "./rpc.ts";
+import { allWeather, legacy, contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
+import { address, integer, invocation, oracleAsset, rpc, simulationError } from "./rpc.ts";
 import { previewEpoch, simulatedRebase } from "./read.ts";
 import { sign } from "./wallet.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
 
 function limits(amounts: bigint[]) {
-  if (amounts.length !== symbols.length) throw new Error("Request a new five-asset quote.");
+  if (amounts.length !== symbols.length) throw new Error("Request a new basket quote.");
   return xdr.ScVal.scvVec(amounts.map(integer));
 }
 
@@ -61,9 +61,15 @@ export function contractCall(user: string, action: Action): { id: string; args: 
       if (!validRecipient(action.to)) throw new Error("Check the recipient’s Stellar address.");
       return { id: action.token === "eUSD" ? vault : weUsd,
         args: [owner, address(action.to), integer(action.amount)] };
+    case "move_asset":
+      if (legacy || !allWeather.includes(action.asset) || !Number.isInteger(action.bps) || !action.bps || Math.abs(action.bps) > 9900) {
+        throw new Error("Choose a basket token and a price move between 0.01% and 99%.");
+      }
+      return { id: stressOracle, args: [owner, oracleAsset(action.asset), nativeToScVal(action.bps, { type: "i32" })] };
     case "equity_crash": // The oracle negates the unsigned magnitude.
     case "equity_rally":
     case "fx_carry_tick":
+      if (!legacy) throw new Error("This action belongs to the legacy vault.");
       return { id: stressOracle, args: [owner, positiveU32(action.bps)] };
     case "demo_reset":
       return { id: stressOracle, args: [owner] };
@@ -99,7 +105,7 @@ export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents
   }
   if (method === "redeem_amount" || method === "redeem_all" || method === "redeem_shares") {
     const claimsCreated = symbols.filter(s => own.some(e => e.topics[0] === "claim_created" && e.topics[2] === tokens[s]));
-    // A missing event stream is different from five confirmed token deliveries.
+    // A missing event stream is different from a complete set of confirmed token deliveries.
     const complete = symbols.every(s => events.some(e => e.contractId === tokens[s] && e.topics[0] === "transfer" &&
       e.topics[1] === vault && e.topics[2] === owner));
     if (claimsCreated.length || complete) return { claimsCreated };

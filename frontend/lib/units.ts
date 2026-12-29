@@ -1,4 +1,4 @@
-import type { Balances, Protocol } from "./model.ts";
+import type { Balances, BasketRow, Protocol } from "./model.ts";
 
 export const USD = 7;
 export const SHARES = 13;
@@ -98,7 +98,7 @@ export function mintCapacity(vault: Protocol, amounts: bigint[]) {
   return { shares, amount: assetsFor(shares, vault), limiting };
 }
 
-// Apply the five rounded deposits before pricing the new share supply, like
+// Apply the rounded deposits before pricing the new share supply, like
 // mint_shares. Subtract the token quantities first, not rounded dollar totals.
 export function mintChanges(vault: Protocol, balances: Balances, shares: bigint, deposits: bigint[]) {
   const remaining = balances.collateral.map((held, i) => held - deposits[i]);
@@ -126,27 +126,50 @@ export function summarize(value: bigint, decimals = USD, digits = 4) {
   return formatUnits(value, decimals, digits);
 }
 
-export function price(value: bigint) {
-  if (value > 0n && value < 1000n) return money(value, USD);
-  return money(value, value < 2n * DOLLAR ? 4 : 2);
+// Use a little more precision for fractions of expensive assets like XAUM.
+// This is display-only. Inputs, transaction limits and receipts retain raw units.
+export function quantity(value: bigint, decimals = USD) {
+  const magnitude = value < 0n ? -value : value;
+  const digits = Math.min(decimals, magnitude * 100n < 10n ** BigInt(decimals) ? 6 : 4);
+  return (value < 0n ? "−" : "") + summarize(magnitude, decimals, digits);
 }
 
-export function basketValue(amounts: bigint[], basket: { price_usd: bigint }[]) {
-  return amounts.reduce((sum, amount, i) => sum + amount * basket[i].price_usd / DOLLAR, 0n);
+// A pack worth $100 can mint a fraction of a cent less after per-token
+// rounding. Max still fills the precise limit, even when the estimate says ≈ 100.
+export function mintEstimate(value: bigint, decimals = USD) {
+  const amount = value < 10n ** BigInt(decimals) ? quantity(value, decimals) : formatUnits(value, decimals, 2);
+  return amount.startsWith("<") || amount === formatUnits(value, decimals) ? amount : "≈ " + amount;
+}
+
+export function price(value: bigint) {
+  if (value > 0n && value < 10n) return "<$0.000001";
+  const digits = value < 1000n ? 6 : value < 2n * DOLLAR ? 4 : 2;
+  return "$" + formatUnits(value, USD, digits, 2);
+}
+
+type PricedToken = Pick<BasketRow, "price_usd" | "token_decimals">;
+
+// Same floor per token as elastic-vault::math::usd_value. Only USD uses 7 decimals.
+export function tokenValue(amount: bigint, row: PricedToken, price = row.price_usd) {
+  return amount * price / (10n ** BigInt(row.token_decimals));
+}
+
+export function basketValue(amounts: bigint[], basket: PricedToken[]) {
+  return amounts.reduce((sum, amount, i) => sum + tokenValue(amount, basket[i]), 0n);
 }
 
 // Local price scenario at fixed quantities, before oracle filters or breaker checks.
-export function projectReserve(basket: { pool_balance: bigint; price_usd: bigint }[], target: number | number[], percent: number) {
+export function projectReserve(basket: (PricedToken & { pool_balance: bigint })[], target: number | number[], percent: number) {
   const selected = (i: number) => typeof target === "number" ? target < 0 || target === i : target.includes(i);
   const prices = basket.map((row, i) => selected(i)
     ? row.price_usd * BigInt(100 + percent) / 100n : row.price_usd);
-  const supply = prices.reduce((sum, p, i) => sum + p * basket[i].pool_balance / DOLLAR, 0n);
+  const supply = prices.reduce((sum, p, i) => sum + tokenValue(basket[i].pool_balance, basket[i], p), 0n);
   return { prices, supply };
 }
 
 export function portfolioValue(
   wallet: Pick<Balances, "eusd" | "underlying" | "collateral" | "claims">,
-  basket: Pick<Protocol["basket"][number], "price_usd">[],
+  basket: PricedToken[],
   senior: bigint,
   junior: bigint,
 ) {

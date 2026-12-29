@@ -10,7 +10,7 @@ import "./simulator.css";
 
 export const metadata: Metadata = {
   title: "Velorum · Stellar Testnet",
-  description: "Explore the on-chain reserve, mint eUSD, wrap shares and test a rebase on Stellar Testnet.",
+  description: "Explore the four-token All-Weather basket, mint eUSD and try Risk split with simulated prices on Stellar Testnet.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

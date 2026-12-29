@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { epochs, v2, type TradeContext } from "@/lib/model";
+import { settlementCoverage, seniorShare, epochs, v2, type TradeContext } from "@/lib/model";
 import type { TrancheState, previewEpoch } from "@/lib/read";
-import { formatUnits as fmt, inputUnits, mintCapacity, money, portfolioValue, SHARES, summarize, utc } from "@/lib/units";
+import { formatUnits as fmt, quantity, inputUnits, mintCapacity, money, portfolioValue, SHARES, summarize, utc } from "@/lib/units";
 import { depositImpact, type Position } from "@/lib/risk";
 import { Pair } from "./instruments";
 import { Coin, Details, ExplorerLink, Icon, Panel, Ticket, Primary } from "./ui";
@@ -26,16 +26,16 @@ function Epoch({ pool, context, close }: { pool: TrancheState; context: TradeCon
     return () => { current = false; };
   }, [pool, retry]);
   return <Panel title="Pool details" close={close}>
-    <p>At settlement, sUSD can earn 60% of the growth on its own portion above the previous paid price. The pool must keep at least 135% backing after that payment. xBASKET gets the rest and takes losses first.</p>
+    <p>At settlement, sUSD can earn {seniorShare}% of the growth on its own portion above the previous paid price. The pool must keep at least {settlementCoverage}% backing after that payment. xBASKET gets the rest and takes losses first.</p>
     <Details rows={[
       ["Pool value", money(pool.total_nav_usd)],
       ["Coverage", pool.cr_bps === 0xffffffff ? "Unbounded" : fmt(BigInt(pool.cr_bps), 2) + "%"],
-      ["weUSD held", fmt(pool.weusd_balance, SHARES)],
-      ["sUSD claim", money(pool.senior_nav_usd, 7)],
-      ["sUSD value", money(pool.eff_senior_nav_usd, 7)],
-      ["xBASKET value", money(pool.junior_nav_usd, 7)],
-      ["1 weUSD", fmt(pool.current_weusd_rate) + " eUSD"],
-      ["High-water mark", fmt(pool.hwm_rate) + " eUSD"],
+      ["weUSD held", quantity(pool.weusd_balance, SHARES)],
+      ["sUSD claim", money(pool.senior_nav_usd)],
+      ["sUSD value", money(pool.eff_senior_nav_usd)],
+      ["xBASKET value", money(pool.junior_nav_usd)],
+      ["1 weUSD", quantity(pool.current_weusd_rate) + " eUSD"],
+      ["High-water mark", quantity(pool.hwm_rate) + " eUSD"],
       ["Last settlement", utc(pool.last_epoch_ts)],
       ["sUSD vault", <ExplorerLink key="s" id={v2.trancheVault} />],
       ["xBASKET", <ExplorerLink key="x" id={v2.xBasket} />],

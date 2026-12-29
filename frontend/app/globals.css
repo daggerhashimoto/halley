@@ -81,11 +81,12 @@ tbody td { font-size: .90625rem; font-weight: 455; letter-spacing: -.012em; }
   display: block; font: 470 var(--amount-size, 3.25rem)/1.1 var(--face); letter-spacing: -.025em;
   width: 100%; height: 60px; min-height: 1.2em; padding-top: 6px; caret-color: var(--accent);
 }
-/* Very large values use the native one-line editor on focus and show every digit at rest. */
+/* Focus always reveals the original value for editing, copying and screen readers. */
 .number-slot:has(.full-amount) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 .number-slot:has(.full-amount) input, .full-amount { grid-area: 1 / 1; }
 .number-slot:has(.full-amount) input:not(:focus) { color: transparent; }
 .full-amount { pointer-events: none; font: 480 16px/1.4 var(--face); overflow-wrap: anywhere; }
+.number-slot .short-amount { line-height: 1.1; letter-spacing: -.025em; padding-top: 6px; }
 input:focus + .full-amount { visibility: hidden; }
 .number-slot:has(.full-amount) input { letter-spacing: -.055em; }
 .number-slot input::placeholder { color: #93a0bb; }

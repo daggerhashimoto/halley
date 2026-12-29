@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type Ref } from "react";
-import { symbols, type Receipt, type TradeContext } from "@/lib/model";
+import { legacy, symbols, type Receipt, type TradeContext } from "@/lib/model";
 import { examples, previewBasket, previewWallet, type Scenario, type Target } from "@/lib/simulation";
 import { DOLLAR, dollarValue, formatUnits as fmt } from "@/lib/units";
-import { Icon, Primary, Ticket } from "./ui";
+import { Coin, Icon, Primary, Ticket } from "./ui";
 import { Scale } from "./instruments";
 import { useRisk } from "./use-risk";
 import { BasketEffect, ExampleAmount, PriceImpact, PriceImpactTable, PriceMove, TokenComparison, TokenEffect } from "./simulation-results";
@@ -24,8 +24,10 @@ function ModeSwitch({ shared, changeMode }: Pick<Props, "shared" | "changeMode">
   </div>;
 }
 
-const groups = [
+const groups = legacy ? [
   ["stocks", "Stocks"], ["tCETES", "Bond"], ["stables", "Stablecoins"], ["all", "All five"],
+] as const : [
+  ["deJAAA", "Credit"], ["deJTRSY", "T-bills"], ["CETES", "Peso"], ["XAUM", "Gold"], ["all", "All"],
 ] as const;
 
 function ScenarioPicker({ scenario, change, targetsRef }: {
@@ -37,7 +39,8 @@ function ScenarioPicker({ scenario, change, targetsRef }: {
     <div className="sim-presets" role="group" aria-label="Scenarios">
       {examples.map(s => <button key={s.target} aria-pressed={s.target === target && move === s.move}
         onClick={() => change(s)}>
-        <i><Icon name={s.icon} size={20} /></i>
+        {s.target === "all" || s.target === "stocks" || legacy ? <i><Icon name={s.icon} size={20} /></i> :
+          <Coin symbol={s.target} size={30} />}
         <span>{s.label}</span><b className={s.move < 0 ? "loss" : "gain"}>{s.move < 0 ? "−" : "+"}{Math.abs(s.move)}%</b>
       </button>)}
     </div>
@@ -56,7 +59,7 @@ function ScenarioPicker({ scenario, change, targetsRef }: {
 export function Simulator({ context, details, last, initialAsset, shared, changeMode }: Props) {
   const { wallet } = context;
   const [scenario, setScenario] = useState<Scenario>(() => symbols[initialAsset]
-    ? { target: symbols[initialAsset], move: -20 } : examples[0]);
+    ? { target: symbols[initialAsset], move: legacy ? -20 : examples[initialAsset].move } : examples[0]);
   const [amount, setAmount] = useState(100n * DOLLAR);
   const [personal, setPersonal] = useState(false);
   const [panel, setPanel] = useState<"amount" | "prices" | "compare">();
@@ -161,7 +164,7 @@ export function Simulator({ context, details, last, initialAsset, shared, change
           {!usingWallet && <button className="link detail-link" onClick={() => setPanel("compare")}>
             Compare four tokens <Icon name="right" size={16} />
           </button>}
-          <button className="link detail-link" onClick={showPrices}>See all five prices <Icon name="right" size={16} /></button>
+          <button className="link detail-link" onClick={showPrices}>See all prices <Icon name="right" size={16} /></button>
           {usingWallet && <a className="link" href="#portfolio">View portfolio <Icon name="arrow" size={16} /></a>}
         </div>
       </section>

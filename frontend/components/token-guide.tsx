@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { symbols, type Balances } from "@/lib/model";
 import type { Position } from "@/lib/risk";
-import { SHARES, summarize } from "@/lib/units";
+import { SHARES, quantity } from "@/lib/units";
 import { BackgroundBeams } from "@/velorum/components/ui/constellation";
 import { Coin, Icon, Panel, Primary } from "./ui";
 
@@ -28,7 +28,7 @@ export function BasketGuide({ details }: { details: () => void }) {
       <BackgroundBeams enabled trigger="basket" active={active} reverse={false} />
       <strong>eUSD</strong>
     </div>
-    <p>Deposit some of each token to mint eUSD. Redeem it for your share of all five.</p>
+    <p>Deposit some of each token to mint eUSD. Redeem it for your share of every token.</p>
     <button className="link detail-link" onClick={details}>View basket details <Icon name="right" /></button>
   </section>;
 }
@@ -68,7 +68,7 @@ export function MapLink({ balances, positions, compare, compact = false }: {
         <div className="route-map">
           <div className="map-node">
             <div className="map-basket">{symbols.map(sym => <Coin key={sym} symbol={sym} size={47} />)}</div>
-            <div><strong>Basket tokens</strong><span>Five assets</span>
+            <div><strong>Basket tokens</strong><span>{symbols.length} assets</span>
               {balances?.collateral.every(n => n > 0n) && <small><Icon name="check" size={15} /> In your wallet</small>}
             </div>
           </div>
@@ -101,10 +101,10 @@ export function ExitPath({ token, amount }: { token: Position; amount?: bigint }
     <p>You can stop after any step.</p>
     <ol className="token-steps">
       <li><i>1</i><div><strong>Redeem {token}</strong>
-        <span aria-live="polite">Receive {amount ? "≈ " + summarize(amount, SHARES, 6) + " " : ""}weUSD</span>
+        <span aria-live="polite">Receive {amount ? "≈ " + quantity(amount, SHARES) + " " : ""}weUSD</span>
       </div></li>
       <li><i>2</i><div><strong>Unwrap weUSD</strong><span>Receive eUSD</span></div></li>
-      <li><i>3</i><div><strong>Redeem eUSD</strong><span>Receive your share of all five tokens</span></div></li>
+      <li><i>3</i><div><strong>Redeem eUSD</strong><span>Receive your share of each token</span></div></li>
     </ol>
     <p className="approval-note">Each step needs a separate wallet approval.</p>
   </>;
@@ -112,7 +112,7 @@ export function ExitPath({ token, amount }: { token: Position; amount?: bigint }
 
 export function EntryPath({ step, token }: { step: "starter" | "mint" | "wrap"; token: Position }) {
   const stages = [
-    { key: "starter", icon: <Icon name="basket" size={26} />, title: "Basket tokens", caption: step === "starter" ? "Get all five from the Testnet faucet." : "All five in your wallet" },
+    { key: "starter", icon: <Icon name="basket" size={26} />, title: "Basket tokens", caption: step === "starter" ? "Get the full basket from the Testnet faucet." : "All tokens in your wallet" },
     { key: "mint", icon: <Coin symbol="eUSD" size={54} />, title: "Mint eUSD", caption: "Deposit some of each token." },
     { key: "wrap", icon: <Coin symbol="weUSD" size={54} />, title: "Wrap into weUSD", caption: "Same basket, fixed token count." },
     { key: "risk", icon: <Coin symbol={token} size={48} />, title: "Mint " + token, caption: positionLabels[token] },

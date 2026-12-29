@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatUnits as fmt, SHARES } from "@/lib/units";
+import { quantity as fmt, SHARES } from "@/lib/units";
 import { Details, ExplorerLink, Icon, Panel, Primary } from "./ui";
 import type { Elastic } from "./use-elastic";
 
@@ -60,8 +60,8 @@ export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
   </Panel>;
 
   return <Panel title="Connect wallet" close={close}>
-    <p className="help intro">{starter ? "Connect to review your free starter basket. You’ll confirm the five test tokens before signing." :
-      "New to Velorum? Start with a demo wallet, then get a free basket of five test tokens to mint eUSD."}</p>
+    <p className="help intro">{starter ? "Connect to review your free starter basket. You’ll confirm the test tokens before signing." :
+      "New to Velorum? Start with a demo wallet, then get a free basket of test tokens to mint eUSD."}</p>
     <div className="wallet-options">
       <button disabled={!!connection} onClick={async () => { if (await connect("demo") && !starter) close(); }}>
         <span className="option-icon"><Icon name="wallet" size={23} /></span>

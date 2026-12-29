@@ -97,8 +97,9 @@ export const Atlas = memo(function Atlas() {
 });
 
 // Aceternity Background Beams re-routed to follow the actual basket on mint and redeem.
-const paths = [0, 1, 2, 3, 4].map((i) => {
-  const y = 22 + i * 44;
+const rowCenter = (i) => (i + 0.5) * 220 / palette.length;
+const paths = palette.map((_, i) => {
+  const y = rowCenter(i);
   return 'M5 ' + y + ' C57 ' + y + ' 46 110 101 110 L144 110';
 });
 export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse:boolean,active:number|null,enabled:boolean,trigger:string}} */ { reverse, active, enabled, trigger }) {
@@ -135,7 +136,7 @@ export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse
                   ease: 'easeInOut',
                   repeat: Infinity,
                   repeatDelay: 1.4,
-                  delay: -1.65 + Math.abs(i - 2) * 0.22,
+                  delay: -1.65 + Math.abs(i - (paths.length - 1) / 2) * 0.22,
                 }}
               >
                 <stop stopColor={palette[i]} stopOpacity="0" />
@@ -168,13 +169,13 @@ export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse
                 vectorEffect="non-scaling-stroke"
               />
             )}
-            <circle
-              cx="5"
-              cy={22 + 44 * i}
-              r={active === i ? 4 : 2.8}
-              fill={palette[i]}
-              stroke="var(--surface)"
-              strokeWidth="1.3"
+            {/* A round cap stays circular even when the beams stretch horizontally. */}
+            <path
+              d={'M5 ' + rowCenter(i) + 'h.01'}
+              stroke={palette[i]}
+              strokeLinecap="round"
+              strokeWidth={active === i ? 7 : 4.5}
+              vectorEffect="non-scaling-stroke"
             />
           </g>
         ))}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { assets, symbols, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import { assets, legacy, symbols, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import type { PriceRule, Reading, SyncResult } from "@/lib/read";
 import { confirmationDelay, syncExplanation } from "@/lib/simulation";
-import { formatUnits as fmt, money, USD, utc } from "@/lib/units";
+import { DOLLAR, dollarValue, formatUnits as fmt, money, price, utc } from "@/lib/units";
 import { Pair } from "./instruments";
 import { priceSource } from "./reserve";
 import { Coin, ExplorerLink, Icon, Primary, Ticket } from "./ui";
@@ -76,7 +76,7 @@ function Forecast({ preview, retry, stale, refresh, updating, recovering }: {
           {preview.outcome === "Partial" && "Some prices are stale. "}
           The reserve would {change === 0n ? "stay the same" :
             <>{change > 0n ? "rise" : "fall"} by <strong className={change > 0n ? "gain" : "loss"}>
-              ${fmt(change > 0n ? change : -change, USD, USD, 2)}</strong></>}.
+              {dollarValue(change > 0n ? change : -change)}</strong></>}.
         </>} {updating ? "Refreshing prices…" : "This preview sends no transaction."}</p>
       </> : preview === null ? <>
         <p>Couldn’t preview a sync.</p>
@@ -102,8 +102,8 @@ function OraclePrices({ vault, readings, retry, details }: {
         return <tr key={asset}>
           <th scope="row"><span className="token-name"><Coin symbol={asset} size={29} />{asset}</span>{tag}</th>
           <td>{tag}</td>
-          <td>{money(row.price_usd, USD)}</td>
-          <td>{quote ? "$" + fmt(quote.price, 14, USD, USD) :
+          <td>{price(row.price_usd)}</td>
+          <td>{quote ? price(quote.price / DOLLAR) :
             quote === null ? <span className="warning">Unavailable</span> : "…"}</td>
         </tr>;
       })}</tbody>
@@ -115,10 +115,9 @@ function OraclePrices({ vault, readings, retry, details }: {
     <div className="oracle-links">
       <details className="more oracle-rules">
         <summary>How prices are checked</summary>
-        <p>The oracle supplies prices. The vault uses the last prices it accepted. A sync can take the median of recent readings
-          and can keep an older price if a feed is stale. A large move can freeze the update until a later reading confirms it.</p>
-        <p>Live means the upstream feed responded. Fallback uses a test price. tCETES combines a simulated bond price
-          with a Mexican peso exchange rate. Shared price changes can affect both live and fallback quotes.</p>
+        <p>The vault uses its last accepted prices until someone syncs it with the oracle. If a price is stale, the vault can keep the previous reading. A large move may need a second sync after 15 minutes.</p>
+        {legacy ? <p>A live source has responded. Fallback uses a test price. tCETES combines a simulated bond price with the peso exchange rate.</p> :
+          <p>Each Testnet price starts from a RedStone snapshot. Shared changes affect one token at a time. CETES already includes the peso exchange rate. Reset restores all four starting prices.</p>}
         <dl>{symbols.map((s, i) => {
           const sample = readings?.[i];
           return <div key={s}><dt>{s} · {assets[s].source}</dt>
@@ -191,7 +190,7 @@ export function SharedSimulator({ context, details, last, mode }: Props) {
             <HoldTime key={String(vault.pending.tripped_at)} trippedAt={vault.pending.tripped_at} />
           </>}
           {!vault.pending && <p>{vault.status === "Partial" ?
-            "At least one price is stale. All five prices must be fresh for Risk split deposits." :
+            "At least one price is stale. All prices must be fresh for Risk split deposits." :
             "There’s no pending price set. A sync will check the current readings against the vault’s limits."}</p>}
           {!waiting && <p>The vault is ready to accept fresh prices. Review and sign a sync to apply them for everyone.</p>}
         </div> : <ol className="token-steps">

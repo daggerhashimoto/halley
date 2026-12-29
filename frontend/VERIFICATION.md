@@ -1,6 +1,32 @@
 # Velorum on Stellar Testnet
 
-## First visit through final withdrawal
+## All-Weather migration · December 29, 2026 UTC
+
+The [four-token vault](../deployments/all-weather-testnet.json) and Risk split pool have new addresses. The [85 recorded browser transactions](verification/all-weather-testnet.csv) ran on Stellar Testnet from ledger 6,502,611 through 6,502,916. After the runs, a separate RPC read confirmed a unique hash, successful result, ledger, method and destination contract for each entry. The counts include repeat runs on successive local builds. They exclude contract setup, Friendbot funding and read-only simulations.
+
+| Browser journey | Signed calls | Checks and example receipts |
+| --- | ---: | --- |
+| Two wallets, three runs | 42 | Recovered a lost faucet response, minted, wrapped by value and by shares, entered and exited [sUSD](https://stellar.expert/explorer/testnet/tx/323ad96493bb64fd716a35d0a6071f8342b1577b040f3d8fb8cb4e98ea667437) and [xBASKET](https://stellar.expert/explorer/testnet/tx/5cca793a3840e5f75be72e01116688c0fae48e07e9f3cf0250be1b1df1815e22), sent both tokens between wallets, then [exited](https://stellar.expert/explorer/testnet/tx/72333e28adccf0064f719ec04e62d9a89352521110d5e8cb33b9fbed47550a92). |
+| Starter basket, two runs | 12 | Canceled the first review, requested two packs, minted twice, [wrapped only the second mint](https://stellar.expert/explorer/testnet/tx/4a68aa7a379cabb40d43b364509e66244b954036863cb8d878a14d3e8ce6ef31) and returned to the basket. |
+| Mobile guided entry and exit | 7 | Started in Risk split with no holdings. Carried exact amounts between receipts, through [redemption](https://stellar.expert/explorer/testnet/tx/b0cf5e5ec6723db0553bf56fe11a594625082981a9cbc39785b01f5389af0ed9) and back to [four collateral tokens](https://stellar.expert/explorer/testnet/tx/13955c158e9f50a428713b2ea3623274b4d624c0666a4e2244950eec28ca17aa). |
+| Mobile with settlement, two runs | 18 | [Synced prices](https://stellar.expert/explorer/testnet/tx/88279e35acc6ca7d8ba6fb0af0ed9de6a9aebc5b7454b057a1bd806c0a9368a9) and [settled the pool](https://stellar.expert/explorer/testnet/tx/0ebc68056f9dfc5ec305196c65f0e843b9f5bf63420bb369c2966c0820c8b60a) before the guided mobile journey. |
+| Interrupted confirmation | 1 | Reloaded before confirmation, recovered [the original receipt](https://stellar.expert/explorer/testnet/tx/6262946b811a9e7eb78cf982e5d02f80e33ec4609b4d56092a8483d0ea521d51) and verified one submission. |
+| Independent oracle moves | 5 | Changed [deJAAA](https://stellar.expert/explorer/testnet/tx/1dbf34ba0b655ad625286aff846792f5551eb7abce67e709dcd5d20e54716c70) by −0.25%, deJTRSY by +0.10%, CETES by −0.50% and XAUM by +0.50%. Compared each prospective reserve value with independent integer math, then [reset the oracle](https://stellar.expert/explorer/testnet/tx/94b2772fb5062378e5324b78fd04fb9c47a561bd6195b2428555362000ced6a7). All four readings were restored. The accepted vault snapshot stayed unchanged. |
+
+### Scope
+
+- These runs used isolated demo wallets with Testnet collateral and simulated prices seeded from a RedStone snapshot. The official extension run below predates this migration.
+- The vault started with 55% deJAAA, 25% deJTRSY, 12% CETES and 8% XAUM. Tests checked raw 18, 18, 7 and 9 decimal quantities, price conversion and integer rounding per asset. The final two-wallet run tested one unit above the mint limit and the exact **Max** value.
+- Browser checks covered rounded amounts and exact reviews, asset labels, keyboard navigation, overflow and the sUSD and xBASKET marks inside their circles. Chromium, Firefox and WebKit ran at widths from 320 to 1366 pixels. The Portfolio caption was also checked across 40 viewport sizes through 1920 pixels.
+- An unfunded local browser fixture switched between the two live deployments and verified isolated activity using synthetic receipts. Claim delivery failures, stale quotes and price holds used controlled fixtures. These checks sent no transactions. See [reproduction commands](README.md#checks).
+
+---
+
+## Historical checks for the original five-token vault
+
+The remaining entries describe the original deployment and earlier isolated tests. Their prices, addresses, thresholds and receipts belong to those runs.
+
+### First visit through final withdrawal
 
 On December 29, 2026 UTC, **11 fresh wallets** signed **89 transactions** through local builds of Velorum on Stellar Testnet. Together they exercised all 20 contract methods available through the interface. Stellar RPC confirmed every hash. Horizon history, including failed transactions, matched the outgoing transactions for each signer. **Zero transactions failed on the ledger.** All 11 wallets finished with zero eUSD, vault shares, weUSD, sUSD, sUSD shares, xBASKET and outstanding claims. Wallets still held test XLM and unused or returned basket assets.
 

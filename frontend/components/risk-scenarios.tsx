@@ -1,7 +1,8 @@
+import { settlementCoverage, seniorShare } from "@/lib/model";
 import { useRef } from "react";
 import type { TrancheState } from "@/lib/read";
 import { compareHoldings, exampleStake, firstSeniorLoss } from "@/lib/risk";
-import { dollarValue, formatUnits as fmt, weight } from "@/lib/units";
+import { dollarValue, formatUnits as fmt, quantity, weight } from "@/lib/units";
 import { Delta, Pair, Scale } from "./instruments";
 import { Coin, Icon, Primary, Ticket } from "./ui";
 
@@ -146,8 +147,8 @@ export function Gains({ pool, move, change, back, details }: Scenario & { back: 
       </div>
       <p className="lesson-copy">
         {senior > paid && <>sUSD first recovers {dollarValue(senior - paid)} of its shortfall. </>}
-        {owed ? <>sUSD can earn 60% of the growth on its own {dollarValue(pool.senior_nav_usd)} portion above the previous paid price.
-          {paid < owed && " Only part can settle while keeping 135% backing."} </> :
+        {owed ? <>sUSD can earn {seniorShare}% of the growth on its own {dollarValue(pool.senior_nav_usd)} portion above the previous paid price.
+          {paid < owed && " Only part can settle while keeping " + settlementCoverage + "% backing."} </> :
           "There are no new gains to settle above the previous paid price. "}
         {junior < 0n ? "Settlement also transfers previously earned gains from xBASKET to sUSD." : "xBASKET gets the rest."}
       </p>
@@ -159,11 +160,11 @@ export function Gains({ pool, move, change, back, details }: Scenario & { back: 
       <StakeValues result={result} />
       <p className="lesson-copy">sUSD only shares in new highs when the pool has enough backing. xBASKET takes losses first.</p>
       <details className="more"><summary>Calculation details</summary>
-        <Pair label="Previous paid price">{fmt(pool.hwm_rate)} eUSD</Pair>
-        <Pair label="Example weUSD price">{fmt(result.rate)} eUSD</Pair>
+        <Pair label="Previous paid price">{quantity(pool.hwm_rate)} eUSD</Pair>
+        <Pair label="Example weUSD price">{quantity(result.rate)} eUSD</Pair>
         <Pair label="Eligible for sUSD">{dollarValue(owed)}</Pair>
         <Pair label="Paid to sUSD">{dollarValue(paid)}</Pair>
-        <p className="help">Assumes a live valuation, no deposits or withdrawals and at least 135% backing after any payment.</p>
+        <p className="help">Assumes a live valuation, no deposits or withdrawals and at least {settlementCoverage}% backing after any payment.</p>
         <p className="help">Calculations use unrounded amounts. Displayed totals can differ by a cent.</p>
       </details>
       <Primary onClick={back}>Back to positions</Primary>

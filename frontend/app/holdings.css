@@ -135,15 +135,20 @@
 .basket-guide h2, .wrap-guide h2 { text-align: left; }
 .basket-guide p, .wrap-guide p { font: 475 clamp(18px, 3.2cqw, 23px)/1.4 var(--face); }
 .basket-guide p { color: var(--ink2); max-width: 42ch; margin: auto; text-wrap: balance; }
+.portfolio .legacy-link, .account-view .legacy-link { margin-top: 16px; color: var(--ink2); font-size: var(--detail); }
+.account-view .legacy-link:hover { color: var(--accent); }
 .token-merge {
-  --token-size: clamp(85px, 26cqw, 178px);
+  --token-size: clamp(85px, 24cqw, 156px);
+  --label-size: clamp(20px, 4.6cqw, 32px);
+  /* Allow for the caption below the centered coin even with only four rows. */
+  min-height: calc(var(--token-size) + 2 * var(--label-size) + 18px);
   display: grid;
   grid-template-columns: auto 1fr;
   position: relative;
   margin: 16px 7% 20px 4%;
   gap: 12px;
 }
-.token-merge > div:first-child { display: grid; grid-template-rows: repeat(5, 1fr); }
+.token-merge > div:first-child { display: grid; grid-auto-rows: 1fr; }
 .token-merge button { min-height: clamp(44px, 7.2cqw, 54px); justify-content: start; gap: 14px; font: 500 clamp(16px, 3cqw, 22px) var(--face); }
 .token-merge button:hover { color: var(--accent); }
 .token-merge .confluence { margin: 0; }
@@ -152,7 +157,8 @@
 .token-merge + p { position: relative; }
 .token-merge .ray path:first-child { opacity: .92; }
 .token-merge > strong {
-  font-size: clamp(20px, 4.6cqw, 32px); position: absolute; right: 0; width: var(--token-size);
+  font-size: var(--label-size); line-height: 1.1;
+  position: absolute; right: 0; width: var(--token-size);
   top: calc(50% + var(--token-size) * .5 + 9px);
 }
 .wrap-guide > div { display: flex; align-items: center; justify-content: center; margin: 20px 0; gap: 6%; }
@@ -291,7 +297,7 @@ dialog:has(.token-map) .section-title h2 { font-size: clamp(26px, 3vw, 46px); }
   .workspace-view .ticket-note { margin-top: 11px; }
   .workspace-view .breakdown :is(th, td) { padding-block: 7px; }
   .workspace-view .stepper { margin-top: 16px; }
-  .token-merge { margin-block: 12px 20px; --token-size: clamp(91px,21cqw,145px); }
+  .token-merge { margin-block: 12px 20px; --token-size: clamp(91px,21cqw,130px); }
   .token-merge button { min-height: 44px; }
   .holdings .position-row { min-height: 68px; padding-block: 10px; }
   .portfolio-links { margin-top: 12px; }

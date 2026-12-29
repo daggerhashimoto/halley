@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
-import { symbols, type FollowUp, type Receipt } from "@/lib/model";
-import { formatUnits as fmt, SHARES, shortId, USD } from "@/lib/units";
+import { useEffect, useRef, useState } from "react";
+import { assets, priceActions, symbols, type FollowUp, type Receipt } from "@/lib/model";
+import { formatUnits, quantity, SHARES, shortId } from "@/lib/units";
 import { epochExplanation } from "@/lib/risk";
 import { Star } from "@/velorum/marks";
 import { Archive, ReceiptStars, Watermark, Starfield } from "@/velorum/components/ui/stock";
 import { Coin, ExplorerLink, Icon, Panel, Primary } from "./ui";
-import { Pair } from "./instruments";
+import { Pair, PrecisionToggle } from "./instruments";
 import type { Elastic } from "./use-elastic";
 
 const phases = {
@@ -59,7 +59,8 @@ function Seal({ item }: { item: Receipt }) {
   </div>;
 }
 
-function Result({ item }: { item: Receipt }) {
+function Result({ item, exact }: { item: Receipt; exact: boolean }) {
+  const fmt = exact ? formatUnits : quantity;
   const { method, returned, outcome } = item;
   if (outcome) return <>
     <Pair label="Outcome">{outcome}</Pair>
@@ -69,7 +70,7 @@ function Result({ item }: { item: Receipt }) {
     {(outcome === "Buffered" || outcome === "Shortfall" || outcome === "Positive rebase") &&
       <p className={outcome === "Shortfall" ? "warning" : "help"}>{epochExplanation[outcome]}</p>}
   </>;
-  if (["demo_reset", "equity_crash", "equity_rally", "fx_carry_tick"].includes(method)) {
+  if (priceActions.includes(method)) {
     return <p className="help">The shared price feed changed. Check the sync preview to see how this could affect balances.</p>;
   }
   const starter = method === "mint_basket_pack";
@@ -83,11 +84,11 @@ function Result({ item }: { item: Receipt }) {
         <h3>{starter ? "Added to your wallet" : mint ? "Deposited" :
           item.claimsCreated?.length === 0 ? "Received in your wallet" : "Redeemed"}</h3>
         {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
-          {fmt(BigInt(returned[i]))}
+          {fmt(BigInt(returned[i]), assets[s].decimals)}
           {item.claimsCreated?.includes(s) && <small className="claim-created">Set aside to claim</small>}
         </Pair>)}
       </div>
-      {starter && <p className="help">Use these five test tokens to mint eUSD.</p>}
+      {starter && <p className="help">Use these test tokens to mint eUSD.</p>}
       {item.claimsCreated?.length ? <p className="warning">The vault set aside {item.claimsCreated.join(item.claimsCreated.length === 2 ? " and " : ", ")} because delivery failed. Any remaining claims appear in Portfolio.</p> :
         !starter && !mint && !item.claimsCreated && <p className="help">Check Portfolio for delivery details and any unclaimed tokens.</p>}
     </>;
@@ -101,7 +102,7 @@ function Result({ item }: { item: Receipt }) {
     {seniorMint && <Pair label="Received">{fmt(BigInt(seniorMint))} sUSD</Pair>}
     {unwrapped && <Pair label="Received">{fmt(BigInt(unwrapped))} eUSD</Pair>}
     <Pair label={method === "claim" ? "Claimed" : seniorMint ? "Shares minted" : unwrapped ? "Shares returned" : "Received"}>
-      {fmt(BigInt(returned[0]), method === "claim" ? USD : SHARES)} {unit}
+      {fmt(BigInt(returned[0]), method === "claim" && item.token && item.token !== "eUSD" && item.token !== "weUSD" ? assets[item.token].decimals : SHARES)} {unit}
     </Pair>
   </>;
 }
@@ -109,6 +110,7 @@ function Result({ item }: { item: Receipt }) {
 type ReceiptProps = { app: Elastic; item: Receipt; close: () => void };
 
 export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { next?: FollowUp; back?: () => void }) {
+  const [exact, setExact] = useState(false);
   const { phase, hash, error, ledger, recipient } = item;
   const canceled = phase === "Canceled";
   const pending = !["Failed", "Confirmed", "Unresolved", "Canceled"].includes(phase);
@@ -129,7 +131,8 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
       </p>}
       {error && <p className={canceled ? "help" : "field-error"} role={canceled ? "status" : "alert"}>{error}</p>}
       {phase === "Unresolved" && !error && <p className="help">We couldn’t verify the result yet. Check this transaction before trying again.</p>}
-      {done && <Result item={item} />}
+      {done && <Result item={item} exact={exact} />}
+      {done && item.returned?.length ? <PrecisionToggle exact={exact} setExact={setExact} /> : null}
       {recipient && <Pair label="Recipient"><span className="destination">{recipient}</span></Pair>}
       <Pair label="Stellar Testnet">{ledger ? "Ledger " + ledger.toLocaleString("en-US") : <LocalTime date={date} />}</Pair>
       {hash && <Pair label="Transaction"><ExplorerLink id={hash} type="tx"><span>{shortId(hash)} <span className="explorer-name">· Stellar Expert</span></span></ExplorerLink></Pair>}

@@ -1,0 +1,198 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "admin": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+  "deployedAtUtc": "2026-12-29T09:17:57.465Z",
+  "reference": {
+    "redStone": "CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF",
+    "capturedAtUtc": "2026-12-29T09:17:58.541Z",
+    "assets": [
+      {
+        "symbol": "deJAAA",
+        "name": "Janus Henderson AAA CLO",
+        "decimals": 18,
+        "targetBps": 5500,
+        "group": 3,
+        "deviationBps": 300,
+        "mainnetToken": "CC64WBDGS6QQP22QTTIACYIXT3WF7BBQEYOQPLTP7GTKYY7PZ74QYGSL",
+        "ledger": 66248876,
+        "observedAtUtc": "2026-12-29T05:51:00.000Z",
+        "price8": "106052657",
+        "packAmount": "51861033175502922370"
+      },
+      {
+        "symbol": "deJTRSY",
+        "name": "Janus Henderson Treasury",
+        "decimals": 18,
+        "targetBps": 2500,
+        "group": 4,
+        "deviationBps": 200,
+        "mainnetToken": "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV",
+        "ledger": 66248876,
+        "observedAtUtc": "2026-12-28T23:46:00.000Z",
+        "price8": "104599945",
+        "packAmount": "23900587323472652088"
+      },
+      {
+        "symbol": "CETES",
+        "name": "Etherfuse CETES",
+        "decimals": 7,
+        "targetBps": 1200,
+        "group": 5,
+        "deviationBps": 500,
+        "mainnetToken": "CAL6ER2TI6CTRAY6BFXWNWA7WTYXUXTQCHUBCIBU5O6KM3HJFG6Z6VXV",
+        "ledger": 66248876,
+        "observedAtUtc": "2026-12-29T09:10:40.000Z",
+        "price8": "6042600",
+        "packAmount": "1985900110"
+      },
+      {
+        "symbol": "XAUM",
+        "name": "Matrixdock Gold",
+        "decimals": 9,
+        "targetBps": 800,
+        "group": 6,
+        "deviationBps": 1000,
+        "mainnetToken": "CC2RBGYNCFBCVENIDL5BFBWPH4OUZM2UA3OD2K2N54GLMWCC4KWPVAGO",
+        "ledger": 66248876,
+        "observedAtUtc": "2026-12-29T03:00:00.000Z",
+        "price8": "363583000000",
+        "packAmount": "2200323"
+      }
+    ]
+  },
+  "contracts": {
+    "tokens": {
+      "deJAAA": "CAGPXM2ITGYUAWMMYAALXNIHOKC3WZAFF63TNG4LY5OYLLDIIXAMTNL4",
+      "deJTRSY": "CDZNY7W3RN6JWQLMS5IEULKRY3LSGWR22TOYPAJ3MZMWLUCHZAKDGODN",
+      "CETES": "CARHP44YB3GHC33U25XY7RE4C4SD32HYJPZLUAXNG67HPP5F54XWWTGY",
+      "XAUM": "CDOH75HRZTGUJW3DWVDEB5YDYQXFDCNMOWDRU6U7FOSR63PNHJCOVYKU"
+    },
+    "stressOracle": "CANFIAPMKG3KRJLBA6NN36ZOQUD2FYQMZNZOEMNMSQYILFRXFCTVQRQP",
+    "basketFaucet": "CDSKXV26CA6EENX3FW2SWSLIXARY5TOYGRU3LGVMZ5454MWI5SVSINTO",
+    "elasticVault": "CB2TLUBBJ3YTWWW72YZLFH7RZJOZCVHEEXSWAP6QU5D3O65VKNWZSM7B",
+    "weUsd": "CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU"
+  },
+  "wasmSha256": {
+    "deJAAA": "c6c31f08587fdd7afccd9b66e6f41a7f19463a37249bef05a988e39d608b2baf",
+    "deJTRSY": "c6c31f08587fdd7afccd9b66e6f41a7f19463a37249bef05a988e39d608b2baf",
+    "CETES": "c6c31f08587fdd7afccd9b66e6f41a7f19463a37249bef05a988e39d608b2baf",
+    "XAUM": "c6c31f08587fdd7afccd9b66e6f41a7f19463a37249bef05a988e39d608b2baf",
+    "stressOracle": "6b057ad4cd90eb32bd5d6d8fcfa06ce58e8246c8c7e7ff2c9abfc291c752f1f7",
+    "basketFaucet": "ca579fd5afc06161bbfe6903032e7498ae94db0d0ecb443cadf7e4d566bdc479",
+    "elasticVault": "c8407ad62c52a36feced216c2b4cb17cf577007fa2e773f7635ff04a7a4b95c3",
+    "weUsd": "2b9087a0cc61ffd2f42b65b01dbdef4c162e697fffbad5a6183cf94627ca21a3"
+  },
+  "transactions": {
+    "deJAAA": "e34d392e48267efc98ef41606e0b8666e3d1e0e93abbdd524e67501102f3fa12",
+    "deJTRSY": "32f5cddeb34490835ebdab59c713fbabd7467991709d53292b2903d7dd1c535b",
+    "CETES": "3fa269c4e6b9f34680073011aa2eb52810de76c0cf8df9a7f761f2bdeb50d82b",
+    "XAUM": "a1633a1a1c5784d0c2a547136ea469f3f5bf85dd784d4ef81c8bc91c1e0f7fe6",
+    "stressOracle": "4d2422afd279d0dbef1545d8fba8b28db418be1100404d903cf700133736c868",
+    "basketFaucet": "504180e1bd7a2276ffe2607eb14367d2b7ba52f391f0256025d636ba77b751c6",
+    "elasticVault": "88463b5e1cfa3c4d2003d494fdc1229d7e2dfcb2538387da7967841587ddf859",
+    "weUsd": "32ad06d048ee0bd8b6a39e8c69e567574f117ebd316370ee0372c8935f881091",
+    "mint_basket_pack": "f68cfe5eaf3ef96342af4dbf65953e05f700c3ee36cd3d2c37b1b0f897fe3aff",
+    "initialize": "aab0c27f94bf7eec3d03fa826b906aad34c8622fc37e681c85a01def7b0bb82f",
+    "set_public_demo": "19bddcca8dc45cdc3bddaa22b7b559c6eee7a832dada7106e277a4a87ffafa94"
+  },
+  "initialization": {
+    "txHash": "aab0c27f94bf7eec3d03fa826b906aad34c8622fc37e681c85a01def7b0bb82f",
+    "lockedSeedShares": "2000000007000000",
+    "initialSnapshot": {
+      "accepted": {
+        "obs_ts": [
+          1798535951,
+          1798535951,
+          1798535951,
+          1798535951
+        ],
+        "prices": [
+          "10605265",
+          "10459994",
+          "604260",
+          "36358300000"
+        ]
+      },
+      "min_obs_ts": 1798535951,
+      "nav_usd": "2000000007",
+      "status": 0
+    },
+    "initialBasketState": [
+      {
+        "pool_balance": "103722066351005844740",
+        "price_obs_ts": 1798535951,
+        "price_usd": "10605265",
+        "reserved_claims": "0",
+        "token": "CAGPXM2ITGYUAWMMYAALXNIHOKC3WZAFF63TNG4LY5OYLLDIIXAMTNL4",
+        "token_decimals": 18,
+        "value_usd": "1100000000"
+      },
+      {
+        "pool_balance": "47801174646945304176",
+        "price_obs_ts": 1798535951,
+        "price_usd": "10459994",
+        "reserved_claims": "0",
+        "token": "CDZNY7W3RN6JWQLMS5IEULKRY3LSGWR22TOYPAJ3MZMWLUCHZAKDGODN",
+        "token_decimals": 18,
+        "value_usd": "500000000"
+      },
+      {
+        "pool_balance": "3971800220",
+        "price_obs_ts": 1798535951,
+        "price_usd": "604260",
+        "reserved_claims": "0",
+        "token": "CARHP44YB3GHC33U25XY7RE4C4SD32HYJPZLUAXNG67HPP5F54XWWTGY",
+        "token_decimals": 7,
+        "value_usd": "240000000"
+      },
+      {
+        "pool_balance": "4400646",
+        "price_obs_ts": 1798535951,
+        "price_usd": "36358300000",
+        "reserved_claims": "0",
+        "token": "CDOH75HRZTGUJW3DWVDEB5YDYQXFDCNMOWDRU6U7FOSR63PNHJCOVYKU",
+        "token_decimals": 9,
+        "value_usd": "160000007"
+      }
+    ]
+  },
+  "v2": {
+    "deployedAtUtc": "2026-12-29T09:26:02Z",
+    "admin": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+    "contracts": {
+      "trancheVault": "CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ",
+      "xBasket": "CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP"
+    },
+    "wasmSha256": {
+      "trancheVault": "e9cd8f766e44ac7bfc9340c6db7e656f6a51469695edf2a43bd532fe12ab96ef",
+      "xBasket": "a4ebc75745f17d545f74c25e78d6cc76ce41e95c2183fa3e9969f1ad1cc4161e"
+    },
+    "initialization": {
+      "txHash": "431d7330af59ce596819dc6c02262d32a0f78fdfcb449f8f6392f85fb5684b74",
+      "seniorWeUsd": "1000000000000000",
+      "juniorWeUsd": "250000000000000",
+      "lockedSeniorShares": "1000000002000000",
+      "lockedJuniorShares": "250000001000000",
+      "initialTrancheState": {
+        "cr_bps": 12500,
+        "current_weusd_rate": "10000000",
+        "eff_senior_nav_usd": "1000000002",
+        "hwm_rate": "10000000",
+        "junior_leverage_bps": 49999,
+        "junior_nav_usd": "250000001",
+        "last_epoch_ts": 1798536356,
+        "mint_senior_allowed": true,
+        "redeem_junior_allowed": true,
+        "senior_nav_usd": "1000000002",
+        "total_junior_shares": "250000001000000",
+        "total_nav_usd": "1250000003",
+        "total_senior_shares": "1000000002000000",
+        "underlying_min_obs_ts": 1798536306,
+        "underlying_status": 0,
+        "weusd_balance": "1250000000000000"
+      }
+    }
+  }
+}

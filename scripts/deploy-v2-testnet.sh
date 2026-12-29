@@ -8,7 +8,7 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT_DIR/target/contracts"
-MANIFEST="$ROOT_DIR/deployments/testnet.json"
+MANIFEST="${STELLAR_MANIFEST:-$ROOT_DIR/deployments/testnet.json}"
 IDENTITY="${STELLAR_IDENTITY:-elastic-deployer}"
 NETWORK="${STELLAR_NETWORK:-testnet}"
 
@@ -25,6 +25,9 @@ die() {
 [[ "$NETWORK" == "testnet" ]] || die "deploy-v2-testnet.sh is strictly for Stellar Testnet (got STELLAR_NETWORK='$NETWORK')."
 command -v jq >/dev/null || die "jq is required."
 [[ -f "$MANIFEST" ]] || die "$MANIFEST not found; run scripts/deploy-testnet.sh first."
+
+jq -e '.network == "testnet" and (.v2 == null)' "$MANIFEST" >/dev/null || die "Expected a Testnet manifest without a v2 deployment."
+command -v node >/dev/null || die "Node.js is required for exact token arithmetic."
 
 LOG="$(mktemp)"
 NEW_MANIFEST="$(mktemp)"
@@ -85,7 +88,7 @@ wasm_sha256() {
 }
 
 echo "==> [1/6] Building optimized Soroban WASM contracts..."
-make -C "$ROOT_DIR" build-wasm
+make -C "$ROOT_DIR" build-wasm-root
 
 echo "==> [2/6] Checking the live V1 deployment..."
 EUSD_ID="$(from_manifest .contracts.elasticVault)"
@@ -115,11 +118,19 @@ echo "    Junior seed: $JUNIOR_WEUSD raw weUSD"
 if ((MISSING_WEUSD > 0)); then
   AMOUNTS="$(view "$EUSD_ID" preview_mint_shares --shares_out "$MISSING_WEUSD")"
   TOKENS="$(view "$EUSD_ID" asset_configs | jq -c 'map(.token)')"
-  PACK="$(view "$FAUCET_ID" pack | jq -c 'map({(.token): (.amount | tonumber)}) | add')"
-  # 1% of headroom, in case somebody else trades between the preview and the mint.
-  MAX_IN="$(jq -c 'map(tonumber * 1.01 | ceil | tostring)' <<<"$AMOUNTS")"
-  PACKS="$(jq -n --argjson max_in "$MAX_IN" --argjson tokens "$TOKENS" --argjson pack "$PACK" \
-    '[range($tokens | length) as $i | ($max_in[$i] | tonumber) / $pack[$tokens[$i]] | ceil] | max')"
+  PACK="$(view "$FAUCET_ID" pack)"
+  # Preserve i128 values. 18-decimal token inputs exceed both shell integers and jq's safe range.
+  BOUNDS="$(node -e '
+    const [amounts, tokens, pack] = process.argv.slice(1).map(value => JSON.parse(value));
+    const limits = amounts.map(amount => (BigInt(amount) * 101n + 99n) / 100n);
+    const packs = limits.map((amount, i) => {
+      const units = BigInt(pack.find(item => item.token === tokens[i]).amount);
+      return Number((amount + units - 1n) / units);
+    });
+    console.log(JSON.stringify({ maxIn: limits.map(String), packs: Math.max(...packs) }));
+  ' "$AMOUNTS" "$TOKENS" "$PACK")"
+  MAX_IN="$(jq -c .maxIn <<<"$BOUNDS")"
+  PACKS="$(jq -r .packs <<<"$BOUNDS")"
   echo "    Minting $MISSING_WEUSD eUSD shares from $PACKS faucet packs, then wrapping them..."
   send "$FAUCET_ID" mint_basket_pack --user "$ADMIN_ADDR" --pack_multiplier "$PACKS" >/dev/null
   send "$EUSD_ID" mint_shares --user "$ADMIN_ADDR" --shares_out "$MISSING_WEUSD" --max_in "$MAX_IN" >/dev/null

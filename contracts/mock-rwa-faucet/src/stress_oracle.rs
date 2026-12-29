@@ -60,6 +60,10 @@ pub enum ShockGroup {
     None = 0,
     Bond = 1,
     Equity = 2,
+    Credit = 3,
+    Treasury = 4,
+    Peso = 5,
+    Gold = 6,
 }
 
 #[contracttype]
@@ -197,12 +201,36 @@ impl StressOracle {
         shock(&env, caller, ShockGroup::Equity, -i128::from(bps))
     }
 
+    /// Each All-Weather token has its own group. A signed change is in basis points.
+    pub fn move_asset(
+        env: Env,
+        caller: Address,
+        asset: Asset,
+        bps: i32,
+    ) -> Result<(), OracleError> {
+        if bps == 0 || !(-9900..=9900).contains(&bps) {
+            return Err(OracleError::ShockOutOfRange);
+        }
+        let group = find(&feeds(&env), &asset)
+            .ok_or(OracleError::UnknownFeed)?
+            .group;
+        match group {
+            ShockGroup::Credit | ShockGroup::Treasury | ShockGroup::Peso | ShockGroup::Gold => {
+                shock(&env, caller, group, i128::from(bps))
+            }
+            _ => Err(OracleError::InvalidFeed),
+        }
+    }
+
     /// Removes every simulated shock.
     pub fn demo_reset(env: Env, caller: Address) -> Result<(), OracleError> {
         require_operator(&env, &caller)?;
-        for group in [ShockGroup::Bond, ShockGroup::Equity] {
-            set_factor(&env, group, BPS);
+        for feed in feeds(&env).iter() {
+            if feed.group != ShockGroup::None && factor(&env, feed.group) != BPS {
+                set_factor(&env, feed.group, BPS);
+            }
         }
+        extend_instance(&env);
         Ok(())
     }
 

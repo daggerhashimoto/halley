@@ -42,6 +42,32 @@ try {
         if (document.documentElement.scrollWidth > innerWidth) errors.push("horizontal page overflow");
         const scope = document.querySelector("dialog[open]") || document;
         if (scope instanceof HTMLDialogElement && scope.scrollWidth > scope.clientWidth + 1) errors.push("horizontal dialog overflow");
+        for (const coin of scope.querySelectorAll(".tranche-coin, .token:has(.collateral-mark)")) {
+          const outer = coin.getBoundingClientRect();
+          if (!outer.width || !outer.height) continue;
+          const inner = coin.querySelector("svg").getBoundingClientRect();
+          const dx = inner.left + inner.width / 2 - outer.left - outer.width / 2;
+          const dy = inner.top + inner.height / 2 - outer.top - outer.height / 2;
+          if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) {
+            errors.push("off-center icon " + coin.className + " " + dx.toFixed(2) + ", " + dy.toFixed(2));
+          }
+        }
+        const diagram = scope.querySelector(".token-merge");
+        if (diagram?.clientWidth) {
+          const label = diagram.querySelector("strong").getBoundingClientRect();
+          const token = diagram.querySelector(".output-token").getBoundingClientRect();
+          const below = diagram.nextElementSibling.getBoundingClientRect();
+          if (below.top - label.bottom < 12 || label.top - token.bottom < 4 ||
+              Math.abs((label.left + label.right - token.left - token.right) / 2) > 1) {
+            errors.push("crowded or off-center eUSD caption");
+          }
+        }
+        for (const cell of scope.querySelectorAll(".breakdown tbody td, .breakdown tfoot td, .result-basket .pair > b")) {
+          if (!cell.clientWidth || !cell.firstChild || cell.querySelector("small")) continue;
+          const value = document.createRange();
+          value.selectNodeContents(cell);
+          if (value.getClientRects().length > 1) errors.push("wrapped amount " + cell.textContent);
+        }
         for (const control of scope.querySelectorAll("button, a, input, summary")) {
           const { width, height } = control.getBoundingClientRect();
           if (!width || !height || !control.checkVisibility() || control.disabled) continue;
@@ -84,7 +110,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   await item(".ingredient:not(:disabled)").first().waitFor();
-  assert.equal(await item(".asset").count(), 5);
+  assert.equal(await item(".asset").count(), 4);
   assert.equal(await page.title(), "Vault · Velorum · Stellar Testnet");
   const originalRoute = page.url();
   const skip = page.getByRole("link", { name: "Skip to main content" });
@@ -160,7 +186,15 @@ try {
     document.getElementById(id)?.matches(".field-error"))));
   await amount.fill("3.5");
   await button("Breakdown").click();
-  assert.equal(await modal.locator("tbody tr").count(), 5);
+  assert.equal(await modal.locator("tbody tr").count(), 4);
+  const deposit = modal.locator(".breakdown tbody td:nth-child(2)").first();
+  const short = await deposit.innerText();
+  assert.match(short, /^\d+(?:\.\d{1,4})?$/);
+  await button("Show exact amounts").click();
+  assert.equal(await deposit.innerText(), await deposit.getAttribute("title"));
+  await fit("exact basket quantities");
+  await button("Show rounded amounts").click();
+  assert.equal(await deposit.innerText(), short);
   await escape();
   await tab("Mint").press("ArrowRight");
   assert.equal(await tab("Redeem").getAttribute("aria-selected"), "true");
@@ -181,6 +215,13 @@ try {
   assert.equal(await amount.getAttribute("placeholder"), "—");
   await item(".ticket").getByText("Connect your wallet to see your full balance.").waitFor();
   await unit("Shares").check();
+  assert.equal(await amount.inputValue(), "123.1234567890123");
+  await amount.blur();
+  const compactLabel = item(".number-slot .short-amount").first();
+  await compactLabel.waitFor();
+  assert.equal(await compactLabel.textContent(), "≈ 123.1235");
+  await amount.focus();
+  await compactLabel.waitFor({ state: "hidden" });
   assert.equal(await amount.inputValue(), "123.1234567890123");
   await unit("eUSD").check();
   assert.ok(await amount.isEditable());
@@ -231,11 +272,11 @@ try {
   await escape();
   await open("details");
   await modal.locator("summary").click();
-  assert.equal(await modal.getByRole("link").count(), 7);
+  assert.equal(await modal.getByRole("link").count(), 6);
   await fit("vault details");
   await escape();
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     await item('[data-asset="' + i + '"]').click();
     await modal.waitFor();
     if (i === 3) await fit("asset details");
@@ -243,7 +284,7 @@ try {
     assert.ok(Math.abs(size.width - size.height) < 2);
     if (i !== 3) { await escape(); continue; }
     await button("Simulate a price change").click();
-    const asset = button("Simulate tAAPL only");
+    const asset = button("Simulate XAUM only");
     await asset.waitFor();
     assert.equal(await asset.getAttribute("aria-pressed"), "true");
     assert.equal(await item(".simulator select").count(), 0);
@@ -256,14 +297,14 @@ try {
     await button("Reset").click();
     assert.equal(await slider.inputValue(), "0");
     assert.equal(await projected.innerText(), "$100.00");
-    await button(/Stocks fall/).click();
-    assert.equal(await slider.inputValue(), "-25");
-    assert.equal(await item(".sim-coins [data-affected=true]").count(), 2);
+    await button(/Credit dips/).click();
+    assert.equal(await slider.inputValue(), "-3");
+    assert.equal(await item(".sim-coins [data-affected=true]").count(), 1);
     await page.setViewportSize({ width: 320, height: 640 });
-    const stocksResult = await projected.innerText();
-    assert.equal(await item(".sim-band label").count(), 5);
-    assert.equal(await item(".sim-basket").getByRole("button", { name: /^Simulate .* only$/ }).count(), 5);
-    for (const symbol of ["tUSDC", "tEURC", "tCETES", "tAAPL", "tNVDA"]) {
+    const creditResult = await projected.innerText();
+    assert.equal(await item(".sim-band label").count(), 4);
+    assert.equal(await item(".sim-basket").getByRole("button", { name: /^Simulate .* only$/ }).count(), 4);
+    for (const symbol of ["deJAAA", "deJTRSY", "CETES", "XAUM"]) {
       const segment = item('.sim-band label[for="sim-' + symbol + '"]');
       // A tiny or zero reserve leg may be reachable only via its token button.
       if (await segment.isVisible()) {
@@ -272,8 +313,8 @@ try {
         assert.equal(await item(".sim-coins [data-affected=true]").count(), 1);
       }
     }
-    await button(/Stocks fall/).click();
-    assert.equal(await projected.innerText(), stocksResult);
+    await button(/Credit dips/).click();
+    assert.equal(await projected.innerText(), creditResult);
     await item(".simulator .scale").evaluate(el => el.scrollIntoView({ block: "center" }));
     const compact = item(".mobile-estimate strong span");
     await compact.waitFor();
@@ -297,12 +338,20 @@ try {
     await button("Basket mix and vault details").click();
     await modal.waitFor();
     await escape();
-    await button(/Bond gains/).click();
+    await button(/T-bills gain/).click();
     assert.equal(await slider.inputValue(), "1");
-    assert.equal(await button("Simulate tCETES only").getAttribute("aria-pressed"), "true");
-    await button("Stablecoins").click();
-    assert.equal(await item(".sim-coins [data-affected=true]").count(), 2);
-    await button(/Whole basket/).click();
+    assert.equal(await button("Simulate deJTRSY only").getAttribute("aria-pressed"), "true");
+    await button("Peso").click();
+    assert.equal(await button("Simulate CETES only").getAttribute("aria-pressed"), "true");
+    assert.equal(await item(".sim-coins [data-affected=true]").count(), 1);
+    const wholeBasket = async () => {
+      await button("All").click();
+      await slider.press("Home");
+      for (let i = 0; i < 30; i++) await slider.press("ArrowRight");
+      assert.equal(await slider.inputValue(), "-20");
+      assert.equal(await item(".sim-coins [data-affected=true]").count(), 4);
+    };
+    await wholeBasket();
     assert.equal(await projected.innerText(), "$80.00");
     await button(/Edit example amount/).click();
     const amount = page.getByLabel("Starting value in dollars");
@@ -325,19 +374,19 @@ try {
     await fit("compare four token values");
     await button("Back to preview").click();
     assert.equal(await slider.inputValue(), "50");
-    await button(/Whole basket/).click();
-    await button("See all five prices").click();
-    assert.equal(await modal.locator("tbody tr").count(), 5);
+    await wholeBasket();
+    await button("See all prices").click();
+    assert.equal(await modal.locator("tbody tr").count(), 4);
     await modal.getByText("Exact amounts").click();
-    await fit("all five price changes");
-    await button("Simulate just tNVDA").click();
-    assert.equal(await button("Simulate tNVDA only").getAttribute("aria-pressed"), "true");
+    await fit("all four price changes");
+    await button("Simulate just XAUM").click();
+    assert.equal(await button("Simulate XAUM only").getAttribute("aria-pressed"), "true");
     const personalDraft = await projected.textContent();
     await button("Shared Testnet").click();
     await item(".sync-preview p").filter({ hasText: /would/ }).waitFor();
     assert.equal(new URL(page.url()).hash, "#simulator/shared");
     await page.getByText("How prices are checked").click();
-    assert.equal(await item(".oracle-rules dt").count(), 5);
+    assert.equal(await item(".oracle-rules dt").count(), 4);
     await fit("shared simulator", true);
     assert.ok(await item(".sync-preview").evaluate(el => {
       const middle = node => {
@@ -347,12 +396,13 @@ try {
       return Math.abs(middle(el.querySelector(".status")) - middle(el.querySelector("p"))) <= 1;
     }), "center the price status next to the shared preview");
     await button("Edit shared prices").click();
-    await button(/Equity crash/).click();
+    await button(/Gold.*XAUM/).click();
+    await button("Decrease").click();
     const percent = page.getByLabel("Shock size in percent");
     const bps = page.getByLabel("Shock size in basis points");
-    assert.equal(await percent.inputValue(), "25");
+    assert.equal(await percent.inputValue(), "5");
     await unit("bps").check();
-    assert.equal(await bps.inputValue(), "2500");
+    assert.equal(await bps.inputValue(), "500");
     await bps.fill("1225");
     await unit("%").check();
     assert.equal(await percent.inputValue(), "12.25");
@@ -365,7 +415,7 @@ try {
     await projected.waitFor();
     assert.equal(await projected.textContent(), personalDraft);
     assert.equal(await slider.inputValue(), "-20");
-    assert.equal(await button("Simulate tNVDA only").getAttribute("aria-pressed"), "true");
+    assert.equal(await button("Simulate XAUM only").getAttribute("aria-pressed"), "true");
     await page.evaluate(() => window.history.back());
     await item(".shared-info").waitFor();
     await page.evaluate(() => window.history.forward());
@@ -374,7 +424,7 @@ try {
     await button(/Edit example amount/).click();
     await amount.fill("0.01");
     await button("Update example").click();
-    await button(/Whole basket/).click();
+    await wholeBasket();
     assert.equal(await projected.innerText(), "<$0.01");
     await button(/Edit example amount/).click();
     await amount.fill("9999999999999.99");
@@ -393,7 +443,7 @@ try {
   const packs = page.getByLabel("Basket packs");
   await packs.fill("0");
   await item(".field-error").waitFor();
-  assert.equal(await item(".breakdown tbody tr").count(), 5);
+  assert.equal(await item(".breakdown tbody tr").count(), 4);
   assert.equal(await item(".breakdown tfoot td").innerText(), "—");
   assert.ok(await packs.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.matches(".field-error")));
   await button("Add pack").press("Enter");
@@ -494,6 +544,7 @@ try {
   await button("How gains are shared").click();
   await button("+20%").click();
   assert.equal(await item('[data-symbol="weUSD"] b').innerText(), "$12.00");
+  assert.equal(await item(".gain-key .tranche-coin svg").count(), 2);
   await fit("settled gains");
   await button("Back to positions").click();
   await button("Pool details").click();

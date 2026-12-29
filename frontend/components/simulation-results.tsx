@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { palette } from "@/velorum/marks";
 import { assets, symbols, type Balances, type Protocol, type Rebase } from "@/lib/model";
 import { compareTokens, largestEffect, type BasketPreview, type Scenario, type Target, type previewWallet } from "@/lib/simulation";
-import { assetsFor, DOLLAR, dollarValue, formatUnits as fmt, inputUnits, money, ONE_SHARE, parseUnits, price, SHARES, summarize, USD, weight } from "@/lib/units";
+import { assetsFor, DOLLAR, dollarValue, formatUnits as fmt, inputUnits, money, quantity, ONE_SHARE, parseUnits, price, SHARES, USD, weight } from "@/lib/units";
 import { Coin, Icon, Panel, Primary } from "./ui";
 import { Pair, Scale } from "./instruments";
 import { StakeValues } from "./risk-scenarios";
@@ -11,16 +11,18 @@ import type { useRisk } from "./use-risk";
 type Estimate = { vault: Protocol; preview: BasketPreview };
 type Choose = { choose: (target: Target) => void };
 const subjects = {
-  stocks: "stocks", all: "all five assets", stables: "stablecoins",
+  deJAAA: "CLOs", deJTRSY: "T-bills", CETES: "the peso", XAUM: "gold",
+  stocks: "stocks", all: "all prices", stables: "stablecoins",
   tUSDC: "USD Coin", tEURC: "Euro Coin", tCETES: "the bond", tAAPL: "Apple", tNVDA: "NVIDIA",
 };
 const describe = {
-  stocks: "Apple and NVIDIA", stables: "USD Coin and Euro Coin", all: "All five assets",
+  deJAAA: "deJAAA", deJTRSY: "deJTRSY", CETES: "CETES", XAUM: "XAUM",
+  stocks: "Apple and NVIDIA", stables: "USD Coin and Euro Coin", all: "All assets",
   tUSDC: "USD Coin", tEURC: "Euro Coin", tCETES: "The bond", tAAPL: "Apple", tNVDA: "NVIDIA",
 };
 
 export function PriceMove({ scenario: { move, target } }: { scenario: Scenario }) {
-  const plural = target === "stocks" || target === "all" || target === "stables";
+  const plural = target === "deJAAA" || target === "deJTRSY" || target === "stocks" || target === "all" || target === "stables";
   const direction = move < 0 ? "fall" : "rise";
   return <h1>{move === 0 ? "Prices stay the same" : <>
     What if {subjects[target]} {direction}{!plural && "s"} <em>{Math.abs(move)}%</em>?</>}</h1>;
@@ -35,9 +37,16 @@ function Change({ now, after, kind = "value", exact = false }: {
   now: bigint; after: bigint; kind?: "count" | "rate" | "value"; exact?: boolean;
 }) {
   const compact = kind === "rate" ? price : kind === "count" ?
-    (n: bigint) => n > 0n && n < DOLLAR / 100n ? fmt(n, USD) : fmt(n, USD, 2, 2) : dollarValue;
-  const format = exact || (now !== after && compact(now) === compact(after)) ?
-    (n: bigint) => (kind === "count" ? "" : "$") + fmt(n, USD, USD, 2) : compact;
+    (n: bigint) => n > 0n && n < DOLLAR / 100n ? quantity(n) : fmt(n, USD, 2, 2) : dollarValue;
+  const format = exact ? (n: bigint) => (kind === "count" ? "" : "$") + fmt(n, USD, USD, 2) : compact;
+  if (!exact && now !== after && compact(now) === compact(after)) {
+    const delta = after > now ? after - now : now - after;
+    return <span className="sim-change">
+      <span>{compact(now)}</span>
+      <b className={after < now ? "loss" : "gain"}>{after > now ? "+" : "−"}{kind === "value" ? dollarValue(delta) :
+        kind === "rate" && delta < 10n ? "<$0.000001" : (kind === "rate" ? "$" : "") + quantity(delta)}</b>
+    </span>;
+  }
   return <span className="sim-change">
     <span>{format(now)}</span>
     <Icon name="arrow" size={18} /><span className="sr-only">to</span>
@@ -45,14 +54,14 @@ function Change({ now, after, kind = "value", exact = false }: {
   </span>;
 }
 
-export function RebaseImpact({ rebase, balances }: { rebase: Rebase; balances: Balances | null }) {
+export function RebaseImpact({ rebase, balances, exact = false }: { rebase: Rebase; balances: Balances | null; exact?: boolean }) {
   const { before, after, shares: totalShares } = rebase;
   const at = (shares: bigint, supply: bigint) => assetsFor(shares, { totalShares, supply });
   return <div className="rebase-impact">
-    <Pair label="Reserve"><Change exact now={before} after={after} /></Pair>
-    <Pair label="1 weUSD"><Change exact kind="rate" now={at(ONE_SHARE, before)} after={at(ONE_SHARE, after)} /></Pair>
+    <Pair label="Reserve"><Change exact={exact} now={before} after={after} /></Pair>
+    <Pair label="1 weUSD"><Change exact={exact} kind="rate" now={at(ONE_SHARE, before)} after={at(ONE_SHARE, after)} /></Pair>
     {balances && balances.shares > 0n && at(balances.shares, before) === balances.eusd &&
-      <Pair label="Your eUSD"><Change exact kind="count" now={balances.eusd} after={at(balances.shares, after)} /></Pair>}
+      <Pair label="Your eUSD"><Change exact={exact} kind="count" now={balances.eusd} after={at(balances.shares, after)} /></Pair>}
   </div>;
 }
 
@@ -96,7 +105,7 @@ export function PriceImpact({ vault, preview, scenario, choose, details }: Estim
           const selectedHere = selected.includes(symbols[i]);
           return <label key={row.token} htmlFor={"sim-" + symbols[i]} title={"Simulate " + assets[symbols[i]].name + " only"}
             style={{ width: share + "%", backgroundColor: palette[i] }}>
-            {share >= 12 && <b>{percent(share, 1)}</b>}
+            {share >= 7.5 && <b>{percent(share, share < 12 ? 0 : 1)}</b>}
             {selectedHere && move !== 0 && <i data-direction={move < 0 ? "down" : "up"} style={{ width: Math.abs(move) + "%" }} />}
           </label>;
         })}
@@ -115,10 +124,10 @@ export function PriceImpact({ vault, preview, scenario, choose, details }: Estim
       </div>
     </div>
     <p className="sim-reason">{move === 0 ? "Choose a token or move the slider to try a price change." :
-      target === "all" ? <>All five prices move together. The basket {move < 0 ? "falls" : "rises"} by <strong>{magnitude}</strong>.</> :
-        <>{describe[target]} {selected.length > 1 ? "make" : "makes"} up <strong>{percent(share, 1)}</strong> of the basket.
-          {" "}A {Math.abs(move)}% {move < 0 ? "drop" : "rise"} {change === 0 ? "leaves its value unchanged." :
-            <>{move < 0 ? "reduces" : "increases"} the whole basket’s value by <strong>{magnitude}</strong>.</>}</>}
+      target === "all" ? <>All prices move together. The basket {move < 0 ? "falls" : "rises"} by <strong>{magnitude}</strong>.</> :
+        <>{describe[target]} {target === "CETES" ? "tracks the peso and makes" : selected.length > 1 ? "make" : "makes"} up <strong>{percent(share, 1)}</strong> of the basket.
+          {" "}A {Math.abs(move)}% {move < 0 ? "drop" : "rise"} {change === 0 ? "leaves the total unchanged." :
+            <>{move < 0 ? "cuts" : "lifts"} the basket’s value by <strong>{magnitude}</strong>.</>}</>}
     </p>
   </>;
 }
@@ -144,7 +153,7 @@ function WalletBreakdown({ wallet }: { wallet: NonNullable<Wallet> }) {
           <summary className="effect-row">
             <span><Icon name="right" size={21} />{row.label}</span>{changes}
           </summary>
-          {row.items.map(item => <Pair key={item.symbol} label={fmt(item.amount) + " " + item.symbol}>
+          {row.items.map(item => <Pair key={item.symbol} label={quantity(item.amount, assets[item.symbol].decimals) + " " + item.symbol}>
             <Change now={item.now} after={item.after} />
           </Pair>)}
         </details>;
@@ -169,7 +178,7 @@ export function TokenEffect({ vault, preview, amount, wallet, wrapped }: Estimat
     </div>
     <WalletBreakdown wallet={wallet} />
     <p className="help">
-      {wrapped ? <>Your {summarize(wrapped, SHARES, 6)} weUSD stays in your wallet. Only its value changes. </> : null}
+      {wrapped ? <>Your {quantity(wrapped, SHARES)} weUSD stays in your wallet. Only its value changes. </> : null}
       {wallet.holdings.some(row => row.label === "xBASKET" || row.label === "sUSD") &&
         <>xBASKET takes losses before sUSD. Values are shown before the next settlement. </>}
       Estimates assume the vault accepts these prices. No tokens move.
@@ -212,7 +221,7 @@ export function ExampleAmount({ amount, close, apply }: { amount: bigint; close:
 }
 
 export function PriceImpactTable({ vault, preview, choose, close }: Estimate & Choose & { close: () => void }) {
-  return <Panel title="All five prices" close={close}>
+  return <Panel title="All basket prices" close={close}>
     <div className="price-impact">
       <Pair label="Reserve value"><Change now={vault.supply} after={preview.supply} /></Pair>
       <Pair label="Reserve change">{difference(vault.supply, preview.supply)}</Pair>

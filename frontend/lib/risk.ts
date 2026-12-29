@@ -1,5 +1,5 @@
 import type { TrancheState } from "./read.ts";
-import type { epochs } from "./model.ts";
+import { coverage, settlementCoverage, seniorShare, type epochs } from "./model.ts";
 import { assetsFor, DOLLAR, projectSplit, type SharePrice } from "./units.ts";
 
 export const epochExplanation: Record<(typeof epochs)[number], string> = {
@@ -17,9 +17,9 @@ export type Position = "sUSD" | "xBASKET";
 // rate units, so it may be a few stroops below the available headroom.
 export function settlement(pool: TrancheState, rate: bigint, backing: bigint) {
   const { senior_nav_usd: claim, hwm_rate: high } = pool;
-  const eligible = (next: bigint) => next > high && high > 0n ? claim * (next - high) * 6n / (high * 10n) : 0n;
+  const eligible = (next: bigint) => next > high && high > 0n ? claim * (next - high) * BigInt(seniorShare) / (high * 100n) : 0n;
   const owed = eligible(rate);
-  const room = backing * 100n / 135n - claim;
+  const room = backing * 100n / BigInt(settlementCoverage) - claim;
   if (!owed || room <= 0n) return { owed, paid: 0n };
   const mark = high + (rate - high) * room / owed;
   return { owed, paid: owed <= room ? owed : eligible(mark) };
@@ -80,9 +80,9 @@ export function tradePause(pool: TrancheState, token: Position, mint: boolean) {
   const { owed, paid } = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd);
   if (mint && !junior && !pool.mint_senior_allowed) {
     return owed > paid ? "The pool needs more backing to settle gains owed to sUSD before new sUSD can be issued." :
-      "The pool needs more backing before it can issue sUSD. New deposits must leave at least 130% coverage.";
+      "The pool needs more backing before it can issue sUSD. New deposits must leave at least " + coverage + "% coverage.";
   }
   if (!mint && junior && !pool.redeem_junior_allowed) {
-    return "The pool needs more backing before anyone can redeem xBASKET. A withdrawal must leave at least 130% coverage, including gains owed to sUSD.";
+    return "The pool needs more backing before anyone can redeem xBASKET. A withdrawal must leave at least " + coverage + "% coverage, including gains owed to sUSD.";
   }
 }

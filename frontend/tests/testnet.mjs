@@ -1,7 +1,7 @@
 // Live contract checks via simulateTransaction only. No signatures or broadcasts.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk/base";
-import { contracts, v2, epochs, feeds, outcomes, symbols } from "../lib/model.ts";
+import { assets, contracts, reference, v2, epochs, feeds, outcomes, symbols } from "../lib/model.ts";
 import { readRisk, previewRisk, previewEpoch, readBalances, readMarket, readPriceRules, readProtocol, preview, previewSync } from "../lib/read.ts";
 import { integer, value } from "../lib/rpc.ts";
 import { contractCall } from "../lib/transactions.ts";
@@ -26,22 +26,37 @@ console.log("Live upstream availability", live);
 for (const [symbol, id] of [["eUSD", vault], ["weUSD", weUsd], ...Object.entries(tokens)]) {
   const [name, decimals] = await Promise.all([value(id, "symbol"), value(id, "decimals")]);
   assert.equal(name, symbol);
-  assert.equal(decimals, symbol === "weUSD" ? SHARES : USD);
+  assert.equal(decimals, symbol === "weUSD" ? SHARES : symbol === "eUSD" ? USD : assets[symbol].decimals);
 }
 assert.equal(await value(weUsd, "asset"), vault);
 assert.equal(await value(stressOracle, "decimals"), 14);
 assert.equal(await value(vault, "assets_from_shares", integer(ONE_SHARE)), protocol.rate);
 const market = await readMarket();
 const limits = await readPriceRules();
-assert.equal(limits.length, symbols.length);
+assert.deepEqual(limits.map(rule => rule.max_deviation_bps), [300, 200, 500, 1000]);
+assert.deepEqual(basket.map(row => row.token_decimals), [18, 18, 7, 9]);
+assert.deepEqual(reference.assets.map(a => a.targetBps), [5500, 2500, 1200, 800]);
+const configs = await value(vault, "asset_configs");
+assert.equal(configs.length, symbols.length);
 console.log("Vault price limits in basis points", limits.map(rule => rule.max_deviation_bps));
 assert.equal(market.length, symbols.length);
 for (const [i, row] of basket.entries()) {
   assert.equal(row.token, tokens[symbols[i]]);
+  assert.equal(configs[i].oracle, stressOracle);
+  assert.deepEqual(configs[i].oracle_asset, ["Stellar", row.token]);
+  assert.equal(configs[i].token_decimals, row.token_decimals);
+  const scale = 10n ** BigInt(row.token_decimals);
+  const ref = reference.assets[i];
+  const pack = protocol.pack[i];
+  assert.equal(ref.symbol, symbols[i]);
+  const benchmark = BigInt(ref.price8) / 10n;
+  const target = BigInt(ref.targetBps) * 100000n;
+  assert.ok(pack * benchmark / scale >= target);
+  assert.ok((pack - 1n) * benchmark / scale < target);
   assert.equal(row.price_usd, accepted.prices[i]);
   assert.equal(row.price_obs_ts, accepted.obs_ts[i]);
   assert.ok(row.reserved_claims >= 0n && row.pool_balance >= 0n);
-  assert.equal(row.value_usd, row.pool_balance * row.price_usd / 10_000_000n);
+  assert.equal(row.value_usd, row.pool_balance * row.price_usd / scale);
   assert.ok(market[i]?.price > 0n && market[i]?.timestamp > 0n);
 }
 assert.equal(basket.reduce((sum, row) => sum + row.value_usd, 0n), supply);
@@ -56,16 +71,16 @@ assert.deepEqual(proceeds, basket.map(row => row.pool_balance * ONE_SHARE / tota
 for (const [preview, mint] of [[deposits, true], [proceeds, false]]) {
   assert.deepEqual(estimateBasket(basket.map(r => r.pool_balance), ONE_SHARE, totalShares, mint), preview);
 }
-console.log("Verified token metadata, oracle readings, account views and both five-leg quotes.");
+console.log("Verified token metadata, oracle readings, account views and both four-token quotes.");
 
 function simulate(action) {
   const { id, args } = contractCall(user, action);
   return value(id, action.method, ...args);
 }
 await simulate({ method: "mint_basket_pack", multiplier: 1 });
-await simulate({ method: "fx_carry_tick", bps: 100 });
-await simulate({ method: "equity_rally", bps: 500 });
-await simulate({ method: "equity_crash", bps: 2500 });
+for (const asset of symbols) {
+  for (const bps of [100, -100]) await simulate({ method: "move_asset", asset, bps });
+}
 await simulate({ method: "demo_reset" });
 const { outcome, ledger: previewLedger, rebase } = await previewSync();
 assert.ok(outcomes.includes(outcome));
@@ -76,8 +91,8 @@ if (rebase) {
   assert.ok(rebase.after >= 0n);
   console.log("Simulated reserve at ledger", previewLedger, formatUnits(rebase.before), "to", formatUnits(rebase.after));
 }
-await assert.rejects(simulate({ method: "claim", asset: "tUSDC", to: user }), /no remaining claim/);
-console.log("Simulated faucet, carry, rally, crash, reset, sync (" + outcome + ") and empty-claim rejection. No transactions sent.");
+await assert.rejects(simulate({ method: "claim", asset: "deJAAA", to: user }), /no remaining claim/);
+console.log("Simulated faucet, eight independent price moves, reset, sync (" + outcome + ") and empty-claim rejection. No transactions sent.");
 
 const { trancheVault, xBasket } = v2;
 assert.equal(await value(trancheVault, "weusd"), weUsd);
@@ -93,9 +108,9 @@ assert.equal(unchanged.rate, protocol.rate);
 for (const scenario of examples) {
   const projected = previewBasket(protocol, scenario);
   const expected = basket.reduce((sum, row, i) => {
-    const chosen = scenario.target === "all" || (scenario.target === "stocks" ? i >= 3 : i === 2);
+    const chosen = symbols[i] === scenario.target;
     const price = chosen ? row.price_usd * BigInt(100 + scenario.move) / 100n : row.price_usd;
-    return sum + row.pool_balance * price / 10_000_000n;
+    return sum + row.pool_balance * price / (10n ** BigInt(row.token_decimals));
   }, 0n);
   assert.equal(projected.supply, expected);
   assert.equal(projected.rate, ONE_SHARE * expected / protocol.totalShares);
@@ -124,7 +139,7 @@ if (risk.value.underlying_status === 0) {
 }
 if (risk.value.underlying_status === 0 && risk.value.junior_nav_usd > 0n) {
   assert.ok(await previewRisk("mint_junior", ONE_SHARE) > 0n);
-  if (risk.value.cr_bps >= 14000 && risk.value.mint_senior_allowed && risk.value.redeem_junior_allowed) {
+  if (risk.value.cr_bps >= 12000 && risk.value.mint_senior_allowed && risk.value.redeem_junior_allowed) {
     assert.ok(await previewRisk("mint_senior", ONE_SHARE) > 0n);
     assert.ok(await previewRisk("redeem_junior", ONE_SHARE) > 0n);
   }

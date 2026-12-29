@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { symbols, type SymbolName, type TradeContext } from "@/lib/model";
-import { basketValue, dollarValue, formatUnits as fmt, inputUnits, mintCapacity, portfolioValue, SHARES, shortId, summarize, weight } from "@/lib/units";
+import { assets, legacy, symbols, type SymbolName, type TradeContext } from "@/lib/model";
+import { basketValue, dollarValue, formatUnits as fmt, quantity, inputUnits, mintCapacity, mintEstimate, portfolioValue, SHARES, shortId, summarize, weight } from "@/lib/units";
 import { tradePause, type Position } from "@/lib/risk";
 import type { TrancheState } from "@/lib/read";
 import { Breakdown, Pair } from "./instruments";
@@ -27,11 +27,11 @@ function Claim({ context, asset, amount }: { context: TradeContext; asset: Symbo
     try {
       const { validRecipient } = await import("@/lib/transactions");
       if (!validRecipient(recipient, false)) return setError("Enter a Stellar account or contract address.");
-      context.review({ method: "claim", asset, to: recipient }, "Claim " + fmt(amount) + " " + asset);
+      context.review({ method: "claim", asset, to: recipient }, "Claim " + quantity(amount, assets[asset].decimals) + " " + asset);
     } catch { setError("Couldn’t validate the destination. Try again."); }
   }}>
     <div className="line">
-      <span className="token-name"><Coin symbol={asset} size={24} />{fmt(amount)} {asset}</span>
+      <span className="token-name"><Coin symbol={asset} size={24} />{quantity(amount, assets[asset].decimals)} {asset}</span>
       <button className="secondary" disabled={context.busy}>Claim {asset}</button>
     </div>
     <div className="claim-destination">
@@ -58,7 +58,7 @@ export function StarterBasket({ context }: { context: TradeContext }) {
   const amounts = valid ? vault.pack.map(n => n * BigInt(count)) : undefined;
   return <>
     <div className="line ticket-heading"><h2>Starter basket</h2><Icon name="faucet" size={26} /></div>
-    <p className="help">Each pack contains the five test tokens you need to mint eUSD.</p>
+    <p className="help">Each pack contains the test tokens you need to mint eUSD.</p>
     <div className="stepper"><label htmlFor="pack-count">Basket packs</label>
       <span>
         <button className="icon-button" aria-label="Remove pack" disabled={count <= 1 || busy}
@@ -72,7 +72,7 @@ export function StarterBasket({ context }: { context: TradeContext }) {
     </div>
     {!valid && <p className="field-error" role="alert" id="pack-error">Choose 1 to 1,000 packs.</p>}
     <Breakdown amounts={amounts} vault={vault} label="Basket value" />
-    <Pair label="Can mint up to">{amounts ? summarize(mintCapacity(vault, amounts).amount) + " eUSD" : "—"}</Pair>
+    <Pair label="Mint estimate">{amounts ? mintEstimate(mintCapacity(vault, amounts).amount) + " eUSD" : "—"}</Pair>
     {wallet ? <Primary disabled={busy || !valid || !balances || !!context.loadError}
       onClick={() => review({ method: "mint_basket_pack", multiplier: count },
         "Get " + count + (count === 1 ? " basket pack" : " basket packs"))}>
@@ -88,9 +88,9 @@ function BasketInventory({ context, select }: { context: TradeContext; select: (
   const capacity = mintCapacity(vault, balances.collateral);
   return <>
     <h2>Basket tokens</h2>
-    <p className="help">Minting uses all five assets in the same proportions as the reserve.</p>
+    <p className="help">Minting uses all {symbols.length} assets in the same proportions as the reserve.</p>
     <Breakdown amounts={balances.collateral} vault={vault} label="In your wallet" />
-    <Pair label="Can mint up to">{fmt(capacity.amount)} eUSD</Pair>
+    <Pair label="Mint estimate">{mintEstimate(capacity.amount)} eUSD</Pair>
     {capacity.limiting >= 0 && <p className="help">Your {symbols[capacity.limiting]} balance limits how much you can mint.</p>}
     <Primary disabled={!capacity.amount || vault.mintPaused} onClick={() => select("mint")}>
       {vault.mintPaused ? "Minting paused" : "Mint eUSD"}<Icon name="arrow" />
@@ -117,11 +117,11 @@ function PositionDetails({ row, account, pool, ledger, context, risk }: {
       ? "Your shares stay fixed. Your sUSD balance can grow at settlement and takes losses only after xBASKET runs out."
       : "Your token count stays fixed. You get gains left after sUSD and absorb losses first. Your entire position is at risk."}</p>
     <div className="holding-amounts">
-      <Pair label="Current balance">{fmt(row.amount, token === "sUSD" ? 7 : SHARES)} {token}</Pair>
-      {token === "sUSD" ? <Pair label="sUSD shares">{fmt(account.shares, SHARES)}</Pair> :
+      <Pair label="Current balance">{quantity(row.amount, token === "sUSD" ? 7 : SHARES)} {token}</Pair>
+      {token === "sUSD" ? <Pair label="sUSD shares">{quantity(account.shares, SHARES)}</Pair> :
         <Pair label="Your share of xBASKET">{weight(account.junior, pool.total_junior_shares).toFixed(4)}%</Pair>}
       {!paused && <div className="redemption-quote" aria-live="polite">
-        <Pair label="Full redemption">{output ? "≈ " + fmt(output, SHARES) + " weUSD" : quote.error ? "—" : "Checking…"}</Pair>
+        <Pair label="Full redemption">{output ? "≈ " + quantity(output, SHARES) + " weUSD" : quote.error ? "—" : "Checking…"}</Pair>
       </div>}
     </div>
     {paused && <p className="warning pause-note">Redemptions paused. {paused}</p>}
@@ -222,7 +222,7 @@ export function Portfolio({ context, trade, risk, activity }: {
   const basketButton = balances && <button className="position-row basket-row" onClick={() => select("basket")}
     aria-pressed={active === "basket"}>
     <span className="stack-mark"><Icon name="layers" size={26} /></span>
-    <span><strong>Basket tokens</strong><small>{balances.collateral.filter(n => n > 0n).length} of 5 assets held</small></span>
+    <span><strong>Basket tokens</strong><small>{balances.collateral.filter(n => n > 0n).length} of {symbols.length} assets held</small></span>
     <span className="position-amount">{dollarValue(collateral!)}</span>
     <Icon name="right" size={20} />
   </button>;
@@ -247,8 +247,8 @@ export function Portfolio({ context, trade, risk, activity }: {
           {values.claims > 0n ? <>
             <span>In your wallet <b>{dollarValue(values.total - values.claims)}</b></span>
             <span>To claim <b>{dollarValue(values.claims)}</b></span>
-          </> : !hasPositions && <p>{capacity?.amount ? "You hold all five assets needed to mint eUSD." :
-            collateral ? "You need all five basket tokens in the reserve proportions to mint eUSD." :
+          </> : !hasPositions && <p>{capacity?.amount ? "You hold every asset needed to mint eUSD." :
+            collateral ? "You need each basket token in the reserve proportions to mint eUSD." :
               "Get a free starter basket to try Velorum on Testnet."}</p>}
         </div>}
       </> : <p className="intro-copy">Connect your wallet to see your balances and manage your positions.</p>}
@@ -279,12 +279,15 @@ export function Portfolio({ context, trade, risk, activity }: {
       {balances && (hasPositions || failed) && <details className="more">
         <summary>Share balances &amp; rates</summary>
         <Pair label="eUSD shares">{fmt(balances.shares, SHARES)}</Pair>
-        <Pair label="1 weUSD">{fmt(vault.rate)} eUSD</Pair>
+        <Pair label="1 weUSD">{quantity(vault.rate)} eUSD</Pair>
         <Pair label="Underlying eUSD">{fmt(balances.underlying)}</Pair>
         {account && <Pair label="sUSD shares">{fmt(account.shares, SHARES)}</Pair>}
         {account && <Pair label="xBASKET">{fmt(account.junior, SHARES)}</Pair>}
         <p className="help">Underlying eUSD is the value of your weUSD. It is counted once. Totals use unrounded amounts, so displayed values may differ by a cent.</p>
       </details>}
+      {!legacy && !context.busy && <a className="link legacy-link" href="/legacy#portfolio">
+        Open legacy five-token portfolio <Icon name="right" size={15} />
+      </a>}
     </div>
     {!hasPositions && !checking && (!wallet || balances) && <div className={"first-steps" + (wallet ? " connected" : "")}>
       <BasketGuide details={() => setDetails(true)} />
@@ -316,9 +319,9 @@ export function Portfolio({ context, trade, risk, activity }: {
               {wrapped ? "Compare risk positions" : "Redeem eUSD for basket tokens"} <Icon name="right" />
             </button>
             <details className="more"><summary>Balance and exchange rate</summary>
-              <Pair label="Your balance">{wrapped ? fmt(balances.wrapped, SHARES) + " weUSD" : fmt(balances.eusd) + " eUSD"}</Pair>
-              <Pair label="1 weUSD">{fmt(vault.rate)} eUSD</Pair>
-              <Pair label={wrapped ? "Underlying eUSD" : "Share of reserve"}>{wrapped ? fmt(balances.underlying) :
+              <Pair label="Your balance">{wrapped ? quantity(balances.wrapped, SHARES) + " weUSD" : quantity(balances.eusd) + " eUSD"}</Pair>
+              <Pair label="1 weUSD">{quantity(vault.rate)} eUSD</Pair>
+              <Pair label={wrapped ? "Underlying eUSD" : "Share of reserve"}>{wrapped ? quantity(balances.underlying) :
                 weight(balances.shares, vault.totalShares).toFixed(4) + "%"}</Pair>
               <button className="link" onClick={() => trade(wrapped ? "Unwrap" : "Wrap")}>Open in Vault <Icon name="external" /></button>
             </details>
@@ -330,7 +333,7 @@ export function Portfolio({ context, trade, risk, activity }: {
     {details && <Panel title="Basket details" close={() => setDetails(false)}>
       {balances ? <BasketInventory context={context} select={task => { setDetails(false); select(task); }} /> :
         <>
-          <p>One starter basket contains all five assets. Each mint deposits them in the reserve’s proportions.</p>
+          <p>One starter basket contains all {symbols.length} assets. Each mint deposits them in the reserve’s proportions.</p>
           <Breakdown amounts={vault.pack} vault={vault} label="Starter basket value" />
           <Primary onClick={() => { setDetails(false); context.connect(); }}>Connect wallet <Icon name="wallet" /></Primary>
         </>}

@@ -33,16 +33,16 @@ test("the optional threshold is the first whole percentage decline that reaches 
   }
 });
 
-test("new gains are settled on only the senior portion with a 135% floor", () => {
+test("new gains are settled on only the senior portion with a 115% floor", () => {
   const { after, paid, sUSD, weUSD, xBASKET } = compareHoldings(pool, 10, true);
-  assert.deepEqual(after, { total: usd(165), senior: usd(106), junior: usd(59) });
-  assert.equal(paid, usd(6));
-  assert.deepEqual([sUSD, weUSD, xBASKET].map(v => money(v)), ["$10.60", "$11.00", "$11.80"]);
+  assert.deepEqual(after, { total: usd(165), senior: usd(213) / 2n, junior: usd(117) / 2n });
+  assert.equal(paid, usd(13) / 2n);
+  assert.deepEqual([sUSD, weUSD, xBASKET].map(v => money(v)), ["$10.65", "$11.00", "$11.70"]);
   assert.equal(compareHoldings({ ...pool, hwm_rate: usd(2) }, 10, true).paid, 0n);
-  assert.equal(settlement(pool, usd(2), usd(135)).paid, 0n);
+  assert.equal(settlement(pool, usd(2), usd(115)).paid, 0n);
   const capped = settlement(pool, usd(2), usd(140));
   assert.ok(capped.paid > 0n && capped.paid < capped.owed);
-  assert.ok((usd(100) + capped.paid) * 135n <= usd(140) * 100n);
+  assert.ok((usd(100) + capped.paid) * 115n <= usd(140) * 100n);
 });
 
 test("a depleted pool never advertises a fictitious dollar stake and restores sUSD first", () => {
@@ -75,7 +75,7 @@ test("coverage gates and unavailable pricing do not block eligible sUSD exits", 
   const locked = { ...pool, mint_senior_allowed: false, redeem_junior_allowed: false };
   assert.equal(tradePause(stale, "sUSD", false), undefined);
   assert.match(tradePause(stale, "xBASKET", false), /valuation/);
-  assert.match(tradePause(locked, "xBASKET", false), /130%/);
-  assert.match(tradePause(locked, "sUSD", true), /130%/);
+  assert.match(tradePause(locked, "xBASKET", false), /115%/);
+  assert.match(tradePause(locked, "sUSD", true), /115%/);
   assert.equal(tradePause(locked, "xBASKET", true), undefined);
 });

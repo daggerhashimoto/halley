@@ -222,7 +222,7 @@
 .lesson-view .split-gain { border-radius: 30px; height: 32px; margin-top: 18px; background-color: var(--junior); overflow: hidden; }
 .split-gain div { background: var(--senior); height: 100%; transition: width .36s var(--move); }
 .gain-key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 15px 20px; border-bottom: 1px solid var(--rule); }
-.gain-key span { display: inline-flex; gap: 9px; align-items: center; font-size: clamp(18px,1.6vw,23px); }
+.gain-key > span { display: inline-flex; gap: 9px; align-items: center; font-size: clamp(18px,1.6vw,23px); }
 .gain-key b { color: var(--accent); overflow-wrap: anywhere; }
 
 .lesson-view .ticket-note { color: var(--ink2); text-align: left; }
@@ -301,7 +301,7 @@
   .gain-amount svg { width: 26px; }
   .gain-amount small { font-size: 14px; }
   .gain-key { font-size: 14px; gap: 5px; }
-  .gain-key span { font-size: 16px; gap: 6px; }
+  .gain-key > span { font-size: 16px; gap: 6px; }
   .gain-key .tranche-coin { width: 26px!important; height: 26px!important; }
   .lesson-view .ticket .outcome b { font-size: 23px; }
 }

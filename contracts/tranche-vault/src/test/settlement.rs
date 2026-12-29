@@ -215,6 +215,26 @@ fn junior_waits_while_a_gain_is_owed() {
     vault.redeem_junior(&bob, &cent, &bob, &0);
 }
 
+/// A deposit too small to release the gain buys xBASKET at its full value, as if
+/// nothing were owed.
+#[test]
+fn a_deposit_that_releases_nothing_shares_the_unpaid_gain() {
+    let AtTheLimit { world, .. } = AtTheLimit::owing_a_step();
+    let vault = &world.vault;
+    let before = vault.tranche_state();
+    let (stroops, owed) = (100, 600_000);
+    let weusd = stroops * SHARES_PER_STROOP;
+    let bought = |junior_nav: i128| stroops * before.total_junior_shares / junior_nav;
+    let expected = bought(before.junior_nav_usd);
+    assert_ne!(expected, bought(before.junior_nav_usd - owed));
+
+    let carol = world.funded_user(weusd);
+    assert_eq!(vault.mint_junior(&carol, &weusd, &0), expected);
+    let after = vault.tranche_state();
+    assert_eq!(after.senior_nav_usd, before.senior_nav_usd);
+    assert_eq!(after.hwm_rate, before.hwm_rate);
+}
+
 #[test]
 fn a_deposit_that_releases_yield_does_not_pay_for_it() {
     let AtTheLimit { world, bob, .. } = AtTheLimit::owing_a_step();

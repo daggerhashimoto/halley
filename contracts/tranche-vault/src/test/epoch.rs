@@ -172,6 +172,12 @@ fn a_rebase_never_takes_the_ratio_below_135_percent() {
     assert!(after.total_nav_usd * 10_000 < (after.senior_nav_usd + step) * limit);
     assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
     assert_eq!(vault.total_supply(), after.senior_nav_usd);
+
+    // A dollar more of xBASKET makes room for it.
+    vault.mint_junior(&world.funded_user(DOLLAR), &DOLLAR, &0);
+    let released = vault.tranche_state();
+    assert_eq!(released.senior_nav_usd, after.senior_nav_usd + step);
+    assert_eq!(released.hwm_rate, released.current_weusd_rate);
 }
 
 #[test]
@@ -184,8 +190,17 @@ fn a_step_held_back_by_rounding_is_paid_once_there_is_room() {
     assert_eq!(after.senior_nav_usd, before.senior_nav_usd);
     assert_eq!(after.hwm_rate, before.hwm_rate);
 
-    // Half a step more does not move the rate, but brings exactly enough.
+    // Half a step more does not move the rate, but brings exactly enough. A stroop
+    // of collateral less is not enough.
+    let enough = 13_500_002_025_000;
+    let collateral = world.weusd.balance(&vault.address);
+    world.weusd.set_price(&(enough - 1), &collateral);
+    let state = vault.tranche_state();
+    assert_eq!(state.total_nav_usd, enough - 1);
+    assert_eq!(state.current_weusd_rate, before.current_weusd_rate);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
     world.set_tenths_above_a_dollar(15);
+    assert_eq!(vault.tranche_state().total_nav_usd, enough);
     assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
     let after = vault.tranche_state();
     assert_eq!(after.senior_nav_usd, before.senior_nav_usd + 600_000);

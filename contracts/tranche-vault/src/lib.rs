@@ -48,8 +48,8 @@ use storage::{Config, Senior};
 /// Collateral ratio that senior mints, junior redemptions and positive senior
 /// rebases must leave behind.
 ///
-/// It has to be one number. Were trades allowed to leave less than a rebase needs,
-/// they could keep sUSD's gains from being paid until a fall in price cancels them.
+/// Trades must never be allowed to leave less than a rebase needs. They could then
+/// keep sUSD's gains from being paid until a fall in price cancels them.
 pub const MIN_CR_BPS: u32 = 13_500;
 /// Senior's part of the new gains earned on its own slice of the collateral.
 pub const SENIOR_YIELD_SHARE_BPS: u32 = 6_000;
@@ -111,7 +111,8 @@ pub struct TrancheState {
     pub underlying_min_obs_ts: u64,
     /// True while eUSD is `Live` and the collateral ratio, counting gains owed to
     /// sUSD, is above 135%, which leaves room to pay those gains and then mint (or
-    /// redeem) some amount. Previews give exact limits.
+    /// redeem) some amount, unless the room is under a stroop. Previews give exact
+    /// limits.
     pub mint_senior_allowed: bool,
     pub redeem_junior_allowed: bool,
 }
@@ -298,7 +299,8 @@ impl TrancheVault {
     ///
     /// Never blocked by the collateral ratio, which it can only improve. If that
     /// lets sUSD be paid gains it was owed, existing holders pay them, not the
-    /// depositor.
+    /// depositor. While the ratio stays at or below 135%, the xBASKET cannot be
+    /// redeemed.
     ///
     /// It does need a junior NAV above zero: new money would otherwise be shared
     /// with holders whose claim is worth nothing. A wiped-out tranche reopens only

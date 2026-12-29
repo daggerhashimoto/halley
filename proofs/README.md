@@ -152,7 +152,7 @@ storage expiry, resource limits, a token contract that misbehaves when called, a
 
 Not covered for V2:
 
-- Any promise across a change of price, beyond sUSD's claim and who loses first: see 2 to 5 above.
+- Any promise across a change of price, beyond sUSD's claim and who loses first: see 1, 2 and 4 above.
 - That a gain is ever paid, or a limit on how long it can be held back.
 - What sUSD fetches in a market. It redeems for weUSD at the last price eUSD accepted.
 - Overflow in anything but an sUSD redemption by shares. Such a call fails and changes nothing.

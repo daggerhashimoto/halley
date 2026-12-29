@@ -301,10 +301,10 @@ theorem junior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : I
   rw [e]
   exact hfair
 
-/-- **An xBASKET deposit takes on its share of sUSD's unpaid gain**, although the gain is older than
-the deposit. What it buys can be redeemed for less than was paid, by that share and at most the
-value of one raw xBASKET. `Limits.an_xbasket_buyer_pays_for_an_older_gain` puts a
-number on it. -/
+/-- **An xBASKET deposit takes on its share of the gain it leaves unpaid**, although the gain is
+older than the deposit. What it buys can be redeemed for less than was paid, by that share and at
+most the value of one raw xBASKET. `Limits.an_xbasket_buyer_pays_for_an_older_gain` puts a number on
+it. -/
 theorem junior_deposit_shares_unpaid_gains {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s)
     {u x : Nat} (hs : step c s (.mintJunior u x) = some s') :
     let minted : Rat := s'.xbasket u - s.xbasket u
@@ -415,8 +415,8 @@ theorem exits_never_lower_the_xbasket_exit_price {c : Config} (hc : c.Valid) {s 
     rw [frac_le_frac (cast_pos hJ) (cast_pos (by omega))]
     exact_mod_cast Trades.parts_left hkJ h2 (by omega)
 
-/-- **An sUSD exit never lowers the collateral ratio**, the collateral over sUSD's claim, not even
-by rounding or in a shortfall. -/
+/-- **Once due gains are paid, an sUSD exit never lowers the collateral ratio**, the collateral over
+sUSD's claim, not even by rounding or in a shortfall. -/
 theorem senior_exit_never_lowers_the_ratio {c : Config} {s s' : State} (h : Inv c s) {u k to : Nat}
     (hs : step c s (.redeemSenior u k to) = some s') :
     s.settleIfLive.total * s'.nav ≤ s'.total * s.settleIfLive.nav := by

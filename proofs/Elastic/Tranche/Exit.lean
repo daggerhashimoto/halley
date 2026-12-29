@@ -25,11 +25,13 @@ theorem exitPays_le_settled {c : Config} {s : State} (h : Inv c s) (k : Nat) :
     simp only [State.worth, settle_total]; omega
   exact floor_mono _ (Nat.le_refl _) (floor_mono _ (Nat.le_refl _) hw)
 
-/-- **sUSD can always be redeemed.** At any price, in any shortfall and whatever eUSD's status, a
+/-- **sUSD can always be redeemed for what is left.** In any shortfall and whatever eUSD's status, a
 holder can redeem any shares they own. Nothing is asked of the collateral ratio. The only condition
-is that this pays at least one raw unit of weUSD, for which a displayed balance of a stroop is
-enough (`a_stroop_is_enough`). Gains that are paid first can only raise what the holder gets.
-`exit_never_overflows` shows that the contract's own arithmetic does not stop it either. -/
+is that this pays at least one raw unit of weUSD. While one weUSD is worth less than a million
+dollars, a displayed balance of a stroop is enough (`a_stroop_is_enough`). Collateral worth nothing
+pays nothing, and the redemption is refused. Gains that are paid first can only raise what the
+holder gets. `exit_never_overflows` shows that the contract's own arithmetic does not stop it
+either. -/
 theorem exit_is_always_open {c : Config} {s : State} (h : Inv c s) {u k to : Nat}
     (hu : u < c.users) (hto : to < c.users) (hk : 0 < k) (hown : k ≤ s.susd u)
     (hsome : s.exitPays k ≠ 0) :

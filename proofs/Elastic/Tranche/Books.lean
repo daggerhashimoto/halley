@@ -244,7 +244,7 @@ theorem step_inv {c : Config} {s s' : State} {op : Op} (h : Inv c s)
     simp only [step, Option.ite_none_right_eq_some, Option.some.injEq] at hs
     obtain ⟨ht, rfl⟩ := hs; exact ⟨h.shares_sum, h.supply_sum, h.mark_pos, ht⟩
 
-/-- **What one sUSD share is owed** falls only when somebody redeems sUSD, and then by less than
+/-- **What one sUSD share is owed** falls only when somebody redeems sUSD, and then by at most
 a stroop spread over all the shares that remain. -/
 theorem step_claim {c : Config} (hc : c.Valid) {s s' : State} {op : Op} (h : Inv c s)
     (hs : step c s op = some s') :

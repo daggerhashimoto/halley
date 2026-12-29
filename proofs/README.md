@@ -39,45 +39,54 @@ an issuer clawing back that asset, which no contract can prevent.
 
 ## What is proved about V2
 
-These theorems are in the namespace `Elastic.Tranche`. sUSD's *claim* is its deposits plus the
-gains it has been paid. Its *unpaid gain* is 60% of any rise it has not been paid for yet. One
-stroop is $0.0000001.
+Read this together with [what is not true of V2](#what-is-not-true-of-v2), which lists the ways
+holders can lose.
+
+These theorems are in the namespace `Elastic.Tranche`. sUSD's *claim* is its deposits plus the gains
+it has been paid. Its *unpaid gain* is 60% of the claim, times the percentage by which weUSD's price
+has risen above the price sUSD was last paid at. Every trade first pays sUSD what it can of that
+gain, except that sUSD can leave without it while eUSD is not `Live`. "Accepted price" is the last
+one eUSD accepted. One stroop is $0.0000001.
 
 | Claim | Theorem |
 | --- | --- |
 | **xBASKET loses first.** While the collateral covers sUSD's claim, a fall in price changes no sUSD balance. Past that point every sUSD share is worth the same part of what is left, and the vault takes no deposits. | `losses_hit_xbasket_first`, `shortfall_is_shared_equally`, `no_deposits_in_a_shortfall` |
-| **sUSD can always be redeemed** in the contract's own terms: at any price, in any shortfall and while eUSD's breaker is tripped. It pays the displayed balance in weUSD at the last accepted price, to within a stroop and one raw weUSD. No realistic price makes it overflow. | `exit_is_always_open`, `exit_pays_what_is_shown`, `exit_never_overflows` |
-| **sUSD's claim never falls**, through any run and any prices, except that each redemption can cost all other holders together less than a stroop. | `step_claim`, `claim_never_falls`, `holder_claim_never_falls` |
-| **Nobody can trade value out of V2 while the price stays the same.** Take any group of accounts and any run in which only they trade. They end with no more than they started with, unpaid gains included, plus at most a stroop and one more per sUSD redemption. Needs one weUSD to cost less than about $30. | `no_coalition_profits`, `late_money_earns_nothing`, `ordinary_price_from_launch` |
-| At the accepted price, an sUSD exit costs the sUSD that stays less than a stroop and never lowers the collateral ratio, and no trade lowers what an xBASKET is worth. | `exits_do_not_hurt_those_who_stay`, `senior_exit_never_lowers_the_ratio`, `trades_never_lower_xbasket` |
-| While the price stays the same, trades can only delay sUSD's gains. Anyone can collect them once the collateral covers claim and unpaid gain at 135%. Splitting a payout costs sUSD little for ordinary rises: 5.77% instead of 6% at worst for a 10% rise. | `no_order_of_trades_cancels_a_payout`, `anyone_can_collect`, `mark_never_outruns_payment` |
-| A payout leaves sUSD at least 135% covered. New sUSD and xBASKET exits leave at least 130%. xBASKET deposits only add collateral. | `payout_leaves_135_percent`, `senior_mint_leaves_130_percent`, `junior_exit_leaves_130_percent`, `junior_deposit_only_adds_collateral` |
-| Deposits and xBASKET exits are not underpaid by more than rounding, with xBASKET deposits priced *before* deducting sUSD's unpaid gain and exits *after* (see 1 below). | `senior_deposit_is_fair`, `junior_deposit_is_fair`, `junior_deposit_shares_unpaid_gains`, `junior_exit_is_fair` |
+| **sUSD can always be redeemed for what is left**, in any shortfall and while eUSD's breaker is tripped. It pays the displayed balance in weUSD at the accepted price, to within a stroop and one raw weUSD. It is refused only if that comes to nothing: a displayed stroop is enough while one weUSD is worth less than $1,000,000. No realistic price makes it overflow. | `exit_is_always_open`, `a_stroop_is_enough`, `exit_pays_what_is_shown`, `exit_never_overflows` |
+| **What each sUSD share is owed never falls**, through any run and any prices, except that each redemption can cost all other holders together at most a stroop. It can be *worth* less than it is owed: that is a shortfall. | `step_claim`, `claim_never_falls`, `holder_claim_never_falls` |
+| **Nobody can trade value out of V2 while the price stays the same.** Take any group of accounts and any run in which only they trade. They end with no more than they started with, unpaid gains included, plus at most a stroop and one more per sUSD redemption. xBASKET is counted before deducting sUSD's unpaid gain. Counted at what it can be redeemed for, its holders can gain a little by splitting a payout (6 below). Proved while one weUSD costs less than about $30, or no more than sUSD was last paid at. | `no_coalition_profits`, `late_money_earns_nothing`, `ordinary_price_from_launch` |
+| At the accepted price, and once due gains are paid: an sUSD exit costs the sUSD that stays less than a stroop and does not lower the collateral ratio, and no trade lowers what an xBASKET is worth. | `exits_do_not_hurt_those_who_stay`, `senior_exit_never_lowers_the_ratio`, `trades_never_lower_xbasket` |
+| While the price stays the same, trades can delay sUSD's gains and shave a little off them, but not cancel them for the sUSD that stays. While eUSD is `Live`, anyone can collect them once the collateral covers claim and unpaid gain at 135%. For a 10% rise sUSD gets at least 5.77% instead of 6%, before rounding, however the payout is split. | `no_order_of_trades_cancels_a_payout`, `anyone_can_collect`, `mark_never_outruns_payment` |
+| A payout leaves sUSD at least 135% covered. New sUSD and xBASKET exits leave at least 130%. xBASKET deposits only add collateral, apart from any gain they release. | `payout_leaves_135_percent`, `senior_mint_leaves_130_percent`, `junior_exit_leaves_130_percent`, `junior_deposit_only_adds_collateral` |
+| Deposits and xBASKET exits are not underpaid by more than rounding, with xBASKET deposits priced *before* deducting sUSD's unpaid gain and exits *after* (5 below). | `senior_deposit_is_fair`, `junior_deposit_is_fair`, `junior_deposit_shares_unpaid_gains`, `junior_exit_is_fair` |
 | An account that signs nothing and has approved nobody loses no tokens. weUSD is only ever moved. Displayed sUSD never adds up to more than it is worth. | `bystander_loses_nothing`, `weusd_is_conserved`, `balances_sum_to_worth` |
 
 ## What is not true of V2
 
-Proved counterexamples in [`Elastic/Tranche/Limits.lean`](Elastic/Tranche/Limits.lean). The first
-three also run against the Rust contracts in
-[`recorder/tranche_limits.rs`](recorder/tranche_limits.rs), and 4 and 5 are among the contract's
-own tests (`known_risks.rs`).
+Proved counterexamples in [`Elastic/Tranche/Limits.lean`](Elastic/Tranche/Limits.lean), most
+important first. Those marked ‡ also run against the Rust contracts, in
+[`recorder/tranche_limits.rs`](recorder/tranche_limits.rs) or the contract's own
+`known_risks.rs`.
 
-1. **Buying xBASKET while sUSD has an unpaid gain costs the buyer part of it.** Deposits are priced
-   before deducting the gain and exits after. In the example $1.03 comes straight back as $0.977,
-   5.2% less, at an unchanged price (`an_xbasket_buyer_pays_for_an_older_gain`).
-2. **xBASKET holders can hold sUSD's gains back.** They may leave until the collateral is at 130%,
-   and gains are only paid above 135%. If the price then falls, the gain is gone
-   (`thin_collateral_withholds_a_payout`, `a_fall_cancels_an_unpaid_gain`).
-3. **A known fall can be escaped through sUSD**, at xBASKET's cost: buy sUSD before eUSD accepts the
-   new price, and leave after (`susd_can_be_bought_before_a_known_fall`).
-4. **A known rise can be bought** through xBASKET in the same way (`a_known_rise_can_be_bought`).
-5. sUSD that leaves while eUSD's breaker is tripped takes the pending move with it
-   (`susd_leaving_a_tripped_breaker_takes_the_move`).
-6. **xBASKET can be unable to leave**: below 130% `redeem_junior` refuses every amount, for everyone
-   (`xbasket_can_be_locked_in`).
-7. Splitting a payout costs sUSD a little, and anyone can split one by calling `sync_epoch` early
+1. **sUSD can lose money.** Trades may leave as little as 130% collateral. From there a fall of
+   more than about 23% uses up xBASKET, and sUSD bears the rest (`susd_can_lose_money`).
+2. **sUSD's gains can be held back and lost.** xBASKET leaving and new sUSD may both thin the
+   collateral to 130%, but gains are only paid if 135% remains. If the price then falls, the gain
+   is gone (`thin_collateral_withholds_a_payout` ‡, `a_fall_cancels_an_unpaid_gain`). sUSD that
+   leaves while a gain is unpaid loses its part (`susd_leaving_forfeits_an_unpaid_gain`).
+3. **xBASKET can be unable to leave**: `redeem_junior` refuses every amount, for everyone, while
+   the collateral is below 130% (`xbasket_can_be_locked_in`) and while eUSD is not `Live`
+   (`xbasket_cannot_leave_while_eusd_is_not_live`).
+4. **Trading ahead of a price eUSD has yet to accept pays**, at the cost of the other xBASKET. A
+   known rise can be bought through xBASKET (`a_known_rise_can_be_bought` ‡). A known fall can be
+   escaped through sUSD (`susd_can_be_bought_before_a_known_fall` ‡). sUSD that leaves while the
+   breaker is tripped is paid at the old price: it gains if the pending price is higher and loses if
+   it is lower (`susd_leaving_a_tripped_breaker_takes_the_move` ‡).
+5. **Buying xBASKET while sUSD has an unpaid gain costs the buyer part of it**, unless the deposit
+   is large enough to release it. In the example $1.03 comes straight back as $0.977, 5.2% less, at
+   an unchanged price (`an_xbasket_buyer_pays_for_an_older_gain` ‡).
+6. Splitting a payout costs sUSD a little, and anyone can split one by calling `sync_epoch` early
    (`splitting_a_payout_costs_susd`, `an_early_epoch_splits_a_payout`).
-8. An sUSD exit can cost the others a stroop (`an_exit_can_cost_the_others_a_stroop`). With one
+7. An sUSD exit can cost the others a stroop (`an_exit_can_cost_the_others_a_stroop`). With one
    weUSD at $100, a gain too small to show can be taken by a large deposit: $0.00006 in the example
    (`a_gain_too_small_to_show_can_be_taken`). With one weUSD at $0.0000002 a large xBASKET deposit
    can be refused where a smaller one is taken (`an_xbasket_deposit_can_be_too_large`).
@@ -115,17 +124,20 @@ files to review. Evidence that they match:
   `i128::MAX`.
 - V1: 600 random `sync_rebase` calls, including trips, stale feeds, confirmations and NAVs on both
   sides of `i128::MAX`, replayed the same way.
-- V2: 560 calls to the real contracts, 153 of them refused, replayed the same way. Each run opens
-  with calls chosen to reach a crash, a shortfall or thin collateral, and goes on with random ones.
-  The model must refuse the same calls for the same reason, except the 3 that overflow an `i128`,
-  which it does not model. Nine of the fourteen runs use the real eUSD, weUSD and xBASKET
-  contracts. The others script the price to reach extreme values and worthless collateral.
-- V2: 74 single changes to a rounding, a limit or a check in the model, of which the recordings
-  catch 72. The other two change nothing the model can do.
+- V2: 560 recorded steps, 126 of them price changes and 153 refused calls, replayed the same way.
+  Most runs open with calls chosen to reach a crash, a shortfall or thin collateral, and go on with
+  random ones. The model must refuse the same calls for the same reason, except the 3 that overflow
+  an `i128`, which it does not model. Nine of the fourteen runs use the real eUSD, weUSD and xBASKET
+  contracts. The other five use a stand-in for eUSD and weUSD, to reach extreme values and worthless
+  collateral.
 - The unit tests of `math.rs` and the published numbers of the Testnet deployment.
+
+V2's overflow functions in `Exit.lean` have only been compared by reading. No recording covers them.
 
 Assumed rather than proved:
 
+- For V2's overflow theorem: every weUSD is backed by an eUSD share, and at least one whole weUSD's
+  worth of eUSD shares exists. Both come from V1.
 - Basket tokens move exactly the amount asked. (`mint_shares` rejects any that do not.)
 - The weUSD contract signs for its shares only inside `unwrap`.
 - "At accepted prices" is only as good as the oracle. Between a donation, split or clawback and

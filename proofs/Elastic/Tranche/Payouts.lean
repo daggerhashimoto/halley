@@ -1,6 +1,6 @@
 import Elastic.Tranche.Books
 /-!
-# sUSD's claim never shrinks, and trades only delay its payouts
+# sUSD's claim never shrinks, and trades cannot cancel its payouts
 
 A gain is safe once it is paid. Until then a fall in price cancels it, and xBASKET holders can keep
 the collateral too thin to pay it: see `Limits.thin_collateral_withholds_a_payout`.
@@ -50,7 +50,7 @@ theorem payouts_share_le {L S : Nat} (hL : 0 < L) (h : L ≤ S) : 1 / (S : Rat) 
   grind
 
 /-- **An sUSD share's claim never falls**, through any prices and any trades, except by rounding.
-Each redemption costs all remaining shares together less than a stroop (`step_claim`). This adds
+Each redemption costs all remaining shares together at most a stroop (`step_claim`). This adds
 that up over a run, as if only the locked seed remained. -/
 theorem claim_never_falls {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
@@ -340,16 +340,17 @@ theorem payouts_mark_run {c : Config} (hc : c.Valid) {s s' : State} {ops : List 
 
 /-- **Splitting a payout costs sUSD little, for ordinary rises.** Once the mark has risen from `m`
 to `m'`, sUSD's claim has grown by at least a factor `10 m' / (6 m + 4 m')`, however many payments
-it took. Paid at once it would be `(4 m + 6 m') / (10 m)`. That is 5.77% against 6% for a 10% rise,
-but 43% against 60% when the price doubles. The last term is rounding: at most two stroops on the
-locked seed per call of any kind, times the rise. -/
+it took. Paid at once it would be `(4 m + 6 m') / (10 m)`. That is at least 5.77% against 6% for a
+10% rise, but 43% against 60% when the price doubles. The last term is rounding: at most two stroops
+on the locked seed per call of any kind, times the rise. -/
 theorem mark_never_outruns_payment {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
     s.claim * (10 * s'.mark / (6 * s.mark + 4 * s'.mark))
       ≤ s'.claim + 2 * ops.length * (s'.mark / s.mark) / c.lockedSenior := by
   exact (payouts_mark_run hc h hr).2
 
-/-- **Anyone can collect a gain for sUSD** as soon as the collateral covers it at 135%. -/
+/-- **While eUSD is `Live`, anyone can collect a gain for sUSD** as soon as the collateral covers it
+at 135%. -/
 theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s.live = true)
     (howed : s.owed ≠ 0) (hroom : (s.nav + s.owed) * rebaseCrBps ≤ s.total * bpsDenominator) :
     step c s .syncEpoch = some { s with nav := s.nav + s.owed, mark := s.rate } := by
@@ -361,8 +362,9 @@ theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s
     rw [ite_eq_right (by omega), ite_eq_left (by omega)]
   simp only [step, hlive, ite_true, epoch_eq_settle hm, State.settle, usd_zero, Nat.add_zero, e]
 
-/-- **While the price stays the same, trades can only delay a payout.** Let anyone trade in any way.
-Once the collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
+/-- **While the price stays the same, trades can delay a payout and shave a little off it, but not
+cancel it** for the sUSD that stays. Let anyone trade in any way while eUSD is `Live`. Once the
+collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
 to at least what `mark_never_outruns_payment` says for the whole rise. Nothing makes that happen:
 xBASKET holders can keep the collateral thinner, and a fall in price cancels what is unpaid. -/
 theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : State}

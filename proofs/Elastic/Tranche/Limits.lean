@@ -78,6 +78,25 @@ def susdOf (u : Nat) (s : State) : Nat := s.shown (s.susd u)
 
 /-! ## Counterexamples -/
 
+/-- **sUSD can lose money.** At half the price $150 of sUSD has $100 behind it, and Alice's $50, a
+third of the sUSD, is paid $33.3333333. -/
+theorem susd_can_lose_money :
+    let crash := buysSusd alice (50 * one) ++ [priceIs 5000000]
+    (run cfg launch crash).map (fun s => (s.nav, s.total)) = some (150 * usd, 100 * usd) ∧
+    (run cfg launch (crash ++ [.redeemSenior alice (50 * one) alice])).map (weusdOf alice)
+      = some 333333333 := by
+  decide +kernel
+
+/-- **sUSD that leaves forfeits its part of an unpaid gain.** Alice holds $65 of the $165 of sUSD
+when a 3% rise leaves $2.97 unpaid at 134%. She redeems for $65 (less a stroop), and the unpaid
+gain falls to $1.80: her $1.17 is gone. -/
+theorem susd_leaving_forfeits_an_unpaid_gain :
+    let rise := buysSusd alice (65 * one) ++ [priceIs 10300000, .syncEpoch]
+    (run cfg launch rise).map (·.owed) = some 29700000 ∧
+    (run cfg launch (rise ++ [.redeemSenior alice (65 * one) alice])).map
+      (fun s => (weusdOf alice s, s.owed)) = some (65 * usd - 1, 18000000) := by
+  decide +kernel
+
 /-- **A known rise can be bought.** While eUSD still shows $1, Eve puts $100 into xBASKET. eUSD
 then accepts a 4% rise and she leaves with $104.80 (less a stroop), where keeping her weUSD would
 have made it $104. Bob's $50 of xBASKET becomes $52.40; without Eve it would be $52.80. -/
@@ -205,6 +224,11 @@ theorem redeemJunior_refused {c : Config} {s : State} (hm : 0 < s.mark)
   have := Nat.mul_le_mul_right minCrBps (Nat.le_add_right s.nav s.owed)
   omega
 
+/-- **xBASKET cannot leave while eUSD is not `Live`**, at any collateral ratio. -/
+theorem xbasket_cannot_leave_while_eusd_is_not_live {c : Config} {s : State} (h : s.live = false)
+    (u k to : Nat) : step c s (.redeemJunior u k to) = none := by
+  simp [step, State.redeemJunior, h]
+
 /-- **xBASKET can be unable to leave.** With $150 of sUSD and $100 of xBASKET, half of it Bob's, a
 25% fall leaves collateral of 125%. Bob's share is still worth $18.75, but `redeem_junior` refuses
 every amount, for everyone, while the collateral is below 130%. sUSD can still leave. -/
@@ -321,15 +345,6 @@ example :
   refine ⟨_, _, [.redeemSenior alice (20 * one) alice, .mintJunior alice (10 * one)], rfl, rfl, ?_, ?_,
     no_coalition_profits launch_initial.inv.1 h hprice
       (by simp [Op.isInternal, Op.signedBy, Op.actor]) rfl⟩ <;> decide +kernel
-
-/-- `exit_is_always_open`, in a shortfall: at half the price $150 of sUSD has $100 behind it, and
-Alice's $50, a third of the sUSD, is paid $33.3333333. -/
-example :
-    let crash := buysSusd alice (50 * one) ++ [priceIs 5000000]
-    (run cfg launch crash).map (fun s => (s.nav, s.total)) = some (150 * usd, 100 * usd) ∧
-    (run cfg launch (crash ++ [.redeemSenior alice (50 * one) alice])).map (weusdOf alice)
-      = some 333333333 := by
-  decide +kernel
 
 /-- `exit_never_overflows`, with a gain unpaid. -/
 example :

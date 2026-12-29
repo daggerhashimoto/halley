@@ -185,7 +185,8 @@ def State.exitPays (s : State) (k : Nat) : Nat := s.weusdFor (s.shown k)
 def State.redeemSenior (c : Config) (s₀ : State) (u k to : Nat) : Option State :=
   let s := s₀.settleIfLive
   let out := s.exitPays k
-  if u < c.users ∧ to < c.users ∧ 0 < k ∧ k ≤ s.susd u ∧ s.worth ≠ 0 ∧ out ≠ 0 then
+  if u < c.users ∧ to < c.users ∧ 0 < k ∧ k ≤ s.susd u ∧ k ≤ s.shares ∧
+      s.worth ≠ 0 ∧ out ≠ 0 then
     some { s with
       weusd := s.weusd - out
       nav := s.nav - mulDivCeil s.nav k s.shares
@@ -214,7 +215,7 @@ def State.redeemJunior (c : Config) (s₀ : State) (u k to : Nat) : Option State
   let claim := s.nav + s.owed
   let usd := mulDivFloor (s.total - claim) k s.supply
   let out := s.weusdFor usd
-  if s₀.live = true ∧ u < c.users ∧ to < c.users ∧ 0 < k ∧ k ≤ s.xbasket u ∧
+  if s₀.live = true ∧ u < c.users ∧ to < c.users ∧ 0 < k ∧ k ≤ s.xbasket u ∧ k ≤ s.supply ∧
       claim < s.total ∧ out ≠ 0 ∧
       claim * minCrBps ≤ s.usd (s.weusd - out) * bpsDenominator then
     some { s with

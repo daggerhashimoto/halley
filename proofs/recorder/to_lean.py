@@ -1,28 +1,38 @@
-"""Turns the recorder's output into Lean modules, several so that they check in parallel."""
+"""Turns the recorder's output into Lean modules, several so that they check in parallel.
+
+usage: to_lean.py <recorder output> <proofs folder> Elastic|Elastic.Tranche
+Replaces the recordings of that namespace only: V1's are `Elastic`, V2's `Elastic.Tranche`."""
 import pathlib
 import sys
 
-source, target = map(pathlib.Path, sys.argv[1:3])
-target.mkdir(exist_ok=True)
-for old in target.glob("*.lean"):
-    old.unlink()
-MODULES = []
-for file, kind, per_module in (("vault", "Recording", 2), ("breaker", "BreakerRecording", 2)):
+# Output file, the Lean type of its entries, and how many of them share a module.
+RECORDINGS = {
+    "Elastic": (("vault", "Recording", 2), ("breaker", "BreakerRecording", 2)),
+    "Elastic.Tranche": (("tranche", "Recording", 2), ("launch", "Launch", 12)),
+}
+source, proofs, namespace = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+modules = {}
+for file, kind, per_module in RECORDINGS[namespace]:
     first, *others = (source / f"{file}.txt").read_text().split(",\n  { ")
     runs = [first, *("  { " + run for run in others)]
     for start in range(0, len(runs), per_module):
-        name = f"{file.capitalize()}{start // per_module + 1}"
         body = "\n".join(
             f"def {file}{start + i} : {kind} :=\n{run}\n\n"
             f"example : {file}{start + i}.matches = true := by decide +kernel\n"
             for i, run in enumerate(runs[start : start + per_module])
         )
-        (target / f"{name}.lean").write_text(
-            "import Elastic.Conformance\n"
+        modules[f"{file.capitalize()}{start // per_module + 1}"] = (
+            f"import {namespace}.Conformance\n"
             "/-! Recorded from the Rust contracts by `recorder/record.sh`. Do not edit. -/\n"
-            f"namespace Elastic.Recorded\n\n{body}\nend Elastic.Recorded\n"
+            f"namespace {namespace}.Recorded\n\n{body}\nend {namespace}.Recorded\n"
         )
-        MODULES.append(name)
+
+target = proofs.joinpath(*namespace.split("."), "Recorded")
+target.mkdir(exist_ok=True)
+for old in target.glob("*.lean"):
+    old.unlink()
+for name, text in modules.items():
+    (target / f"{name}.lean").write_text(text)
 (target.parent / "Recorded.lean").write_text(
-    "".join(f"import Elastic.Recorded.{name}\n" for name in MODULES)
+    "".join(f"import {namespace}.Recorded.{name}\n" for name in modules)
 )

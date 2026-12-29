@@ -3,4 +3,11 @@ import Elastic.Valuation
 import Elastic.Breaker
 import Elastic.Limits
 import Elastic.Recorded
-import Elastic.Tranche.Books
+import Elastic.Tranche.Accounts
+import Elastic.Tranche.Losses
+import Elastic.Tranche.Payouts
+import Elastic.Tranche.Exit
+import Elastic.Tranche.Trades
+import Elastic.Tranche.Coalition
+import Elastic.Tranche.Limits
+import Elastic.Tranche.Recorded

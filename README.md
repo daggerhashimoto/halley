@@ -20,8 +20,7 @@ losses reach sUSD only after xBASKET is used up. xBASKET can be redeemed while t
 
 - **Minting and redeeming don't use prices.** You deposit or receive your share of each asset in the pool, so prices never move assets between holders.
 - **Redemptions always go through.** If one asset can't be delivered, the others are paid out and that one becomes a claim to collect later.
-- **Large price moves get a second check**, at least 15 minutes later, or a confirmation by the admin.
-- **The admin manages the price feeds** and can confirm a held price right away. This affects displayed balances and what the pool pays, and never moves basket assets.
+- **Circuit breakers keep the price feeds correct.** An unusually large price move triggers one, and the new price is checked before it applies.
 
 The accounting is [proved in Lean](proofs/README.md), and its known limits are listed there.
 

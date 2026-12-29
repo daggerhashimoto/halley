@@ -57,7 +57,6 @@ Each has a worked example in [`Limits.lean`](Elastic/Limits.lean) for eUSD or
 **eUSD**
 
 - Prices update when somebody syncs. `Live` describes the last sync, not the age of the prices.
-- The admin chooses the price feeds and can confirm a held price right away.
 - The price limits apply to each sync, so several syncs in a row can move prices further.
 - The limits look at prices, not amounts. After a token split, that asset is valued too high until its feed catches up.
 - An issuer that sends the vault an extreme amount of its token pauses price updates and minting. Redemption stays open.

@@ -12,17 +12,15 @@ type Estimate = { vault: Protocol; preview: BasketPreview };
 type Choose = { choose: (target: Target) => void };
 const subjects = {
   deJAAA: "CLOs", deJTRSY: "T-bills", CETES: "the peso", XAUM: "gold",
-  stocks: "stocks", all: "all prices", stables: "stablecoins",
-  tUSDC: "USD Coin", tEURC: "Euro Coin", tCETES: "the bond", tAAPL: "Apple", tNVDA: "NVIDIA",
+  all: "all prices",
 };
 const describe = {
   deJAAA: "deJAAA", deJTRSY: "deJTRSY", CETES: "CETES", XAUM: "XAUM",
-  stocks: "Apple and NVIDIA", stables: "USD Coin and Euro Coin", all: "All assets",
-  tUSDC: "USD Coin", tEURC: "Euro Coin", tCETES: "The bond", tAAPL: "Apple", tNVDA: "NVIDIA",
+  all: "All assets",
 };
 
 export function PriceMove({ scenario: { move, target } }: { scenario: Scenario }) {
-  const plural = target === "deJAAA" || target === "deJTRSY" || target === "stocks" || target === "all" || target === "stables";
+  const plural = target === "deJAAA" || target === "deJTRSY" || target === "all";
   const direction = move < 0 ? "fall" : "rise";
   return <h1>{move === 0 ? "Prices stay the same" : <>
     What if {subjects[target]} {direction}{!plural && "s"} <em>{Math.abs(move)}%</em>?</>}</h1>;

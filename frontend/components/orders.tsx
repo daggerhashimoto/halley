@@ -22,7 +22,7 @@ const names: Record<Action["method"], string> = {
   mint_shares: "mint", redeem_shares: "redemption", redeem_all: "redemption", redeem_amount: "redemption",
   wrap_amount: "wrap", wrap_shares: "wrap", unwrap: "unwrap", mint_basket_pack: "starter basket",
   transfer: "transfer", claim: "claim", sync_rebase: "price sync", sync_epoch: "epoch sync",
-  move_asset: "price move", equity_rally: "equity rally", equity_crash: "equity crash", fx_carry_tick: "bond carry", demo_reset: "reset",
+  move_asset: "price move", demo_reset: "reset",
   mint_senior: "sUSD mint", mint_junior: "xBASKET mint", redeem_senior: "sUSD redemption", redeem_junior: "xBASKET redemption",
 };
 
@@ -65,8 +65,8 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
     </>;
   }
   if ("bps" in action) return <>
-    <Pair label={action.method === "move_asset" ? action.asset : action.method === "fx_carry_tick" ? "tCETES" : "tAAPL and tNVDA"}>
-      {action.method === "equity_crash" || action.bps < 0 ? "−" : "+"}{fmt(BigInt(Math.abs(action.bps)), 2)}%
+    <Pair label={action.asset}>
+      {action.bps < 0 ? "−" : "+"}{fmt(BigInt(Math.abs(action.bps)), 2)}%
     </Pair>
     <Pair label="Size">{Math.abs(action.bps).toLocaleString("en-US")} {Math.abs(action.bps) === 1 ? "basis point" : "basis points"}</Pair>
     {action.estimatedBreaches && <PriceMoves estimate moves={action.estimatedBreaches} />}

@@ -1,27 +1,20 @@
-import { legacy, symbols, type Balances, type Outcome, type Protocol, type SymbolName } from "./model.ts";
+import { symbols, type Balances, type Outcome, type Protocol, type SymbolName } from "./model.ts";
 import type { PriceRule, Reading, readRisk, TrancheState } from "./read.ts";
 import {
   assetsFor, tokenValue, DOLLAR, ONE_SHARE, parseUnits, portfolioValue, projectReserve, projectSplit, weight,
 } from "./units.ts";
 
-export type Target = "all" | "stocks" | "stables" | SymbolName;
+export type Target = "all" | SymbolName;
 export type Scenario = { target: Target; move: number };
-export const examples = legacy ? [
-  { label: "Stocks fall", target: "stocks", move: -25, icon: "crash" },
-  { label: "Bond gains", target: "tCETES", move: 1, icon: "bank" },
-  { label: "Whole basket", target: "all", move: -20, icon: "layers" },
-] as const : [
-  { label: "Credit dips", target: "deJAAA", move: -3, icon: "layers" },
-  { label: "T-bills gain", target: "deJTRSY", move: 1, icon: "bank" },
-  { label: "Peso falls", target: "CETES", move: -5, icon: "crash" },
-  { label: "Gold rises", target: "XAUM", move: 8, icon: "up" },
+export const examples = [
+  { label: "Credit dips", target: "deJAAA", move: -3 },
+  { label: "T-bills gain", target: "deJTRSY", move: 1 },
+  { label: "Peso falls", target: "CETES", move: -5 },
+  { label: "Gold rises", target: "XAUM", move: 8 },
 ] as const;
 
 export function targets(target: Target): readonly SymbolName[] {
-  if (target === "all") return symbols;
-  if (target === "stocks") return ["tAAPL", "tNVDA"];
-  if (target === "stables") return ["tUSDC", "tEURC"];
-  return [target];
+  return target === "all" ? symbols : [target];
 }
 
 // The reserve keeps the same quantities and share count. Only the selected

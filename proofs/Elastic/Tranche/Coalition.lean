@@ -2,10 +2,10 @@ import Elastic.Tranche.Accounts
 import Elastic.Tranche.Trades
 import Elastic.Tranche.Payouts
 /-!
-# Nobody can trade value out of V2 while the price stays the same
+# Nobody can trade value out of the pool while the price stays the same
 
 Not covered: trading ahead of a price that eUSD has yet to accept, which does pay
-(`Elastic.Tranche.Limits`), trades by others in between, and markets outside V2.
+(`Elastic.Tranche.Limits`), trades by others in between, and markets outside the pool.
 -/
 namespace Elastic.Tranche
 
@@ -536,10 +536,10 @@ theorem ordinary_price_from_launch {c : Config} {s₀ s : State} {before : List 
   grind
 
 /-- **No coalition profits while the price stays the same.** Take any group of accounts, and let
-them do anything they like in V2, in any order and at any size, with nobody else trading in between.
-Everything they hold, unpaid gains on their sUSD included, is worth no more at the end than at the
-start. Rounding can add one stroop, and one more per sUSD redemption: ten million redemptions to
-move a dollar. The price must be ordinary (`ordinary_price_from_launch`). xBASKET is counted at
+them do anything they like in the pool, in any order and at any size, with nobody else trading in
+between. Everything they hold, unpaid gains on their sUSD included, is worth no more at the end than
+at the start. Rounding can add one stroop, and one more per sUSD redemption: ten million redemptions
+to move a dollar. The price must be ordinary (`ordinary_price_from_launch`). xBASKET is counted at
 `xbasketPrice`, before deducting sUSD's unpaid gain. -/
 theorem no_coalition_profits {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     {A : Nat → Bool} (h : Inv c s) (hprice : OrdinaryPrice c s (redemptions ops))

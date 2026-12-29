@@ -972,17 +972,6 @@ h1 {
   width: 66%;
   height: 66%;
 }
-.token :is(.asset-2, .asset-3, .asset-4) {
-  width: 54%;
-  height: 54%;
-}
-.token .asset-3 {
-  margin-top: -4%;
-}
-.token .asset-4 {
-  width: 62%;
-  height: 62%;
-}
 .reserves {
   padding-top: 26px;
   border-top: 1px solid var(--rule);

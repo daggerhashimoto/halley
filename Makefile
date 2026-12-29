@@ -20,7 +20,7 @@ help:
 	@echo "make check         fmt-check + clippy + build-wasm + test, both workspaces"
 	@echo "make build-wasm    optimized contracts into $(WASM_DIR)/"
 	@echo "make test          all tests (builds the WASM they load first)"
-	@echo "make bench-budget  print the 8-asset WASM resource tables, V1 and V2"
+	@echo "make bench-budget  print the 8-asset WASM resource tables, eUSD and the pool"
 
 check: fmt-check clippy build-wasm test
 
@@ -40,7 +40,7 @@ clippy-root:
 clippy-adapter:
 	cargo clippy --locked --manifest-path $(ADAPTER_MANIFEST) --all-targets -- -D warnings
 
-# The V1 budget and adapter tests and all tranche-vault tests load compiled WASM.
+# The eUSD budget and adapter tests and all tranche-vault tests load compiled WASM.
 test: test-root test-adapter
 
 test-root: build-wasm

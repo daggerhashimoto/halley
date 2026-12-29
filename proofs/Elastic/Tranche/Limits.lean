@@ -2,11 +2,11 @@ import Elastic.Tranche.Coalition
 import Elastic.Tranche.Coverage
 import Elastic.Tranche.Overflow
 /-!
-# What is *not* true of V2
+# What is *not* true of the pool
 
-Machine-checked counterexamples. Each is a run from a state `initialize` can leave behind, and
-marks the edge of a theorem elsewhere or a property one might assume that V2 does not have. The
-last section checks that the theorems' conditions can be met.
+Machine-checked counterexamples. Each is a run from a state `initialize` can leave behind, and marks
+the edge of a theorem elsewhere or a property one might assume that the pool does not have. The last
+section checks that the theorems' conditions can be met.
 -/
 namespace Elastic.Tranche.Limits
 

@@ -2,7 +2,7 @@ import Elastic.Tranche.Checked
 import Elastic.Tranche.Coverage
 import Elastic.Tranche.Exit
 /-!
-# What overflow can do to V2
+# What overflow can do to the pool
 
 Two things are shown about `tryStep`, the calls with the contracts' checked arithmetic. A call that
 goes through does exactly what the model says, whatever the numbers. And the calls that overflow are
@@ -140,8 +140,8 @@ theorem moveOf_self {f : Nat → Nat} {u k : Nat} (h : k ≤ f u) : moveOf f u u
 
 /-- **An overflow never goes wrong.** Whatever the numbers, a call that goes through with the
 contracts' checked arithmetic does exactly what it does without any limit on size. So an overflow
-can only refuse a call, which changes nothing, and every theorem about V2 holds for the calls that
-go through. -/
+can only refuse a call, which changes nothing, and every theorem about the pool holds for the calls
+that go through. -/
 theorem an_overflow_only_refuses {c : Config} {s s' : State} {op : Op}
     (h : tryStep c s op = some s') : step c s op = some s' := by
   cases op with
@@ -486,8 +486,8 @@ structure Fits (s : State) : Prop where
   mark : s.mark < i128Limit
   supply : s.supply < i128Limit
 
-/-- Every weUSD has an eUSD share behind it, and there is a whole weUSD's worth of them. V1 sees to
-both: `System.weusd_is_backed`. -/
+/-- Every weUSD has an eUSD share behind it, and there is a whole weUSD's worth of them. eUSD sees
+to both: `System.weusd_is_backed`. -/
 structure Backed (c : Config) (s : State) : Prop where
   weusd : sumTo c.users s.wallet + s.weusd ≤ s.eusdShares
   unit : weusdUnit ≤ s.eusdShares

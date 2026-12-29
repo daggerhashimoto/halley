@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { assets, legacy, symbols, type SymbolName, type TradeContext } from "@/lib/model";
+import { assets, symbols, type SymbolName, type TradeContext } from "@/lib/model";
 import { basketValue, dollarValue, formatUnits as fmt, quantity, inputUnits, mintCapacity, mintEstimate, portfolioValue, SHARES, shortId, summarize, weight } from "@/lib/units";
 import { tradePause, type Position } from "@/lib/risk";
 import type { TrancheState } from "@/lib/read";
@@ -285,9 +285,6 @@ export function Portfolio({ context, trade, risk, activity }: {
         {account && <Pair label="xBASKET">{fmt(account.junior, SHARES)}</Pair>}
         <p className="help">Underlying eUSD is the value of your weUSD. It is counted once. Totals use unrounded amounts, so displayed values may differ by a cent.</p>
       </details>}
-      {!legacy && !context.busy && <a className="link legacy-link" href="/legacy#portfolio">
-        Open legacy five-token portfolio <Icon name="right" size={15} />
-      </a>}
     </div>
     {!hasPositions && !checking && (!wallet || balances) && <div className={"first-steps" + (wallet ? " connected" : "")}>
       <BasketGuide details={() => setDetails(true)} />

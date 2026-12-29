@@ -3,7 +3,7 @@ import Elastic.Sum
 /-!
 # The model
 
-This file, and the first half of `Elastic.Status`, are the V1 code to compare with the Rust:
+This file, and the first half of `Elastic.Status`, are the code to compare with the Rust:
 everything else is derived from them and checked by Lean. It is an executable transcription of `ElasticVault`
 (`contracts/elastic-vault/src/lib.rs`) and `WeUsd` (`contracts/weusd-wrapper/src/lib.rs`).
 Accounts and assets are numbered. `step` returns `none` where the contract returns an error and

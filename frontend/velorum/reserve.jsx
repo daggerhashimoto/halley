@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { assets, feeds, legacy, symbols } from '@/lib/model';
+import { assets, feeds, symbols } from '@/lib/model';
 import { Icon, Token, Coin, palette } from './marks.jsx';
 import { formatUnits as fmt, money, price, summarize, weight, USD, SHARES } from '@/lib/units';
 import { Atlas } from './components/ui/constellation.jsx';
@@ -85,14 +85,12 @@ export function Summary({ vault, connected, balances, open }) {
 export function AssetList({ vault, open, selected, setSelected }) {
   const total = vault.basket.reduce((sum, row) => sum + row.value_usd, 0n);
   const weights = vault.basket.map(row => weight(row.value_usd, total));
-  const live = feeds.filter(feed => vault.live[feed]).length;
-  const simulated = vault.live.CETES === false ? 1 : 0;
   const unknown = feeds.filter(feed => vault.live[feed] === null).length;
   const prices = vault.basket.map(row => price(row.price_usd));
   return (
     <section className="reserves">
       <div className="line table-heading">
-        <h2>{legacy ? 'Reserve basket' : 'All-Weather basket'}</h2>
+        <h2>All-Weather basket</h2>
         <button className="quiet" data-do="details" onClick={() => open('vault')}>
           Vault details <Icon name="diagonal" size={15} />
         </button>
@@ -129,7 +127,7 @@ export function AssetList({ vault, open, selected, setSelected }) {
               <span>
                 <b>{s}</b>
                 <small>{s === 'deJAAA' ? 'AAA CLOs' : s === 'deJTRSY' ? 'US T‑bills' :
-                    s === 'tCETES' || s === 'CETES' ? 'Mexican T‑bills' : assets[s].name}</small>
+                    s === 'CETES' ? 'Mexican T‑bills' : assets[s].name}</small>
               </span>
             </span>
             <span><span className="sr-only">Unit price </span>{prices[i]}</span>
@@ -150,8 +148,7 @@ export function AssetList({ vault, open, selected, setSelected }) {
       </div>
       <button className="feed-summary" onClick={() => open('vault')}>
         <Icon name="info" size={14} />
-        {legacy ? <>{live} live · {feeds.length - live - simulated - unknown} fallback · {simulated} simulated</>
-          : <>Simulated prices · RedStone snapshot</>}
+        Simulated prices · RedStone snapshot
         {unknown > 0 && " · " + unknown + " unavailable"}
       </button>
     </section>

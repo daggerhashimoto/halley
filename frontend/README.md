@@ -67,7 +67,7 @@ new contracts.
 ```sh
 make build-wasm-root
 node frontend/scripts/deploy-all-weather.mjs --deploy
-STELLAR_MANIFEST="$PWD/deployments/all-weather-testnet.json" bash scripts/deploy-v2-testnet.sh
+bash scripts/deploy-tranches-testnet.sh
 node frontend/scripts/deploy-all-weather.mjs --config   # prints the client config
 ```
 

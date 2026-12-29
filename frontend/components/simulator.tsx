@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from "react";
-import { legacy, symbols, type Receipt, type TradeContext } from "@/lib/model";
+import { symbols, type Receipt, type TradeContext } from "@/lib/model";
 import { examples, previewBasket, previewWallet, type Scenario, type Target } from "@/lib/simulation";
 import { DOLLAR, dollarValue, formatUnits as fmt } from "@/lib/units";
 import { Coin, Icon, Primary, Ticket } from "./ui";
@@ -24,9 +24,7 @@ function ModeSwitch({ shared, changeMode }: Pick<Props, "shared" | "changeMode">
   </div>;
 }
 
-const groups = legacy ? [
-  ["stocks", "Stocks"], ["tCETES", "Bond"], ["stables", "Stablecoins"], ["all", "All five"],
-] as const : [
+const groups = [
   ["deJAAA", "Credit"], ["deJTRSY", "T-bills"], ["CETES", "Peso"], ["XAUM", "Gold"], ["all", "All"],
 ] as const;
 
@@ -34,13 +32,12 @@ function ScenarioPicker({ scenario, change, targetsRef }: {
   scenario: Scenario; change: (next: Scenario) => void; targetsRef: Ref<HTMLDivElement>;
 }) {
   const { target, move } = scenario;
-  const custom = symbols.find(t => t === target && t !== "tCETES");
+  const custom = symbols.find(t => t === target);
   return <>
     <div className="sim-presets" role="group" aria-label="Scenarios">
       {examples.map(s => <button key={s.target} aria-pressed={s.target === target && move === s.move}
         onClick={() => change(s)}>
-        {s.target === "all" || s.target === "stocks" || legacy ? <i><Icon name={s.icon} size={20} /></i> :
-          <Coin symbol={s.target} size={30} />}
+        <Coin symbol={s.target} size={30} />
         <span>{s.label}</span><b className={s.move < 0 ? "loss" : "gain"}>{s.move < 0 ? "−" : "+"}{Math.abs(s.move)}%</b>
       </button>)}
     </div>
@@ -59,7 +56,7 @@ function ScenarioPicker({ scenario, change, targetsRef }: {
 export function Simulator({ context, details, last, initialAsset, shared, changeMode }: Props) {
   const { wallet } = context;
   const [scenario, setScenario] = useState<Scenario>(() => symbols[initialAsset]
-    ? { target: symbols[initialAsset], move: legacy ? -20 : examples[initialAsset].move } : examples[0]);
+    ? { target: symbols[initialAsset], move: examples[initialAsset].move } : examples[0]);
   const [amount, setAmount] = useState(100n * DOLLAR);
   const [personal, setPersonal] = useState(false);
   const [panel, setPanel] = useState<"amount" | "prices" | "compare">();

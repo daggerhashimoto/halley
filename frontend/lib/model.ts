@@ -1,36 +1,22 @@
-import current from "./testnet.json" with { type: "json" };
-import previous from "./legacy-testnet.json" with { type: "json" };
+import deployment from "./testnet.json" with { type: "json" };
 
-// Switching vaults always reloads the document. /legacy renders its dashboard
-// after mounting so a server-side All-Weather snapshot can never reach it.
-export const legacy = typeof window !== "undefined" && /^\/legacy\/?$/.test(window.location?.pathname);
-const deployment = legacy ? previous : current;
 export const { v2, networkPassphrase, rpcUrl } = deployment;
 export const explorer = "https://stellar.expert/explorer/testnet";
 export const activeWalletKey = "elastic.testnet.connected";
-export const reference = current.reference;
-export const coverage = legacy ? 130 : 115;
-export const settlementCoverage = legacy ? 135 : 115;
-export const seniorShare = legacy ? 60 : 65;
-export const allWeather = ["deJAAA", "deJTRSY", "CETES", "XAUM"] as const;
-const previousSymbols = ["tUSDC", "tEURC", "tCETES", "tAAPL", "tNVDA"] as const;
-export type Collateral = (typeof allWeather)[number];
-export type SymbolName = Collateral | (typeof previousSymbols)[number];
-export const symbols: readonly SymbolName[] = legacy ? previousSymbols : allWeather;
-const previousFeeds = ["USDC", "EUR", "CETES", "AAPL", "NVDA", "MXN"] as const;
-export type Feed = Collateral | (typeof previousFeeds)[number];
-export const feeds: readonly Feed[] = legacy ? previousFeeds : allWeather;
+export const reference = deployment.reference;
+export const coverage = 115;
+export const settlementCoverage = 115;
+export const seniorShare = 65;
+export const symbols = ["deJAAA", "deJTRSY", "CETES", "XAUM"] as const;
+export type SymbolName = (typeof symbols)[number];
+export const feeds = symbols;
+export type Feed = SymbolName;
 export const contracts = { ...deployment.contracts, tokens: deployment.contracts.tokens as Record<string, string> };
 export const assets = {
   deJAAA: { name: "AAA-rated CLOs", feed: "deJAAA", source: "Centrifuge", color: "#80adf2", decimals: 18 },
   deJTRSY: { name: "US Treasury bills", feed: "deJTRSY", source: "Centrifuge", color: "#9a8cda", decimals: 18 },
   CETES: { name: "Mexican treasury bills", feed: "CETES", source: "Etherfuse", color: "#64c4ab", decimals: 7 },
   XAUM: { name: "Gold", feed: "XAUM", source: "Matrixdock", color: "#edbb64", decimals: 9 },
-  tUSDC: { name: "USD Coin", feed: "USDC", source: "Reflector CEX", color: "#347fdd", decimals: 7 },
-  tEURC: { name: "Euro Coin", feed: "EUR", source: "Reflector FX", color: "#7462cb", decimals: 7 },
-  tCETES: { name: "Mexican treasury bills", feed: "CETES", source: "Reflector FX · MXN", color: "#dda144", decimals: 7 },
-  tAAPL: { name: "Apple", feed: "AAPL", source: "Pyth · Equity Index 3191", color: "#3e4247", decimals: 7 },
-  tNVDA: { name: "NVIDIA", feed: "NVDA", source: "Pyth · Equity Index 3188", color: "#76af24", decimals: 7 },
 } as const;
 
 export type Snapshot = { obs_ts: bigint[]; prices: bigint[] };
@@ -77,8 +63,7 @@ export type Balances = {
 };
 
 export type Wallet = { kind: "demo" | "freighter"; address: string };
-export const priceActions = ["move_asset", "demo_reset", "equity_crash", "equity_rally", "fx_carry_tick"];
-export type Shock = "fx_carry_tick" | "equity_rally" | "equity_crash";
+export const priceActions = ["move_asset", "demo_reset"];
 export type PriceBreach = { symbol: SymbolName; bps: bigint; limit: bigint; outside: boolean };
 export type TrancheMethod = "mint_senior" | "mint_junior" | "redeem_senior" | "redeem_junior";
 export const epochs = ["Positive rebase", "Buffered", "Shortfall"] as const;
@@ -91,8 +76,7 @@ export type Action =
   | { method: "claim"; asset: SymbolName; to: string }
   | { method: "wrap_amount" | "wrap_shares" | "unwrap"; amount: bigint }
   | { method: "transfer"; token: "eUSD" | "weUSD"; amount: bigint; to: string }
-  | { method: "move_asset"; asset: Collateral; bps: number; estimatedBreaches?: PriceBreach[] }
-  | { method: Shock; bps: number; estimatedBreaches?: PriceBreach[] }
+  | { method: "move_asset"; asset: SymbolName; bps: number; estimatedBreaches?: PriceBreach[] }
   | { method: "demo_reset" }
   | { method: "sync_rebase"; preview: Outcome; rebase?: Rebase };
 

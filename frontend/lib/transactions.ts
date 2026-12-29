@@ -1,6 +1,6 @@
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk/base";
 import { Api, assembleTransaction, inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
-import { allWeather, legacy, contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
+import { contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
 import { address, integer, invocation, oracleAsset, rpc, simulationError } from "./rpc.ts";
 import { previewEpoch, simulatedRebase } from "./read.ts";
 import { sign } from "./wallet.ts";
@@ -62,15 +62,10 @@ export function contractCall(user: string, action: Action): { id: string; args: 
       return { id: action.token === "eUSD" ? vault : weUsd,
         args: [owner, address(action.to), integer(action.amount)] };
     case "move_asset":
-      if (legacy || !allWeather.includes(action.asset) || !Number.isInteger(action.bps) || !action.bps || Math.abs(action.bps) > 9900) {
+      if (!symbols.includes(action.asset) || !Number.isInteger(action.bps) || !action.bps || Math.abs(action.bps) > 9900) {
         throw new Error("Choose a basket token and a price move between 0.01% and 99%.");
       }
       return { id: stressOracle, args: [owner, oracleAsset(action.asset), nativeToScVal(action.bps, { type: "i32" })] };
-    case "equity_crash": // The oracle negates the unsigned magnitude.
-    case "equity_rally":
-    case "fx_carry_tick":
-      if (!legacy) throw new Error("This action belongs to the legacy vault.");
-      return { id: stressOracle, args: [owner, positiveU32(action.bps)] };
     case "demo_reset":
       return { id: stressOracle, args: [owner] };
     case "sync_rebase":

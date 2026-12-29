@@ -1,6 +1,6 @@
 import Elastic.Tranche.Checked
 /-!
-# Does the V2 model match the contracts?
+# Does the pool model match the contracts?
 
 `Elastic.Tranche.Recorded` holds recorded executions of the Rust contracts, refused calls
 included. Each is replayed here against `Elastic/Tranche/Model.lean` and, for overflow, against

@@ -1,7 +1,7 @@
 """Turns the recorder's output into Lean modules, several so that they check in parallel.
 
 usage: to_lean.py <recorder output> <proofs folder> Elastic|Elastic.Tranche
-Replaces the recordings of that namespace only: V1's are `Elastic`, V2's `Elastic.Tranche`."""
+Replaces the recordings of that namespace only: eUSD's are `Elastic`, the pool's `Elastic.Tranche`."""
 import pathlib
 import sys
 

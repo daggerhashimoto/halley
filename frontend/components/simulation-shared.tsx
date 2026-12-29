@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { assets, legacy, symbols, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import { assets, symbols, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import type { PriceRule, Reading, SyncResult } from "@/lib/read";
 import { confirmationDelay, syncExplanation } from "@/lib/simulation";
 import { DOLLAR, dollarValue, formatUnits as fmt, money, price, utc } from "@/lib/units";
@@ -97,8 +97,7 @@ function OraclePrices({ vault, readings, retry, details }: {
         const asset = symbols[i];
         const source = priceSource(vault, asset);
         const quote = readings?.[i];
-        const tag = <span className="feed-source" data-live={source.startsWith("Live")}
-          data-composite={asset === "tCETES"}>{source}</span>;
+        const tag = <span className="feed-source">{source}</span>;
         return <tr key={asset}>
           <th scope="row"><span className="token-name"><Coin symbol={asset} size={29} />{asset}</span>{tag}</th>
           <td>{tag}</td>
@@ -116,8 +115,7 @@ function OraclePrices({ vault, readings, retry, details }: {
       <details className="more oracle-rules">
         <summary>How prices are checked</summary>
         <p>The vault uses its last accepted prices until someone syncs it with the oracle. If a price is stale, the vault can keep the previous reading. A large move may need a second sync after 15 minutes.</p>
-        {legacy ? <p>A live source has responded. Fallback uses a test price. tCETES combines a simulated bond price with the peso exchange rate.</p> :
-          <p>Each Testnet price starts from a RedStone snapshot. Shared changes affect one token at a time. CETES already includes the peso exchange rate. Reset restores all four starting prices.</p>}
+        <p>Each Testnet price starts from a RedStone snapshot. Shared changes affect one token at a time. CETES already includes the peso exchange rate. Reset restores all four starting prices.</p>
         <dl>{symbols.map((s, i) => {
           const sample = readings?.[i];
           return <div key={s}><dt>{s} · {assets[s].source}</dt>

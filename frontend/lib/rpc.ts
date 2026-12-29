@@ -3,7 +3,7 @@ import {
   TransactionBuilder, xdr,
 } from "@stellar/stellar-sdk/base";
 import { Api, Server } from "@stellar/stellar-sdk/rpc";
-import { contracts, coverage, feeds, legacy, v2, networkPassphrase, rpcUrl, type Feed } from "./model.ts";
+import { contracts, coverage, feeds, v2, networkPassphrase, rpcUrl, type Feed } from "./model.ts";
 import { MAX_I128 } from "./units.ts";
 
 export const rpc = new Server(rpcUrl, { timeout: 12_000 });
@@ -16,8 +16,7 @@ export function integer(value: bigint) {
 
 export function oracleAsset(feed: Feed) {
   if (!feeds.includes(feed)) throw new Error("Unknown price feed for this basket.");
-  if (!legacy) return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), address(contracts.tokens[feed])]);
-  return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(feed)]);
+  return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), address(contracts.tokens[feed])]);
 }
 
 export function invocation(source: Account, id: string, method: string, args: xdr.ScVal[]) {

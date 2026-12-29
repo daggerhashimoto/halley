@@ -1,15 +1,16 @@
 import Elastic.Status
 import Elastic.Tranche.Overflow
 /-!
-# V1 and V2 as one system
+# The whole system
 
-V2's proofs let eUSD change in any way and take weUSD for granted. Here the two are put together:
-one state holds eUSD, weUSD, the tranche vault and xBASKET, and V2 reads its prices and keeps its
-collateral where the contracts do. Every history of the whole is then a history of each part, so the
-theorems about V1 and about V2 hold for it, and what V2 assumed about V1 is proved.
+The pool's proofs let eUSD change in any way and take weUSD for granted. Here the two are put
+together: one state holds eUSD, weUSD, the tranche vault and xBASKET, and the pool reads its prices
+and keeps its collateral where the contracts do. Every history of the whole is then a history of
+each part, so the theorems about eUSD and about the pool hold for it, and what the pool assumed
+about eUSD and weUSD is proved.
 
-The tranche vault is an account of V1 like any other, except that its own code is all that can act
-for it: it sends weUSD and does nothing else.
+The tranche vault is an account of eUSD and weUSD like any other, except that its own code is all
+that can act for it: it sends weUSD and does nothing else.
 -/
 namespace Elastic.System
 
@@ -19,7 +20,7 @@ structure Config where
   eusd : Elastic.Config
   pool : Tranche.Config
 
-/-- The tranche vault's account. V2's accounts are all the others, under the same numbers. -/
+/-- The tranche vault's account. The pool's accounts are all the others, under the same numbers. -/
 def Config.vault (c : Config) : Nat := c.pool.users
 
 /-- `MIN_SEED_USD` times `SHARES_PER_SEED_STROOP`: the fewest shares `initialize` can lock. -/
@@ -44,7 +45,7 @@ structure State where
   supply : Nat
   xbasket : Nat → Nat
 
-/-- What V2 sees: `Pool::load` and `require_live`. `weUSD.convert_to_assets` is eUSD's
+/-- What the pool sees: `Pool::load` and `require_live`. `weUSD.convert_to_assets` is eUSD's
 `assets_from_shares`. -/
 def State.view (c : Config) (s : State) : Tranche.State where
   weusd := s.eusd.books.weusd c.vault
@@ -59,7 +60,7 @@ def State.view (c : Config) (s : State) : Tranche.State where
   xbasket := s.xbasket
   wallet u := if u = c.vault then 0 else s.eusd.books.weusd u
 
-/-- V2 stores its own part of `t`, and eUSD and weUSD are left as `v`. -/
+/-- The pool stores its own part of `t`, and eUSD and weUSD are left as `v`. -/
 def State.store (v : Vault) (t : Tranche.State) : State where
   eusd := v
   nav := t.nav
@@ -110,7 +111,7 @@ structure Launch (c : Config) (v₀ : Vault) (before : List Act) (s : State) : P
 
 /-! ## One history, seen from each side -/
 
-/-- What a call is to V2. `s'` is the state it leaves. -/
+/-- What a call is to the pool. `s'` is the state it leaves. -/
 def Call.asPool (c : Config) (s' : State) : Call → Tranche.Op
   | .pool op => op
   | .eusd (.trade (.wrap u k)) => .wrap u k
@@ -139,7 +140,7 @@ theorem move_spec {v v' : Vault} {a b k : Nat}
   obtain ⟨_, ⟨hg, rfl⟩, rfl⟩ := h
   exact ⟨rfl, hg⟩
 
-/-- Which parts of V2's state a call leaves alone: eUSD always, and weUSD in some. -/
+/-- Which parts of the pool's state a call leaves alone: eUSD always, and weUSD in some. -/
 theorem pool_step_eusd {t t' : Tranche.State} {pc : Tranche.Config} {op : Tranche.Op}
     (h : Tranche.step pc t op = some t') (hop : ∀ n k l, op ≠ .reprice n k l) :
     t'.eusdNav = t.eusdNav ∧ t'.eusdShares = t.eusdShares ∧ t'.live = t.live := by
@@ -204,9 +205,9 @@ theorem redemption_moves {t t' : Tranche.State} {pc : Tranche.Config} {u k to : 
     show upd _ _ _ = upd _ _ (_ + (t.weusd - (t.weusd - out)))
     rw [Nat.sub_sub_self hle]; rfl
 
-/-- **To V2, every call is one of the operations its theorems are about**, and leaves V2 in the state
-its model says: a V2 call is itself, wrapping, unwrapping and sending weUSD are what they are, and
-any other call to eUSD is a change of its price or status. -/
+/-- **To the pool, every call is one of the operations its theorems are about**, and leaves it in
+the state its model says: a call to the pool is itself, wrapping, unwrapping and sending weUSD are
+what they are, and any other call to eUSD is a change of its price or status. -/
 theorem step_is_a_pool_step (hc : c.Valid) {s s' : State} {call : Call}
     (h : Inv c.eusd s.eusd.books) (hs : step c s call = some s') :
     Tranche.step c.pool (s.view c) (call.asPool c s') = some (s'.view c) := by
@@ -372,7 +373,7 @@ theorem step_is_a_pool_step (hc : c.Valid) {s s' : State} {call : Call}
           · by_cases h1 : w = to <;> by_cases h2 : w = u <;>
               simp [Tranche.moveOf, Elastic.moveOf, upd, hw, h1, h2, hne, hto'] <;> grind
 
-/-- To eUSD and weUSD, a V2 call is at most one transfer of weUSD. -/
+/-- To eUSD and weUSD, a call to the pool is at most one transfer of weUSD. -/
 theorem step_is_a_vault_step {s s' : State} {call : Call} (hs : step c s call = some s') :
     ∃ as, s.eusd.play c.eusd as = some s'.eusd ∧
       ∀ a, a ∈ as → call = .eusd a ∨ ∃ x y k, a = .trade (.weusdTransfer x y k) := by
@@ -417,7 +418,8 @@ theorem step_inv (hc : c.Valid) {s s' : State} {call : Call} (h : Inv c.eusd s.e
   exact run_inv hc.eusd h hr
 
 /-- **A history of the whole system is a history of eUSD and weUSD.** The calls are those made to
-them, and the transfers of weUSD that V2 makes. So every theorem about V1 holds with V2 on top. -/
+them, and the transfers of weUSD that the pool makes. So every theorem about eUSD holds with the
+pool on top. -/
 theorem run_is_a_vault_run : ∀ {calls : List Call} {s s' : State}, run c s calls = some s' →
     ∃ as, s.eusd.play c.eusd as = some s'.eusd ∧
       ∀ a, a ∈ as → .eusd a ∈ calls ∨ ∃ x y k, a = .trade (.weusdTransfer x y k)
@@ -446,9 +448,9 @@ theorem asPool_actor {s' : State} {call : Call} {u : Nat}
       | _ => cases h
     | _ => cases h
 
-/-- **A history of the whole system is a history of V2**, one operation for each call, and nobody
-spends anything in it who did not sign a call. So every theorem about V2 holds with the real eUSD
-and weUSD below it. -/
+/-- **A history of the whole system is a history of the pool**, one operation for each call, and
+nobody spends anything in it who did not sign a call. So every theorem about the pool holds with the
+real eUSD and weUSD below it. -/
 theorem run_is_a_pool_run (hc : c.Valid) : ∀ {calls : List Call} {s s' : State},
     Inv c.eusd s.eusd.books → run c s calls = some s' →
     ∃ ops, Tranche.run c.pool (s.view c) ops = some (s'.view c) ∧ ops.length = calls.length ∧
@@ -466,9 +468,9 @@ theorem run_is_a_pool_run (hc : c.Valid) : ∀ {calls : List Call} {s s' : State
       · obtain ⟨x, hx, hxu⟩ := h3 op hop u hu
         exact ⟨x, List.mem_cons_of_mem _ hx, hxu⟩
 
-/-! ## What V2 may assume about V1 -/
+/-! ## What the pool may assume about eUSD and weUSD -/
 
-/-- What both sets of books look like, whatever has been called since V2's launch. -/
+/-- What both sets of books look like, whatever has been called since the pool's launch. -/
 theorem from_launch (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s : State}
     {calls : List Call} (h : Launch c v₀ before s₀) (hr : run c s₀ calls = some s) :
     Inv c.eusd s.eusd.books ∧ s.eusd.Sound ∧ c.pool.Valid ∧ Tranche.Inv c.pool (s.view c) := by
@@ -482,8 +484,8 @@ theorem from_launch (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s : 
     Tranche.run_inv h.pool.inv.2 hops''⟩
 
 /-- **Every weUSD has an eUSD share behind it, and there are always at least a hundred whole weUSD's
-worth of shares**, those of eUSD's locked seed. V2's overflow theorems use both. The weUSD of all
-accounts together, the tranche vault's included, is no more than the shares beyond the seed. -/
+worth of shares**, those of eUSD's locked seed. The pool's overflow theorems use both. The weUSD of
+all accounts together, the tranche vault's included, is no more than the shares beyond the seed. -/
 theorem weusd_is_backed (hc : c.Valid) {s : State} (h : Inv c.eusd s.eusd.books) :
     sumTo c.pool.users (s.view c).wallet + (s.view c).weusd + c.eusd.seed
         ≤ (s.view c).eusdShares ∧
@@ -500,10 +502,11 @@ theorem weusd_is_backed (hc : c.Valid) {s : State} (h : Inv c.eusd s.eusd.books)
   simp only [minSeedShares, Tranche.weusdUnit, State.view, Config.vault] at *
   omega
 
-/-- **V2 only takes deposits, pays gains and lets xBASKET leave at prices that were checked.** When
-one of these calls goes through, one single `sync_rebase` read every price from a feed that was not
-stale at that moment (or they are the ones from eUSD's launch), and no other reading is waiting. -/
-theorem v2_trades_at_checked_prices {v₀ : Vault} {before : List Act} {s₀ s s' : State}
+/-- **The pool only takes deposits, pays gains and lets xBASKET leave at prices that were checked.**
+When one of these calls goes through, one single `sync_rebase` read every price from a feed that was
+not stale at that moment (or they are the ones from eUSD's launch), and no other reading is waiting.
+-/
+theorem pool_trades_at_checked_prices {v₀ : Vault} {before : List Act} {s₀ s s' : State}
     {calls : List Call} (h : Launch c v₀ before s₀) (hr : run c s₀ calls = some s)
     {op : Tranche.Op} (hs : step c s (.pool op) = some s')
     (hop : (∃ u x, op = .mintSenior u x ∨ op = .mintJunior u x) ∨
@@ -530,7 +533,8 @@ theorem v2_trades_at_checked_prices {v₀ : Vault} {before : List Act} {s₀ s s
   · exact .inl h
   · exact .inr ((hm _ h).resolve_right nofun)
 
-/-- What V2's overflow theorems assume holds after any history, as long as the stored numbers fit. -/
+/-- What the pool's overflow theorems assume holds after any history, as long as the stored numbers
+fit. -/
 theorem pool_is_ready (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s : State}
     {calls : List Call} (h : Launch c v₀ before s₀) (hr : run c s₀ calls = some s)
     (hf : Tranche.Fits (s.view c)) : Tranche.Ready c.pool (s.view c) := by
@@ -540,11 +544,13 @@ theorem pool_is_ready (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s 
   have hb := weusd_is_backed hc hi
   exact ⟨hp, Tranche.bounded_from_launch h.pool hr', hf, by omega, by omega⟩
 
-/-- **On the real eUSD, a V2 call overflows only if it is a deposit too large to store.** Any other
-call that the model of the whole system accepts goes through V2's checked arithmetic, and leaves
-what the model says. `hf` is a limit on size: the stored numbers fit in an `i128`, and eUSD's NAV does
-five times over. Nothing else is assumed about how eUSD or its price got where they are. -/
-theorem v2_calls_do_not_overflow (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s s' : State}
+/-- **On the real eUSD, a call to the pool overflows only if it is a deposit too large to store.**
+Any other call that the model of the whole system accepts goes through the pool's checked
+arithmetic, and leaves what the model says. `hf` is a limit on size: the stored numbers fit in an
+`i128`, and eUSD's NAV does five times over. Nothing else is assumed about how eUSD or its price got
+where they are. -/
+theorem pool_calls_do_not_overflow (hc : c.Valid) {v₀ : Vault} {before : List Act}
+    {s₀ s s' : State}
     {calls : List Call} (h : Launch c v₀ before s₀) (hr : run c s₀ calls = some s)
     (hf : Tranche.Fits (s.view c)) {op : Tranche.Op} (hs : step c s (.pool op) = some s')
     (hdeposit : (∃ u x, op = .mintSenior u x ∨ op = .mintJunior u x) →
@@ -559,10 +565,10 @@ theorem v2_calls_do_not_overflow (hc : c.Valid) {v₀ : Vault} {before : List Ac
       ⟨fun e => hop ⟨u, x, .inl e⟩, fun e => hop ⟨u, x, .inr e⟩⟩]
     exact hstep
 
-/-- **weUSD that V2 pays out can always be turned into eUSD.** Whoever holds weUSD, however they got
-it, can unwrap any part of it, whatever V2, the oracle or the admin do. Only the weUSD contract
-itself cannot, should somebody send weUSD there. From eUSD, `redemption_is_always_open` leads on to
-the basket. -/
+/-- **weUSD that the pool pays out can always be turned into eUSD.** Whoever holds weUSD, however
+they got it, can unwrap any part of it, whatever the pool, the oracle or the admin do. Only the
+weUSD contract itself cannot, should somebody send weUSD there. From eUSD,
+`redemption_is_always_open` leads on to the basket. -/
 theorem weusd_can_always_be_unwrapped {s : State} (h : Inv c.eusd s.eusd.books) {u k : Nat}
     (hu : u < c.pool.users) (hc : c.Valid) (hw : u ≠ c.eusd.wrapper) (hk : 0 < k)
     (hle : k ≤ (s.view c).wallet u) :

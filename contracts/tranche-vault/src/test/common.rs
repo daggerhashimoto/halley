@@ -57,8 +57,8 @@ pub enum Wasm {
     /// Fast enough for thousands of random operations.
     None,
     /// The default: the collateral behaves exactly as compiled.
-    V1,
-    V1AndV2,
+    Collateral,
+    All,
 }
 
 pub struct World {
@@ -85,12 +85,12 @@ impl World {
     }
 
     pub fn unseeded() -> Self {
-        Self::build(demo_basket(), Wasm::V1)
+        Self::build(demo_basket(), Wasm::Collateral)
     }
 
     pub fn build(basket: StdVec<AssetSpec>, compiled: Wasm) -> Self {
         let env = new_env();
-        if compiled == Wasm::V1AndV2 {
+        if compiled == Wasm::All {
             // The budget test reports every row before enforcing limits itself.
             env.cost_estimate().disable_resource_limits();
         }
@@ -143,12 +143,12 @@ impl World {
         // xBASKET and the vault pin each other, so one address is chosen first.
         let vault = Address::generate(&env);
         let xbasket = match compiled {
-            Wasm::V1AndV2 => env.register(wasm("xbasket_token").as_slice(), (&vault,)),
+            Wasm::All => env.register(wasm("xbasket_token").as_slice(), (&vault,)),
             _ => env.register(XBasketToken, (&vault,)),
         };
         let args = (&admin, &weusd, &xbasket);
         match compiled {
-            Wasm::V1AndV2 => env.register_at(&vault, wasm("tranche_vault").as_slice(), args),
+            Wasm::All => env.register_at(&vault, wasm("tranche_vault").as_slice(), args),
             _ => env.register_at(&vault, TrancheVault, args),
         };
 

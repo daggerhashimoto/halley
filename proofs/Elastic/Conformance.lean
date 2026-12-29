@@ -19,7 +19,7 @@ example : ¬ Deviates 2000000000 2200000000 1000 ∧ Deviates 2000000000 2200000
     ¬ Deviates 2000000000 1800000000 1000 ∧ Deviates 2000000000 1799999999 1000 ∧
     ¬ Deviates 0 0 1500 := by decide
 
-/-! ## `deployments/testnet.json` -/
+/-! ## A vault deployed on Testnet, with five tokens -/
 
 def deployedPool : List Nat := [500000000, 374000000, 5540000000, 2000000, 2500000]
 def deployedPrice : List Nat := [9999537, 10677623, 542187, 2000000000, 1600000000]

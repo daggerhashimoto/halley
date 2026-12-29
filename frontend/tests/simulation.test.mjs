@@ -83,7 +83,7 @@ test("a move affects only the chosen asset at its weight and precision", () => {
     assert.deepEqual(preview.basket.map(row => row.value_usd),
       symbols.map((s, i) => usd(weights[i] * 5) * (members.includes(s) ? 3n : 4n) / 4n));
   }
-  assert.equal(previewBasket(vault, { target: "stocks", move: 10 }), null);
+  assert.equal(previewBasket(vault, { target: "unknown", move: 10 }), null);
   assert.equal(previewBasket(vault, { target: "CETES", move: 1 }).supply, 5006000000n);
 });
 

@@ -1,6 +1,6 @@
 //! Unit, adversarial, property and compiled-WASM tests.
 //!
-//! eUSD and weUSD are the compiled V1 contracts, except in the random sequences
+//! eUSD and weUSD are the compiled contracts, except in the random sequences
 //! (native, for speed) and where a test scripts its own collateral.
 
 mod breaker;

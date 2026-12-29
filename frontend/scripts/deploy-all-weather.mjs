@@ -122,7 +122,7 @@ async function deploy() {
   save();
   renameSync(progress, output);
   console.log("Verified the All-Weather vault.", output);
-  console.log("For Risk split run from the repo root: STELLAR_MANIFEST=" + output + " bash scripts/deploy-v2-testnet.sh");
+  console.log("For Risk split run from the repo root: bash scripts/deploy-tranches-testnet.sh");
 }
 
 if (process.argv[2] === "--deploy" || process.argv[2] === "--resume") await deploy();

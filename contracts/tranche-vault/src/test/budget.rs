@@ -1,6 +1,6 @@
-//! Resource use of the compiled V2 WASM over a compiled 8-asset V1.
+//! Resource use of the compiled pool WASM over a compiled 8-asset eUSD.
 //!
-//! V2 reads eUSD's stored valuation and never touches the basket, so the basket
+//! The pool reads eUSD's stored valuation and never touches the basket, so the basket
 //! only matters through the size of eUSD's instance entry; eight assets is its
 //! maximum. Figures come from the soroban-sdk 28 host and cover the contract
 //! invocation only, not transaction-level signature checks. Print them with
@@ -64,7 +64,7 @@ impl Bench {
     fn print(&self) {
         println!(
             "\n{:<38} {:>13} {:>12} {:>9} {:>7} {:>12} {:>12}",
-            "V2 over 8-asset eUSD, compiled WASM",
+            "pool over 8-asset eUSD, compiled WASM",
             "cpu insns",
             "mem bytes",
             "footprint",
@@ -123,7 +123,7 @@ fn every_operation_fits_in_one_transaction() {
         seed: 1_000_000,
     }));
     assert_eq!(basket.len(), elastic_vault::MAX_BASKET_ASSETS as usize);
-    let world = World::build(basket, Wasm::V1AndV2);
+    let world = World::build(basket, Wasm::All);
     world.fund(&world.admin, 150 * DOLLAR);
     let alice = world.funded_user(100 * DOLLAR);
     let bob = world.funded_user(100 * DOLLAR);

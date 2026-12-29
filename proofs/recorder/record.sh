@@ -1,5 +1,5 @@
 #!/bin/bash
-# Re-records executions of the Rust contracts, V1's into Elastic/Recorded and V2's into
+# Re-records executions of the Rust contracts, eUSD's into Elastic/Recorded and the pool's into
 # Elastic/Tranche/Recorded, and reruns counterexamples of Elastic/Limits.lean and
 # Elastic/Tranche/Limits.lean against them.
 # Works in a temporary copy, so the contracts are not touched. The first run compiles the workspace.

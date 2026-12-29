@@ -1,7 +1,7 @@
 import { type CSSProperties } from "react";
 import { palette } from "@/velorum/marks";
 import { Allocation, Pair } from "./instruments";
-import { assets, contracts, legacy, reference, v2, symbols, type Protocol, type SymbolName } from "@/lib/model";
+import { assets, contracts, reference, v2, symbols, type Protocol, type SymbolName } from "@/lib/model";
 import { dollarValue, money, price, quantity, SHARES, utc, weight } from "@/lib/units";
 import { Coin, Details, ExplorerLink, Icon, Panel, Status, Primary } from "./ui";
 
@@ -31,17 +31,12 @@ export function ReserveNotice({ vault, details, risk }: VaultProps & { risk?: bo
 }
 
 export function priceSource(vault: Protocol, symbol: SymbolName) {
-  const { feed } = assets[symbol];
-  if (vault.live[symbol === "tCETES" ? "MXN" : feed] === null) return "Unavailable";
-  if (!legacy) return "Simulated";
-  if (symbol === "tCETES") return vault.live.MXN ? "Live FX" : "Fallback FX";
-  return vault.live[feed] ? "Live" : "Fallback";
+  return vault.live[assets[symbol].feed] === null ? "Unavailable" : "Simulated";
 }
 
 export function About({ vault, close, simulate }: { vault: Protocol; close: () => void; simulate: () => void }) {
   return <Panel title="How eUSD works" close={close}>
-    <p>{legacy ? "Five tokens back this vault." :
-      "The All-Weather basket combines corporate credit, US Treasury bills, Mexican government bills and gold."} When the vault accepts new prices, your share of the basket can rise or fall.</p>
+    <p>The All-Weather basket combines corporate credit, US Treasury bills, Mexican government bills and gold. When the vault accepts new prices, your share of the basket can rise or fall.</p>
     <Allocation vault={vault} />
     <div className="info-pair">
       <Coin symbol="eUSD" size={42} /><div><h3>eUSD changes in quantity</h3>
@@ -88,7 +83,7 @@ export function AssetDetails({ symbol, vault, close, simulate }: {
       </div>
       <div><small>{name} · {weight(row.value_usd, total).toFixed(2)}% of reserve</small><strong>{money(row.value_usd)}</strong></div>
     </div>
-    {ref && <p className="help">{exposure[symbol as keyof typeof exposure]}</p>}
+    {ref && <p className="help">{exposure[symbol]}</p>}
     <Details rows={[
       ["Pool balance", quantity(row.pool_balance, row.token_decimals) + " " + symbol],
       ["Reserved claims", quantity(row.reserved_claims, row.token_decimals) + " " + symbol],
@@ -96,19 +91,16 @@ export function AssetDetails({ symbol, vault, close, simulate }: {
       ["Testnet reading", utc(row.price_obs_ts)],
       ["Reserve value", dollarValue(row.value_usd)],
       ["Basket weight", weight(row.value_usd, total).toFixed(2) + "%"],
-      [legacy ? "Price source" : "Modeled on", provider],
+      ["Modeled on", provider],
       ...(ref ? [
         ["Starting weight", ref.targetBps / 100 + "%"],
         ["RedStone snapshot", price(BigInt(ref.price8) / 10n)],
         ["Snapshot time", utc(Date.parse(ref.observedAtUtc) / 1000)],
       ] as [string, string][] : []),
-      [feed + " feed", vault.live[feed] === null ? "Unavailable" : vault.live[feed] ? "Live" : ref || symbol === "tCETES" ? "Simulated" : "Fallback"],
-      ...(symbol === "tCETES" ? [["MXN/USD feed", vault.live.MXN === null ? "Unavailable" : vault.live.MXN ? "Live" : "Fallback"] as [string, string]] : []),
+      [feed + " feed", priceSource(vault, symbol)],
       ["Token contract", <ExplorerLink key="token" id={row.token} />],
     ]} />
     {pending && <div className="notice warning">Pending {price(pending.prices[index])} · {utc(pending.obs_ts[index])}</div>}
-    {symbol === "tCETES" && <p className="help">The oracle multiplies a simulated local bond value, starting at 1.08 MXN, by MXN/USD.</p>}
-    {(symbol === "tAAPL" || symbol === "tNVDA") && <p className="help">The Pyth adapter uses a relayed 24/7 equity index. If unavailable, the oracle starts from {symbol === "tAAPL" ? "$200" : "$160"} before simulated shocks.</p>}
     <button className="secondary large" onClick={() => simulate(index)}>Simulate a price change <Icon name="arrow" /></button>
   </Panel>;
 }
@@ -149,19 +141,16 @@ export function VaultDetails({ vault, close }: { vault: Protocol; close: () => v
       <SnapshotRows vault={vault} pending />
     </>}
     <h3>Accepted snapshot</h3>
-    <p className="help">{legacy ? "Prices and times reflect the last accepted readings. Testnet shocks can change live or fallback prices." :
-      "These are simulated Testnet prices. The starting values come from a RedStone snapshot taken on " + reference.capturedAtUtc.slice(0, 10) +
-      ". Shared simulations can change them. Times below show when the vault read them."}</p>
+    <p className="help">These are simulated Testnet prices. The starting values come from a RedStone snapshot taken on {reference.capturedAtUtc.slice(0, 10)}. Shared
+      simulations can change them. Times below show when the vault read them.</p>
     <SnapshotRows vault={vault} />
-    {legacy ? <p className="help">tCETES combines its local bond price with MXN/USD. Select it in the basket to inspect both feeds. Each equity feed uses a fallback until its Pyth update arrives.</p> :
-      <p className="help">Starting weights are {reference.assets.map(a => a.targetBps / 100 + "% " + a.symbol).join(", ")}. Market moves change these weights. Minting and redemption follow the current mix.</p>}
+    <p className="help">Starting weights are {reference.assets.map(a => a.targetBps / 100 + "% " + a.symbol).join(", ")}. Market moves change these weights. Minting and redemption follow the current mix.</p>
     <details className="more"><summary>Testnet contracts</summary>
     <Details rows={[
       ["Elastic vault", <ExplorerLink key="vault" id={contracts.elasticVault} />],
       ["weUSD wrapper", <ExplorerLink key="we" id={contracts.weUsd} />],
       ["Stress oracle", <ExplorerLink key="oracle" id={contracts.stressOracle} />],
       ["Basket faucet", <ExplorerLink key="faucet" id={contracts.basketFaucet} />],
-      ...("pythPriceAdapter" in contracts ? [["Pyth adapter", <ExplorerLink key="pyth" id={contracts.pythPriceAdapter} />] as [string, React.ReactNode]] : []),
       ["Tranche vault", <ExplorerLink key="tranche" id={v2.trancheVault} />],
       ["xBASKET", <ExplorerLink key="junior" id={v2.xBasket} />],
     ]} /></details>

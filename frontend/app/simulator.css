@@ -193,8 +193,6 @@ dialog:has(.price-impact, .sim-comparison) { width: min(590px, calc(100% - 24px)
   padding: 4px 10px; border-radius: 22px; border: 1px solid #c4d6fc87;
   background: #bdd6ff0c;
 }
-.feed-source[data-live=true] { color: var(--gain); background: #70e7b00d; border-color: #93e9d08c; }
-.feed-source[data-live=true][data-composite=true] { color: var(--accent); border-color: #ffce7b99; background: #ffda800c; }
 .oracle-prices th .feed-source { display: none; }
 .oracle-links { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 4px 12px; margin-top: 15px; }
 .oracle-links .more { margin: 0; }

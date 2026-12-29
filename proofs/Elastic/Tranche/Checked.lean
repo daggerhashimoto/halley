@@ -1,6 +1,6 @@
 import Elastic.Tranche.Model
 /-!
-# V2 with the contracts' checked arithmetic
+# The pool with the contracts' checked arithmetic
 
 `Elastic.Tranche.Model` works with numbers of any size. This file writes the same calls out once
 more with every step where the contracts can fail with `MathOverflow`: each narrowing to `i128`,
@@ -222,7 +222,7 @@ def State.tryTransferJunior (c : Config) (s : State) (u to k : Nat) : Option Sta
   let received ← fit (left to + k)
   some { s with xbasket := upd left to received }
 
-/-- One successful call. The last five are not calls to V2's own contracts and are as in the
+/-- One successful call. The last five are not calls to the pool's own contracts and are as in the
 model. -/
 def tryStep (c : Config) (s : State) : Op → Option State
   | .mintSenior u x => s.tryMintSenior c u x

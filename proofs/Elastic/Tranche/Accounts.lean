@@ -74,7 +74,7 @@ theorem Accounts.step_weusd {c : Config} {s s' : State} {op : Op}
     simp only [step, Option.ite_none_right_eq_some, Option.some.injEq] at hs
     obtain ⟨_, rfl⟩ := hs; rfl
 
-/-- **weUSD is only ever moved.** Whatever people do in V2 and whatever happens to prices, the
+/-- **weUSD is only ever moved.** Whatever people do in the pool and whatever happens to prices, the
 vault and the accounts together hold the same weUSD as before. -/
 theorem weusd_is_conserved {c : Config} {s s' : State} {ops : List Op}
     (hops : ∀ op, op ∈ ops → op.isInternal = true ∨ ∃ n t l, op = .reprice n t l)

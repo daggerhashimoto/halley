@@ -1,6 +1,6 @@
 import Elastic.Tranche.Model
 /-!
-# What the V2 theorems talk about
+# What the pool theorems talk about
 
 Values are exact fractions (`Rat`) of a stroop, so that a claim about rounding says how much.
 -/
@@ -57,7 +57,7 @@ def unpaid (c : Config) (A : Nat → Bool) (s : State) : Rat :=
 /-- The number of sUSD redemptions in a run. Each can cost a fraction of a stroop. -/
 def redemptions (ops : List Op) : Nat := ops.countP Op.isRedeemSenior
 
-/-- Trades and transfers inside V2: no change of price, and no weUSD from or to outside. -/
+/-- Trades and transfers inside the pool: no change of price, and no weUSD from or to outside. -/
 def Op.isInternal : Op → Bool
   | .reprice _ _ _ | .wrap _ _ | .unwrap _ _ => false
   | _ => true

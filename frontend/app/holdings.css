@@ -135,8 +135,6 @@
 .basket-guide h2, .wrap-guide h2 { text-align: left; }
 .basket-guide p, .wrap-guide p { font: 475 clamp(18px, 3.2cqw, 23px)/1.4 var(--face); }
 .basket-guide p { color: var(--ink2); max-width: 42ch; margin: auto; text-wrap: balance; }
-.portfolio .legacy-link, .account-view .legacy-link { margin-top: 16px; color: var(--ink2); font-size: var(--detail); }
-.account-view .legacy-link:hover { color: var(--accent); }
 .token-merge {
   --token-size: clamp(85px, 24cqw, 156px);
   --label-size: clamp(20px, 4.6cqw, 32px);

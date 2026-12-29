@@ -61,7 +61,7 @@ theorem launch_launch : Launch cfg world before launch where
       xbasket := rfl }
 
 /-- $50 into xBASKET and $100 into sUSD; AAPL rises from $200 to $220, eUSD by 2%, and an epoch
-pays sUSD; then weUSD leaves V2 and is unwrapped. -/
+pays sUSD; then weUSD leaves the pool and is unwrapped. -/
 def calls : List Call :=
   [.pool (.mintJunior 0 (50 * dollar)), .pool (.mintSenior 0 (100 * dollar)),
     .eusd (syncAt 10000 (220 * usd)), .pool .syncEpoch,
@@ -72,7 +72,7 @@ example : ((run cfg launch calls).map fun s =>
     (s.eusd.books.nav, s.mark, s.nav, s.eusd.books.weusd 0 + s.eusd.books.weusd cfg.vault))
       = some (1122 * usd, 10200000, 162080 * usd / 1000, 470 * dollar) := by decide +kernel
 
-/-- `v2_calls_do_not_overflow` applies to it. -/
+/-- `pool_calls_do_not_overflow` applies to it. -/
 example : ∃ s, run cfg launch calls = some s ∧ Tranche.Ready cfg.pool (s.view cfg) := by
   have hr : run cfg launch calls = some ((run cfg launch calls).get (by decide +kernel)) :=
     (Option.some_get _).symm

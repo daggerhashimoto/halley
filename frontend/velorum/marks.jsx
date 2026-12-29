@@ -1,4 +1,4 @@
-import { assets, legacy, symbols } from '@/lib/model';
+import { assets, symbols } from '@/lib/model';
 import { motion } from 'motion/react';
 
 const paths = {
@@ -73,13 +73,6 @@ export function Logo({ size = 48 }) {
     </svg>
   );
 }
-const coinPaths = [
-  '',
-  '',
-  'M2 9V7l10-5 10 5v2zm2 2h3v8H4zm6.5 0h3v8h-3zm6.5 0h3v8h-3zM2 20h20v2H2z',
-  'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701',
-  'M8.948 8.798v-1.43a6.7 6.7 0 0 1 .424-.018c3.922-.124 6.493 3.374 6.493 3.374s-2.774 3.851-5.75 3.851c-.398 0-.787-.062-1.158-.185v-4.346c1.528.185 1.837.857 2.747 2.385l2.04-1.714s-1.492-1.952-4-1.952a6.016 6.016 0 0 0-.796.035m0-4.735v2.138l.424-.027c5.45-.185 9.01 4.47 9.01 4.47s-4.08 4.964-8.33 4.964c-.37 0-.733-.035-1.095-.097v1.325c.3.035.61.062.91.062 3.957 0 6.82-2.023 9.593-4.408.459.371 2.34 1.263 2.73 1.652-2.633 2.208-8.772 3.984-12.253 3.984-.335 0-.653-.018-.971-.053v1.864H24V4.063zm0 10.326v1.131c-3.657-.654-4.673-4.46-4.673-4.46s1.758-1.944 4.673-2.262v1.237H8.94c-1.528-.186-2.73 1.245-2.73 1.245s.68 2.412 2.739 3.11M2.456 10.9s2.164-3.197 6.5-3.533V6.201C4.153 6.59 0 10.653 0 10.653s2.35 6.802 8.948 7.42v-1.237c-4.84-.6-6.492-5.936-6.492-5.936z',
-];
 // All four marks share the same view box, stroke and optical center.
 const collateralMarks = {
   deJAAA: 'M2 7 12 2l10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
@@ -87,8 +80,7 @@ const collateralMarks = {
   CETES: 'M9 3v2m6-2v2M9 19v2m6-2v2M17 7c-1.2-2.4-9.8-3-9.8 1 0 4.6 9.6 3.2 9.6 7.8 0 4.2-8.6 3.8-10 1M3 10h2m14 4h2',
   XAUM: 'M9 4h6l2.2 6.5H6.8L9 4Zm-5 9.5h6l2 6.5H2l2-6.5Zm10 0h6l2 6.5H12l2-6.5Z',
 };
-export const palette = legacy ? ['#80baff', '#b69aff', '#f6bb6a', '#d9dfee', '#75deb4']
-  : symbols.map(symbol => assets[symbol].color);
+export const palette = symbols.map(symbol => assets[symbol].color);
 export function Token({ index: i, size = 36, shared = false }) {
   return (
     <motion.span
@@ -98,31 +90,10 @@ export function Token({ index: i, size = 36, shared = false }) {
       transition={{ type: 'spring', bounce: 0.12, duration: 0.42 }}
       style={{ '--tone': palette[i], width: size, height: size }}
     >
-      {!legacy ? (
-        <svg className="collateral-mark" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <path d={collateralMarks[symbols[i]]} />
-        </svg>
-      ) : i < 2 ? (
-        <svg
-          viewBox="0 0 30 30"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeWidth="1.7"
-        >
-          <path d="M10.6 4.7a11.2 11.2 0 0 0 0 20.6M19.4 4.7a11.2 11.2 0 0 1 0 20.6" />
-          {i === 0 ? (
-            <path d="M19 11.8c-.3-3.8-8.2-4.1-8.2.3 0 3.7 8.4 2.1 8.4 6.1 0 4.3-8.2 4.2-8.5.3M15 7v2m0 12v2" />
-          ) : (
-            <path d="M19.8 10.5C16 7 11 9 11 15s5 8 8.8 4.5M8.6 13.4h8M8.6 16.7h7" />
-          )}
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={'asset-' + i}>
-          <path d={coinPaths[i]} />
-        </svg>
-      )}
+      <svg className="collateral-mark" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d={collateralMarks[symbols[i]]} />
+      </svg>
     </motion.span>
   );
 }

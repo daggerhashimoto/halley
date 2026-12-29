@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { clientConfig, packUnits } from "../scripts/all-weather.mjs";
 import manifest from "../../deployments/all-weather-testnet.json" with { type: "json" };
-import original from "../../deployments/testnet.json" with { type: "json" };
 import current from "../lib/testnet.json" with { type: "json" };
-import previous from "../lib/legacy-testnet.json" with { type: "json" };
 import test from "node:test";
 import { Account, Keypair, nativeToScVal, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
 import { assets, contracts, v2, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
@@ -29,16 +27,11 @@ test("the network and addresses are Testnet-only", () => {
   }
 });
 
-test("both vaults match their deployment manifests and use separate contracts", () => {
+test("the client config matches the deployment manifest", () => {
   assert.deepEqual(current, clientConfig(manifest));
-  assert.deepEqual(previous.contracts, original.contracts);
-  assert.deepEqual(previous.v2, original.v2.contracts);
-  assert.equal(previous.networkPassphrase, networkPassphrase);
-  assert.equal(previous.rpcUrl, rpcUrl);
-  const old = new Set([...Object.values(previous.contracts), ...Object.values(previous.contracts.tokens), ...Object.values(previous.v2)]);
   const ids = [vault, weUsd, stressOracle, basketFaucet, ...Object.values(tokens), ...Object.values(v2)];
   assert.equal(new Set(ids).size, 10);
-  assert.ok(ids.every(id => StrKey.isValidContract(id) && !old.has(id)));
+  assert.ok(ids.every(id => StrKey.isValidContract(id)));
 });
 
 test("the starter pack is the minimum token mix reaching each target at the snapshot", () => {
@@ -109,9 +102,8 @@ test("Testnet prices use Stellar addresses and a signed move per asset", () => {
   for (const bps of [0, 0.5, NaN, -9901, 9901]) {
     assert.throws(() => contractCall(user, { method: "move_asset", asset: "XAUM", bps }));
   }
-  assert.throws(() => oracleAsset("AAPL"));
-  assert.throws(() => contractCall(user, { method: "move_asset", asset: "tAAPL", bps: 10 }));
-  assert.throws(() => contractCall(user, { method: "equity_rally", bps: 100 }));
+  assert.throws(() => oracleAsset("unknown"));
+  assert.throws(() => contractCall(user, { method: "move_asset", asset: "unknown", bps: 10 }));
   check({ method: "demo_reset" }, stressOracle, [user]);
   check({ method: "sync_rebase" }, vault, []);
 });
@@ -120,7 +112,6 @@ test("malformed calls and unsafe destinations fail before signing", () => {
   for (const multiplier of [0, 1.5, 1001]) {
     assert.throws(() => contractCall(user, { method: "mint_basket_pack", multiplier }));
   }
-  assert.throws(() => contractCall(user, { method: "equity_crash", bps: -2500 }));
   assert.throws(() => contractCall(user, { method: "redeem_all", limits: [1n] }));
   assert.throws(() => integer(-1n));
   assert.throws(() => integer(MAX_I128 + 1n));

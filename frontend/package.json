@@ -15,7 +15,6 @@
     "test:live": "node --experimental-strip-types tests/testnet.mjs",
     "test:freighter": "node --experimental-strip-types --experimental-test-module-mocks --test tests/freighter.mjs",
     "test:ui": "node tests/ui.mjs",
-    "test:legacy": "node --experimental-strip-types tests/legacy.mjs",
     "test:recovery": "node --experimental-strip-types tests/recovery.mjs",
     "test:states": "node --experimental-strip-types tests/states.mjs",
     "test:roundtrip": "node --experimental-strip-types tests/roundtrip.mjs"

@@ -1,11 +1,11 @@
 import Elastic.Arith
 import Elastic.Sum
 /-!
-# The V2 model
+# The pool model
 
 An executable transcription of `TrancheVault` (`contracts/tranche-vault/src/lib.rs`), with the
 xBASKET balances and supply of `contracts/xbasket-token/src/lib.rs`. sUSD is the senior token,
-xBASKET the junior one. This file, and `Elastic.Tranche.Checked` for overflow, are the V2 code to
+xBASKET the junior one. This file, and `Elastic.Tranche.Checked` for overflow, are the pool code to
 compare with the Rust: everything else is derived from them and checked by Lean.
 
 Accounts are numbered and do not include the vault. `step` returns `none` where the contract

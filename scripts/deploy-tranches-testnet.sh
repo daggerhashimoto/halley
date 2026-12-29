@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Deploys the V2 tranches (sUSD + xBASKET) on top of the V1 contracts recorded in
-# deployments/testnet.json, seeds them with ~$125 of weUSD, and adds a "v2"
-# section to that file. V1 contracts are only called, never redeployed.
+# Deploys sUSD and xBASKET on top of the eUSD contracts recorded in
+# deployments/all-weather-testnet.json, seeds them with ~$125 of weUSD, and adds
+# them to that file. The eUSD contracts are only called, never redeployed.
 set -euo pipefail
 
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT_DIR/target/contracts"
-MANIFEST="${STELLAR_MANIFEST:-$ROOT_DIR/deployments/testnet.json}"
+MANIFEST="${STELLAR_MANIFEST:-$ROOT_DIR/deployments/all-weather-testnet.json}"
 IDENTITY="${STELLAR_IDENTITY:-elastic-deployer}"
 NETWORK="${STELLAR_NETWORK:-testnet}"
 
@@ -22,11 +22,11 @@ die() {
   exit 1
 }
 
-[[ "$NETWORK" == "testnet" ]] || die "deploy-v2-testnet.sh is strictly for Stellar Testnet (got STELLAR_NETWORK='$NETWORK')."
+[[ "$NETWORK" == "testnet" ]] || die "deploy-tranches-testnet.sh is strictly for Stellar Testnet (got STELLAR_NETWORK='$NETWORK')."
 command -v jq >/dev/null || die "jq is required."
-[[ -f "$MANIFEST" ]] || die "$MANIFEST not found; run scripts/deploy-testnet.sh first."
+[[ -f "$MANIFEST" ]] || die "$MANIFEST not found; run frontend/scripts/deploy-all-weather.mjs --deploy first."
 
-jq -e '.network == "testnet" and (.v2 == null)' "$MANIFEST" >/dev/null || die "Expected a Testnet manifest without a v2 deployment."
+jq -e '.network == "testnet" and (.v2 == null)' "$MANIFEST" >/dev/null || die "Expected a Testnet manifest without sUSD and xBASKET."
 command -v node >/dev/null || die "Node.js is required for exact token arithmetic."
 
 LOG="$(mktemp)"
@@ -90,7 +90,7 @@ wasm_sha256() {
 echo "==> [1/6] Building optimized Soroban WASM contracts..."
 make -C "$ROOT_DIR" build-wasm-root
 
-echo "==> [2/6] Checking the live V1 deployment..."
+echo "==> [2/6] Checking the live eUSD deployment..."
 EUSD_ID="$(from_manifest .contracts.elasticVault)"
 WEUSD_ID="$(from_manifest .contracts.weUsd)"
 FAUCET_ID="$(from_manifest .contracts.basketFaucet)"
@@ -204,4 +204,4 @@ jq --arg deployed_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   }' "$MANIFEST" >"$NEW_MANIFEST"
 # Written in full before the manifest is touched, so a failure cannot truncate it.
 cat "$NEW_MANIFEST" >"$MANIFEST"
-echo "✅ Verified & saved the v2 section of $MANIFEST"
+echo "✅ Verified & saved sUSD and xBASKET to $MANIFEST"

@@ -1,4 +1,4 @@
-//! While V1's valuation is not `Live`, V2 only lets sUSD holders leave.
+//! While eUSD's valuation is not `Live`, the pool only lets sUSD holders leave.
 
 use elastic_vault::{SyncOutcome, ValuationStatus as EusdStatus, CONFIRM_DELAY_SECS};
 use soroban_sdk::{vec, Address};
@@ -99,7 +99,7 @@ fn a_partial_valuation_holds_junior_until_the_feed_returns() {
 }
 
 #[test]
-fn an_admin_confirmed_crash_reopens_v2_at_the_new_price() {
+fn an_admin_confirmed_crash_reopens_the_pool_at_the_new_price() {
     let holders = holders();
     let world = &holders.world;
     world.shock_equities(-2_500);

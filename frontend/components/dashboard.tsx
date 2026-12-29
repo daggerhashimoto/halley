@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { legacy, priceActions, symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import { priceActions, symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import { shortId } from "@/lib/units";
 import { WalletPanel } from "./wallet";
 import { Activity, ReceiptNotice, ReceiptPanel } from "./receipts";
@@ -62,7 +62,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
 
   const pageTitle = shared && view === "Simulator" ? "Shared Testnet simulator" : screens[view];
   useEffect(() => {
-    document.title = pageTitle + (legacy ? " · Legacy vault" : "") + " · Velorum · Stellar Testnet";
+    document.title = pageTitle + " · Velorum · Stellar Testnet";
   }, [pageTitle]);
 
   useEffect(() => {
@@ -185,10 +185,6 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
           target.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}>
-      {legacy && <div className="notice">
-        <Icon name="basket" /><span>Legacy vault · Your five-token balances and history stay here.</span>
-        {!busy && <a className="link" href="/#portfolio">All-Weather vault <Icon name="right" size={15} /></a>}
-      </div>}
       {vault && loadError && <div className="notice warning" role="alert">
         <Icon name="caution" /><span>{loadError}</span>
         <button className="link" disabled={app.refreshing} onClick={app.refresh}>Retry</button>

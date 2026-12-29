@@ -313,7 +313,14 @@
   .risk-chart .outcome b { font-size: 15px; }
   .shock-presets button { padding-inline: 11px; font-size: 15px; }
   .risk .shock-presets { gap: 6px; }
-  .gain-key .tranche-coin { display: none; }
+  .gain-key > span {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 8px;
+    font-size: 15px;
+  }
+  .gain-key .tranche-coin { grid-row: 1 / 3; }
+  .gain-key b { grid-column: 2; font-size: 16px; }
   .risk .ticket .pair { gap: 6px; }
   .risk .ticket .pair .token-name { gap: 5px; }
   .risk .ticket .pair .tranche-coin { display: none; }

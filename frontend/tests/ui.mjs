@@ -44,12 +44,21 @@ try {
         if (scope instanceof HTMLDialogElement && scope.scrollWidth > scope.clientWidth + 1) errors.push("horizontal dialog overflow");
         for (const coin of scope.querySelectorAll(".tranche-coin, .token:has(.collateral-mark)")) {
           const outer = coin.getBoundingClientRect();
-          if (!outer.width || !outer.height) continue;
+          if (!outer.width || !outer.height) {
+            if (coin.closest(".gain-key")) errors.push("hidden gains icon");
+            continue;
+          }
           const inner = coin.querySelector("svg").getBoundingClientRect();
           const dx = inner.left + inner.width / 2 - outer.left - outer.width / 2;
           const dy = inner.top + inner.height / 2 - outer.top - outer.height / 2;
           if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) {
             errors.push("off-center icon " + coin.className + " " + dx.toFixed(2) + ", " + dy.toFixed(2));
+          }
+        }
+        for (const payout of scope.querySelectorAll(".gain-key > span")) {
+          const value = payout.querySelector("b");
+          if (value.clientHeight > parseFloat(getComputedStyle(value).lineHeight) + 1) {
+            errors.push("wrapped payout " + value.textContent);
           }
         }
         const diagram = scope.querySelector(".token-merge");

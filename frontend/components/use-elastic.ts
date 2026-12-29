@@ -26,7 +26,11 @@ function savedActivity(address: string): Receipt[] {
       (r.error === undefined || typeof r.error === "string") &&
       (r.ledger === undefined || Number.isSafeInteger(r.ledger)) &&
       (r.recipient === undefined || typeof r.recipient === "string") &&
-      (r.token === undefined || [...symbols, "eUSD", "weUSD"].includes(r.token)) &&
+      (r.token === undefined || [...symbols, "eUSD", "weUSD", "sUSD", "xBASKET", "USDC"].includes(r.token)) &&
+      (r.zap === undefined || (r.zap && typeof r.zap === "object" && (r.zap.kind === "in" || r.zap.kind === "out") &&
+        rawAmount(r.zap.usdc) && (r.zap.refunded === undefined || rawAmount(r.zap.refunded)) &&
+        (r.zap.targetOut === undefined || rawAmount(r.zap.targetOut)) &&
+        Array.isArray(r.zap.perLeg) && r.zap.perLeg.every(rawAmount))) &&
       (r.minted === undefined || rawAmount(r.minted)) &&
       (r.mintedShares === undefined || rawAmount(r.mintedShares)) &&
       (r.unwrapped === undefined || rawAmount(r.unwrapped)) &&
@@ -154,7 +158,7 @@ export function useElastic(initial: Protocol | null) {
   async function connect(kind: Wallet["kind"], fundAddress?: string) {
     if (connecting.current || lock.current) return false;
     connecting.current = true;
-    setConnection(kind === "demo" ? "Opening demo wallet…" : "Checking Varial…");
+    setConnection(kind === "demo" ? "Opening browser wallet…" : "Checking Varial…");
     setConnectNotice(undefined);
     try {
       const { connectWallet } = await import("@/lib/wallet");
@@ -192,7 +196,12 @@ export function useElastic(initial: Protocol | null) {
     setBusy(true);
     let record: Receipt = {
       label, phase: "Preparing", time: Date.now(), method: action.method,
-      token: action.method === "transfer" ? action.token : action.method === "claim" ? action.asset : undefined,
+      token: action.method === "transfer" ? action.token
+        : action.method === "claim" ? action.asset
+        : action.method === "zap_in" ? action.target
+        : action.method === "zap_out" ? action.source
+        : action.method === "faucet_usdc" ? "USDC"
+        : undefined,
       recipient: "to" in action ? action.to : undefined,
     };
     const update = (patch: Partial<Receipt>) => {

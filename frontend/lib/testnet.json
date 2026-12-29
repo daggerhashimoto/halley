@@ -13,7 +13,7 @@
     "elasticVault": "CB2TLUBBJ3YTWWW72YZLFH7RZJOZCVHEEXSWAP6QU5D3O65VKNWZSM7B",
     "weUsd": "CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU"
   },
-  "v2": {
+  "riskSplit": {
     "trancheVault": "CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ",
     "xBasket": "CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP"
   },
@@ -46,5 +46,31 @@
         "observedAtUtc": "2026-12-29T03:00:00.000Z"
       }
     ]
+  },
+  "zapper": {
+    "usdc": "CBJVSSAVA56GFQIMJEH7YQWN5EDM74BW2NCKSPRU5TL47FANQNWTV3TL",
+    "contract": "CAGUVJIF3WX3KPCFBEU6UTBOV2IYFAKYPKJ4ZWEFLUQJW22DGHG6XCZN",
+    "pools": {
+      "deJAAA": {
+        "venue": "SushiV3",
+        "pool": "CCGHNBZUXPJRJPC7FU2JUTB2XGEVHEG352NPXTA7N5J2U2MOQB3O2ASF",
+        "feeBps": 5
+      },
+      "deJTRSY": {
+        "venue": "SushiV3",
+        "pool": "CAKZM5D5YBMMF4PKOCOAI3T4RZ42FQCKLOUSCFGHVRNMKCU4YJ3VLLXY",
+        "feeBps": 5
+      },
+      "CETES": {
+        "venue": "Aquarius",
+        "pool": "CA572L4RBOFQGEBS44LK3645ROVPTYHTDMMT5VDG6QEGPMXPBGONJIKO",
+        "feeBps": 10
+      },
+      "XAUM": {
+        "venue": "SushiV3",
+        "pool": "CDZBEDXPAZON5KZ3XCNTA42D6MGDNR4HN3JGKAE3A7XU7WM2YY2GCK6F",
+        "feeBps": 5
+      }
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { settlementCoverage, seniorShare, epochs, v2, type TradeContext } from "@/lib/model";
+import { settlementCoverage, seniorShare, epochs, riskSplit, type TradeContext } from "@/lib/model";
 import type { TrancheState, previewEpoch } from "@/lib/read";
 import { formatUnits as fmt, quantity, inputUnits, mintCapacity, money, portfolioValue, SHARES, summarize, utc } from "@/lib/units";
 import { depositImpact, type Position } from "@/lib/risk";
@@ -37,8 +37,8 @@ function Epoch({ pool, context, close }: { pool: TrancheState; context: TradeCon
       ["1 weUSD", quantity(pool.current_weusd_rate) + " eUSD"],
       ["High-water mark", quantity(pool.hwm_rate) + " eUSD"],
       ["Last settlement", utc(pool.last_epoch_ts)],
-      ["sUSD vault", <ExplorerLink key="s" id={v2.trancheVault} />],
-      ["xBASKET", <ExplorerLink key="x" id={v2.xBasket} />],
+      ["sUSD vault", <ExplorerLink key="s" id={riskSplit.trancheVault} />],
+      ["xBASKET", <ExplorerLink key="x" id={riskSplit.xBasket} />],
     ]} />
     {pool.underlying_status !== 0 ? <p className="warning">Epoch settlement requires a live eUSD valuation.</p> :
       preview === null ? <p role="alert">Epoch preview unavailable. <button className="link" onClick={() => setRetry(n => n + 1)}>Retry</button></p> :
@@ -272,7 +272,7 @@ export function Risk({ context, initial, portfolio }: {
             reason={quote.paused} value={value} /> :
           step && balances ? <>
             <p>You need weUSD to enter. {step === "wrap" ? "Wrap eUSD without changing your basket exposure." :
-              step === "mint" ? "Mint eUSD from your basket, then wrap it." : "Start with a free basket of test tokens."}</p>
+              step === "mint" ? "Mint eUSD from your basket, then wrap it." : "Get a starter basket to mint eUSD."}</p>
             {step === "wrap" && <Pair label="Available">{summarize(balances.eusd)} eUSD</Pair>}
             <Primary disabled={busy} onClick={prepare}>
               {step === "wrap" ? "Wrap eUSD" : step === "mint" ? "Preview mint" : "Get started"}<Icon name="arrow" />

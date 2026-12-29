@@ -21,11 +21,11 @@ export function packUnits(bps, decimals, price8) {
 
 // Limit the public client config to this deployment and the dated benchmark.
 export function clientConfig(manifest) {
-  const { network, networkPassphrase, rpcUrl, contracts, v2, reference: source } = manifest;
+  const { network, networkPassphrase, rpcUrl, contracts, riskSplit, reference: source, zapper } = manifest;
   assert.equal(network, "testnet");
   assert.equal(networkPassphrase, Networks.TESTNET);
   assert.equal(rpcUrl, "https://soroban-testnet.stellar.org");
-  assert.ok(v2?.contracts?.trancheVault && v2.contracts.xBasket, "Missing Risk split deployment");
+  assert.ok(riskSplit?.contracts?.trancheVault && riskSplit.contracts.xBasket, "Missing Risk split deployment");
   assert.deepEqual(Object.keys(contracts.tokens), reference.map(row => row[0]));
   assert.equal(source.redStone, redStone);
   assert.equal(source.assets.length, reference.length);
@@ -35,8 +35,12 @@ export function clientConfig(manifest) {
     assert.equal(asset.packAmount, String(packUnits(targetBps, decimals, price8)));
     return { symbol, targetBps, price8, observedAtUtc };
   });
-  return { networkPassphrase, rpcUrl, contracts, v2: v2.contracts,
+  const base = { networkPassphrase, rpcUrl, contracts, riskSplit: riskSplit.contracts,
     reference: { redStone, capturedAtUtc: source.capturedAtUtc, assets } };
+  if (!zapper) return base;
+  assert.ok(StrKey.isValidContract(zapper.usdc) && StrKey.isValidContract(zapper.contract), "Invalid Zapper deployment");
+  assert.deepEqual(Object.keys(zapper.pools), reference.map(row => row[0]));
+  return { ...base, zapper: { usdc: zapper.usdc, contract: zapper.contract, pools: zapper.pools } };
 }
 
 export async function snapshot() {

@@ -1,6 +1,9 @@
 import deployment from "./testnet.json" with { type: "json" };
 
-export const { v2, networkPassphrase, rpcUrl } = deployment;
+export const { riskSplit, networkPassphrase, rpcUrl } = deployment;
+export const zapper = "zapper" in deployment ? deployment.zapper : null;
+export const zapTargets = ["eUSD", "weUSD", "sUSD", "xBASKET"] as const;
+export type ZapTarget = (typeof zapTargets)[number];
 export const explorer = "https://stellar.expert/explorer/testnet";
 export const activeWalletKey = "elastic.testnet.connected";
 export const reference = deployment.reference;
@@ -58,6 +61,7 @@ export type Balances = {
   shares: bigint;
   wrapped: bigint;
   underlying: bigint;
+  usdc?: bigint;
   collateral: bigint[];
   claims: bigint[];
 };
@@ -71,6 +75,31 @@ export type Action =
   | { method: TrancheMethod; amount: bigint; minimum: bigint; estimatedValue?: bigint }
   | { method: "sync_epoch"; preview: (typeof epochs)[number]; claim: bigint }
   | { method: "mint_basket_pack"; multiplier: number }
+  | { method: "faucet_usdc"; amount: bigint }
+  | {
+      method: "zap_in";
+      target: ZapTarget;
+      sharesOut: bigint;
+      maxUsdcIn: bigint;
+      maxUsdcPerLeg: bigint[];
+      minTargetOut: bigint;
+      deadline: bigint;
+      quotedUsdcIn: bigint;
+      quotedUsdcPerLeg: bigint[];
+      quotedTargetOut: bigint;
+      slippageBps: number;
+    }
+  | {
+      method: "zap_out";
+      source: ZapTarget;
+      amountIn: bigint;
+      minUsdcOut: bigint;
+      minUsdcPerLeg: bigint[];
+      deadline: bigint;
+      quotedUsdcOut: bigint;
+      quotedUsdcPerLeg: bigint[];
+      slippageBps: number;
+    }
   | { method: "mint_shares" | "redeem_amount" | "redeem_shares"; amount: bigint; limits: bigint[] }
   | { method: "redeem_all"; limits: bigint[] }
   | { method: "claim"; asset: SymbolName; to: string }
@@ -99,8 +128,15 @@ export type Receipt = {
   mintedShares?: string;
   unwrapped?: string;
   claimsCreated?: SymbolName[];
-  token?: SymbolName | "eUSD" | "weUSD";
+  token?: SymbolName | "eUSD" | "weUSD" | "sUSD" | "xBASKET" | "USDC";
   recipient?: string;
+  zap?: {
+    kind: "in" | "out";
+    usdc: string;
+    refunded?: string;
+    targetOut?: string;
+    perLeg: string[];
+  };
 };
 
 export type FollowUp = { label: string; go: () => void };

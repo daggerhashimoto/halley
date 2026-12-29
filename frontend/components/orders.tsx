@@ -21,6 +21,7 @@ export type Order = {
 const names: Record<Action["method"], string> = {
   mint_shares: "mint", redeem_shares: "redemption", redeem_all: "redemption", redeem_amount: "redemption",
   wrap_amount: "wrap", wrap_shares: "wrap", unwrap: "unwrap", mint_basket_pack: "starter basket",
+  faucet_usdc: "USDC request", zap_in: "zap", zap_out: "zap out",
   transfer: "transfer", claim: "claim", sync_rebase: "price sync", sync_epoch: "epoch sync",
   move_asset: "price move", demo_reset: "reset",
   mint_senior: "sUSD mint", mint_junior: "xBASKET mint", redeem_senior: "sUSD redemption", redeem_junior: "xBASKET redemption",
@@ -73,9 +74,52 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
     <p className="warning">This changes the feed for everyone on Testnet. A separate sync updates balances and can pause Risk split deposits and xBASKET withdrawals.</p>
   </>;
   switch (action.method) {
+    case "faucet_usdc":
+      return <>
+        <div className="order-hero"><Coin symbol="USDC" size={46} />
+          <div>{fmt(action.amount, USD)} USDC<small>From the Stellar Testnet faucet</small></div>
+        </div>
+        <p className="help">Use Zap to turn USDC into eUSD, weUSD, sUSD or xBASKET in one transaction.</p>
+      </>;
+    case "zap_in": {
+      const unit = action.target === "sUSD" ? "sUSD shares" : action.target;
+      const outAmt = action.target === "eUSD"
+        ? fmt(assetsFor(action.sharesOut, vault), USD)
+        : fmt(action.quotedTargetOut, SHARES);
+      return <>
+        <div className="order-hero"><Coin symbol={action.target} size={46} />
+          <div>≈ {outAmt} {unit}<small>Pay ≈ {fmt(action.quotedUsdcIn, USD)} USDC in 1 transaction</small></div>
+        </div>
+        <Pair label="Maximum USDC budget">{fmt(action.maxUsdcIn, USD)} USDC</Pair>
+        <Pair label="Minimum return">{action.target === "eUSD" ? fmt(action.minTargetOut, SHARES) + " eUSD shares" : fmt(action.minTargetOut, SHARES) + " " + unit}</Pair>
+        <div className="result-basket">
+          <h3>Swap split</h3>
+          {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
+            {fmt(action.quotedUsdcPerLeg[i], USD)} USDC
+          </Pair>)}
+        </div>
+        <p className="help">Swaps USDC across direct Sushi V3 and Aquarius pools for exact basket quantities, mints directly, and refunds unused USDC with zero reserve dust.{action.target === "xBASKET" ? " xBASKET takes losses first; you can lose your entire deposit." : action.target === "sUSD" ? " sUSD can lose value once xBASKET runs out." : ""}</p>
+      </>;
+    }
+    case "zap_out": {
+      const unit = action.source === "sUSD" ? "sUSD shares" : action.source === "eUSD" ? "eUSD shares" : action.source;
+      return <>
+        <div className="order-hero"><Coin symbol="USDC" size={46} />
+          <div>≈ {fmt(action.quotedUsdcOut, USD)} USDC<small>Sell {fmt(action.amountIn, SHARES)} {unit}</small></div>
+        </div>
+        <Pair label="Minimum USDC received">{fmt(action.minUsdcOut, USD)} USDC</Pair>
+        <div className="result-basket">
+          <h3>Swap proceeds</h3>
+          {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
+            {fmt(action.quotedUsdcPerLeg[i], USD)} USDC
+          </Pair>)}
+        </div>
+        <p className="help">Unwinds your position, redeems the proportional basket, and swaps every leg back to USDC in one transaction. Reverts cleanly if any basket leg is blocked.</p>
+      </>;
+    }
     case "mint_basket_pack":
       return <>
-        <p>Receive {action.multiplier} free {action.multiplier === 1 ? "pack" : "packs"} of Testnet collateral in this wallet.</p>
+        <p>You’ll receive {action.multiplier === 1 ? "one starter basket" : action.multiplier + " starter baskets"} in your wallet. Each basket includes all {symbols.length} tokens needed to mint eUSD.</p>
         <Breakdown exact={exact} amounts={vault.pack.map(n => n * BigInt(action.multiplier))} vault={vault} label="Basket value" />
       </>;
     case "wrap_amount":
@@ -137,7 +181,7 @@ export function currentOrder(order: Order, context: TradeContext) {
   return vault.totalShares === order.vault.totalShares && vault.supply === order.vault.supply &&
     vault.status === order.vault.status && vault.mintPaused === order.vault.mintPaused &&
     balances.shares === order.balances.shares && balances.wrapped === order.balances.wrapped &&
-    balances.eusd === order.balances.eusd && symbols.every((_, i) =>
+    balances.eusd === order.balances.eusd && balances.usdc === order.balances.usdc && symbols.every((_, i) =>
       vault.basket[i].price_usd === order.vault.basket[i].price_usd &&
       vault.basket[i].pool_balance === order.vault.basket[i].pool_balance &&
       vault.pack[i] === order.vault.pack[i] && balances.collateral[i] === order.balances.collateral[i] &&
@@ -150,7 +194,7 @@ export function Review({ order, context, confirm, close }: {
   const [exact, setExact] = useState(false);
   const { action } = order;
   const hasAmounts = "limits" in action || "minimum" in action || (action.method === "sync_rebase" && !!action.rebase) ||
-    ["claim", "wrap_amount", "wrap_shares", "unwrap", "mint_basket_pack"].includes(action.method);
+    ["claim", "wrap_amount", "wrap_shares", "unwrap", "mint_basket_pack", "faucet_usdc", "zap_in", "zap_out"].includes(action.method);
   const title = names[order.action.method];
   const current = currentOrder(order, context);
   return <Panel title={"Review " + title} close={close}>
@@ -158,7 +202,7 @@ export function Review({ order, context, confirm, close }: {
     {hasAmounts && <PrecisionToggle exact={exact} setExact={setExact} />}
     <div className="signer">
       <Icon name="wallet" />
-      <span>{order.wallet.kind === "demo" ? "Demo wallet" : "Varial"} · {shortId(order.wallet.address)}
+      <span>{order.wallet.kind === "demo" ? "Browser wallet" : "Varial"} · {shortId(order.wallet.address)}
         <small>{order.wallet.kind === "demo" ? "Your browser signs on Stellar Testnet" : "Sign in Varial on Stellar Testnet"}</small>
       </span>
     </div>

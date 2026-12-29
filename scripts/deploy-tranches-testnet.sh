@@ -26,7 +26,7 @@ die() {
 command -v jq >/dev/null || die "jq is required."
 [[ -f "$MANIFEST" ]] || die "$MANIFEST not found; run frontend/scripts/deploy-all-weather.mjs --deploy first."
 
-jq -e '.network == "testnet" and (.v2 == null)' "$MANIFEST" >/dev/null || die "Expected a Testnet manifest without sUSD and xBASKET."
+jq -e '.network == "testnet" and (.riskSplit == null)' "$MANIFEST" >/dev/null || die "Expected a Testnet manifest without sUSD and xBASKET."
 command -v node >/dev/null || die "Node.js is required for exact token arithmetic."
 
 LOG="$(mktemp)"
@@ -188,7 +188,7 @@ jq --arg deployed_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --arg locked_senior "$LOCKED_SENIOR" \
   --arg locked_junior "$LOCKED_JUNIOR" \
   --argjson state "$STATE" \
-  '.v2 = {
+  '.riskSplit = {
     deployedAtUtc: $deployed_at,
     admin: $admin,
     contracts: {trancheVault: $vault, xBasket: $xbasket},

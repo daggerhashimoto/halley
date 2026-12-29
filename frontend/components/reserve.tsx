@@ -1,7 +1,7 @@
 import { type CSSProperties } from "react";
 import { palette } from "@/velorum/marks";
 import { Allocation, Pair } from "./instruments";
-import { assets, contracts, reference, v2, symbols, type Protocol, type SymbolName } from "@/lib/model";
+import { assets, contracts, reference, riskSplit, symbols, type Protocol, type SymbolName } from "@/lib/model";
 import { dollarValue, money, price, quantity, SHARES, utc, weight } from "@/lib/units";
 import { Coin, Details, ExplorerLink, Icon, Panel, Status, Primary } from "./ui";
 
@@ -36,20 +36,24 @@ export function priceSource(vault: Protocol, symbol: SymbolName) {
 
 export function About({ vault, close, simulate }: { vault: Protocol; close: () => void; simulate: () => void }) {
   return <Panel title="How eUSD works" close={close}>
-    <p>The All-Weather basket combines corporate credit, US Treasury bills, Mexican government bills and gold. When the vault accepts new prices, your share of the basket can rise or fall.</p>
-    <Allocation vault={vault} />
+    <p className="intro">You hold 1 eUSD for every $1 your share of the basket is worth.</p>
     <div className="info-pair">
-      <Coin symbol="eUSD" size={42} /><div><h3>eUSD changes in quantity</h3>
-        <p>The vault counts one eUSD per dollar of reserve value. A rebase changes your balance while your share count stays fixed.</p>
+      <Coin symbol="eUSD" size={42} /><div><h3>eUSD · Your balance adjusts</h3>
+        <p>When the vault accepts new prices, it adjusts your balance. This is called a rebase. You keep the same number of shares.</p>
       </div>
     </div>
+    <Details rows={[
+      ["Starting balance", "100 eUSD"],
+      ["If the basket gains 5%", "105 eUSD"],
+      ["If the basket loses 5%", "95 eUSD"],
+    ]} />
     <div className="info-pair">
-      <Coin symbol="weUSD" size={42} /><div><h3>weUSD changes in value</h3>
-        <p>Wrap one share into one weUSD. Your token count stays fixed and its eUSD value follows the basket.</p>
+      <Coin symbol="weUSD" size={42} /><div><h3>weUSD · The token price adjusts</h3>
+        <p>Each weUSD represents one share. You keep the same number of tokens as their value rises or falls with the basket.</p>
       </div>
     </div>
     <Pair label="1 weUSD now">{quantity(vault.rate)} eUSD</Pair>
-    <p className="help">Redemption returns the underlying test tokens in proportion to your shares. The dollar value is an accounting unit.</p>
+    <p className="help">When you redeem, you receive your share of each token in the basket.</p>
     <Primary onClick={() => simulate()}>Simulate a rebase <Icon name="arrow" /></Primary>
   </Panel>;
 }
@@ -151,8 +155,8 @@ export function VaultDetails({ vault, close }: { vault: Protocol; close: () => v
       ["weUSD wrapper", <ExplorerLink key="we" id={contracts.weUsd} />],
       ["Stress oracle", <ExplorerLink key="oracle" id={contracts.stressOracle} />],
       ["Basket faucet", <ExplorerLink key="faucet" id={contracts.basketFaucet} />],
-      ["Tranche vault", <ExplorerLink key="tranche" id={v2.trancheVault} />],
-      ["xBASKET", <ExplorerLink key="junior" id={v2.xBasket} />],
+      ["Tranche vault", <ExplorerLink key="tranche" id={riskSplit.trancheVault} />],
+      ["xBASKET", <ExplorerLink key="junior" id={riskSplit.xBasket} />],
     ]} /></details>
   </Panel>;
 }

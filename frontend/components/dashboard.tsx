@@ -145,12 +145,15 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   // Pre-fill only that output, leaving any previous holdings alone.
   const returned = receipt?.returned?.length === 1 ? BigInt(receipt.returned[0]) : undefined;
   const guided = view === "Risk" && receipt && ["mint_basket_pack", "mint_shares", "wrap_amount"].includes(receipt.method);
+  const zapRisk = receipt?.method === "zap_in" && (receipt.token === "sUSD" || receipt.token === "xBASKET") ? receipt.token : undefined;
   const next = continuation ? { label: continuation.label, go: () => { close(); continuation.go(); } } :
     receipt?.claimsCreated?.length ? { label: "View claims", go: () => go("Portfolio") } :
     receipt?.method === "sync_rebase" ?
       receipt.outcome === "Applied" ? { label: "Go to Risk split", go: () => risk() } :
         { label: "Check price sync", go: () => go("Simulator", true) } :
     guided ? { label: "Continue in Risk split", go: close } :
+    receipt?.method === "faucet_usdc" ? { label: "Go to zap", go: () => trade("Zap") } :
+    zapRisk ? { label: "Go to Risk split", go: () => risk(zapRisk) } :
     receipt?.method === "mint_basket_pack" ? { label: "Go to mint", go: () => trade("Mint") } :
     receipt?.method === "mint_shares" ? { label: "Wrap eUSD", go: () => trade("Wrap",
       receipt.mintedShares ? BigInt(receipt.mintedShares) : undefined) } :

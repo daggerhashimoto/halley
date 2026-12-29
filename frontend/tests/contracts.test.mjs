@@ -4,9 +4,9 @@ import manifest from "../../deployments/all-weather-testnet.json" with { type: "
 import current from "../lib/testnet.json" with { type: "json" };
 import test from "node:test";
 import { Account, Keypair, nativeToScVal, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
-import { assets, contracts, v2, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
+import { assets, contracts, riskSplit, zapper, explorer, feeds, networkPassphrase, rpcUrl, symbols } from "../lib/model.ts";
 import { previewSync, quoteRisk, readMarket, readProtocol, simulatedRebase } from "../lib/read.ts";
-import { address, integer, oracleAsset, read, rpc } from "../lib/rpc.ts";
+import { address, integer, oracleAsset, read, rpc, simulationError } from "../lib/rpc.ts";
 import { checkReceipt, contractCall, execute, receiptDetails, validRecipient } from "../lib/transactions.ts";
 import { MAX_I128, money, ONE_SHARE, weight } from "../lib/units.ts";
 
@@ -29,7 +29,7 @@ test("the network and addresses are Testnet-only", () => {
 
 test("the client config matches the deployment manifest", () => {
   assert.deepEqual(current, clientConfig(manifest));
-  const ids = [vault, weUsd, stressOracle, basketFaucet, ...Object.values(tokens), ...Object.values(v2)];
+  const ids = [vault, weUsd, stressOracle, basketFaucet, ...Object.values(tokens), ...Object.values(riskSplit)];
   assert.equal(new Set(ids).size, 10);
   assert.ok(ids.every(id => StrKey.isValidContract(id)));
 });
@@ -48,7 +48,7 @@ test("the starter pack is the minimum token mix reaching each target at the snap
     assert.equal(BigInt(seed[i].pool_balance), pack * 2n);
     assert.equal(BigInt(seed[i].value_usd), value(pack * 2n));
   }
-  assert.equal(manifest.v2.initialization.initialTrancheState.cr_bps, 12500);
+  assert.equal(manifest.riskSplit.initialization.initialTrancheState.cr_bps, 12500);
   assert.throws(() => packUnits(800, 9, 0n));
 });
 
@@ -328,12 +328,12 @@ test("the dashboard loads while one asset's value overflows", async t => {
 test("Risk split pins minimum outputs, owner and redemption destination", () => {
   for (const side of ["senior", "junior"]) {
     const minimum = amount - 1n;
-    check({ method: "mint_" + side, amount, minimum }, v2.trancheVault, [user, amount, minimum]);
-    check({ method: "redeem_" + side, amount, minimum }, v2.trancheVault, [user, amount, user, minimum]);
+    check({ method: "mint_" + side, amount, minimum }, riskSplit.trancheVault, [user, amount, minimum]);
+    check({ method: "redeem_" + side, amount, minimum }, riskSplit.trancheVault, [user, amount, user, minimum]);
     assert.throws(() => contractCall(user, { method: "mint_" + side, amount, minimum: 0n }));
   }
-  check({ method: "sync_epoch" }, v2.trancheVault, []);
-  assert.equal(validRecipient(v2.trancheVault), false);
+  check({ method: "sync_epoch" }, riskSplit.trancheVault, []);
+  assert.equal(validRecipient(riskSplit.trancheVault), false);
 });
 
 test("receipt details use only successful events for this wallet and the expected token contracts", () => {
@@ -353,7 +353,7 @@ test("receipt details use only successful events for this wallet and the expecte
   assert.deepEqual(details("mint_shares", [...ignore, event(vault, "mint", [user], integer(101n)),
     event(vault, "mint_shares", [user], nativeToScVal({ shares: integer(amount) }))]),
   { minted: "101", mintedShares: String(amount) });
-  assert.deepEqual(details("mint_senior", [...ignore, event(v2.trancheVault, "mint", [user], integer(98n))]),
+  assert.deepEqual(details("mint_senior", [...ignore, event(riskSplit.trancheVault, "mint", [user], integer(98n))]),
     { minted: "98" });
   assert.deepEqual(details("unwrap", [event(vault, "transfer", [recipient, user], integer(3n)),
     event(vault, "transfer", [weUsd, user], integer(37n))]), { unwrapped: "37" });
@@ -390,4 +390,81 @@ test("receipts distinguish contract outputs from requested limits and final wall
   assert.equal(unknown.phase, "Confirmed");
   assert.equal(unknown.returned, undefined);
   assert.equal((await checkReceipt("test", "mint_shares", user)).phase, "Confirmed");
+});
+
+test("single-asset zap encodes contract calls, decodes receipts, blocks self-sends, and maps errors", async t => {
+  assert.ok(zapper && StrKey.isValidContract(zapper.contract) && StrKey.isValidContract(zapper.usdc));
+  assert.equal(validRecipient(zapper.contract), false);
+  const faucet = contractCall(user, { method: "faucet_usdc", amount: 100_000_000n });
+  assert.equal(faucet.id, zapper.usdc);
+  assert.equal(faucet.method, "faucet_mint");
+  assert.deepEqual(faucet.args.map(a => scValToNative(a)), [user, 100_000_000n]);
+  assert.throws(() => contractCall(user, { method: "faucet_usdc", amount: 0n }));
+
+  const deadline = 1_800_000_000n;
+  const perLeg = [275_000_000n, 125_000_000n, 60_000_000n, 40_000_000n];
+  const zapIn = contractCall(user, {
+    method: "zap_in",
+    target: "sUSD",
+    sharesOut: amount,
+    maxUsdcIn: 510_000_000n,
+    maxUsdcPerLeg: perLeg,
+    minTargetOut: amount - 1n,
+    deadline,
+    quotedUsdcIn: 500_000_000n,
+    quotedUsdcPerLeg: perLeg,
+    quotedTargetOut: amount,
+    slippageBps: 50,
+  });
+  assert.equal(zapIn.id, zapper.contract);
+  assert.deepEqual(zapIn.args.map(a => scValToNative(a)), [user, 2, amount, 510_000_000n, perLeg, amount - 1n, deadline]);
+  assert.equal(zapIn.args[1].type, "scvU32");
+  assert.equal(zapIn.args[6].type, "scvU64");
+
+  const zapOut = contractCall(user, {
+    method: "zap_out",
+    source: "xBASKET",
+    amountIn: amount,
+    minUsdcOut: 490_000_000n,
+    minUsdcPerLeg: perLeg,
+    deadline,
+    quotedUsdcOut: 500_000_000n,
+    quotedUsdcPerLeg: perLeg,
+    slippageBps: 50,
+  });
+  assert.equal(zapOut.id, zapper.contract);
+  assert.deepEqual(zapOut.args.map(a => scValToNative(a)), [user, 3, amount, 490_000_000n, perLeg, deadline]);
+  assert.equal(zapOut.args[1].type, "scvU32");
+  assert.equal(zapOut.args[5].type, "scvU64");
+
+  assert.match(simulationError(zapper.contract, "Error(Contract, #9)").message, /expired/i);
+  assert.match(simulationError(zapper.contract, "Error(Contract, #11)").message, /slippage/i);
+  assert.match(simulationError(zapper.contract, "Error(Contract, #12)").message, /fewer tokens/i);
+
+  let raw;
+  t.mock.method(rpc, "getTransaction", async () => ({ status: "SUCCESS", ledger: 401, returnValue: raw }));
+  raw = nativeToScVal({
+    usdc_spent: integer(500_285_339n),
+    usdc_refunded: integer(11_005_706n),
+    target_out: integer(500_000_000_000_000n),
+    usdc_per_leg: perLeg.map(integer),
+  });
+  const inReceipt = await checkReceipt("zapin", "zap_in");
+  assert.deepEqual(inReceipt.zap, {
+    kind: "in",
+    usdc: "500285339",
+    refunded: "11005706",
+    targetOut: "500000000000000",
+    perLeg: perLeg.map(String),
+  });
+  raw = nativeToScVal({
+    usdc_out: integer(499_725_127n),
+    usdc_per_leg: perLeg.map(integer),
+  });
+  const outReceipt = await checkReceipt("zapout", "zap_out");
+  assert.deepEqual(outReceipt.zap, {
+    kind: "out",
+    usdc: "499725127",
+    perLeg: perLeg.map(String),
+  });
 });

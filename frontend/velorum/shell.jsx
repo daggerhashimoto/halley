@@ -85,8 +85,6 @@ export function Footer({ ledger, refresh, disabled, refreshing, stale }) {
         <span className="foot-network">Stellar</span>
         <span className="foot-dot" />
         Testnet
-        <span className="foot-dot" />
-        Test tokens only
       </span>
       <div className="meridian" aria-hidden="true">
         <i />

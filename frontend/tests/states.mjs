@@ -6,7 +6,7 @@ import { mkdir } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
 import { Keypair, nativeToScVal, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
-import { activeWalletKey, assets, contracts, networkPassphrase, rpcUrl, v2 } from "../lib/model.ts";
+import { activeWalletKey, assets, contracts, networkPassphrase, rpcUrl, riskSplit } from "../lib/model.ts";
 import { address, integer } from "../lib/rpc.ts";
 import { readProtocol, readRisk } from "../lib/read.ts";
 import { assetsFor, DOLLAR, ONE_SHARE } from "../lib/units.ts";
@@ -45,7 +45,7 @@ try {
   const holdings = new Map();
   let paused = false;
   let openPool;
-  const ids = [contracts.elasticVault, contracts.weUsd, v2.trancheVault, v2.xBasket, ...Object.values(contracts.tokens)];
+  const ids = [contracts.elasticVault, contracts.weUsd, riskSplit.trancheVault, riskSplit.xBasket, ...Object.values(contracts.tokens)];
   const changed = new Set(["valuation_status", "snapshot_info", "mint_paused", "pending_snapshot", "claim_of"]);
   const u32 = n => nativeToScVal(n, { type: "u32" });
   await page.route(rpcUrl + "/**", async route => {
@@ -346,8 +346,8 @@ try {
   await escape();
   await btn("Continue with xBASKET").waitFor();
   holdings.set(contracts.weUsd, { balance: 12n * ONE_SHARE + 2345678901234n });
-  holdings.set(v2.trancheVault, { balance: 6n * DOLLAR, shares_of: 6n * ONE_SHARE + 1n });
-  holdings.set(v2.xBasket, { balance: 2n * ONE_SHARE + 1n });
+  holdings.set(riskSplit.trancheVault, { balance: 6n * DOLLAR, shares_of: 6n * ONE_SHARE + 1n });
+  holdings.set(riskSplit.xBasket, { balance: 2n * ONE_SHARE + 1n });
   await refresh();
   await btn("Continue with xBASKET").click();
   await amount.fill("15");
@@ -484,8 +484,8 @@ try {
   const senior = 6n * ONE_SHARE + 1n;
   holdings.set(contracts.elasticVault, { balance: assetsFor(22n * ONE_SHARE, vault), shares_of: 22n * ONE_SHARE });
   holdings.set(contracts.weUsd, { balance: 12n * ONE_SHARE + 2345678901234n });
-  holdings.set(v2.trancheVault, { balance: senior * pool.eff_senior_nav_usd / pool.total_senior_shares, shares_of: senior });
-  holdings.set(v2.xBasket, { balance: 2n * ONE_SHARE + 1n });
+  holdings.set(riskSplit.trancheVault, { balance: senior * pool.eff_senior_nav_usd / pool.total_senior_shares, shares_of: senior });
+  holdings.set(riskSplit.xBasket, { balance: 2n * ONE_SHARE + 1n });
   holdings.set(contracts.tokens.XAUM, { balance: 100_000_000n });
   claim = 1_234_567_800_000_000_000n;
   await refresh();
@@ -565,20 +565,21 @@ try {
   claim = 0n;
   await refresh();
   await open("Portfolio");
-  await btn("Send").click();
-  const unit = name => page.getByRole("radio", { name, exact: true });
-  await page.getByLabel("You send", { exact: true }).waitFor();
-  assert.ok(await unit("weUSD").isChecked(), "default to weUSD when there is no eUSD to send");
-  await btn("Max").click();
-  assert.equal(await amount.inputValue(), "5");
-  await audit("wrapped-only-send");
-  await unit("eUSD").check();
-  await refresh();
-  assert.ok(await unit("eUSD").isChecked(), "keep an explicit unit choice after a balance refresh");
+  await position("weUSD").waitFor();
+  assert.equal(await btn("Send").count(), 0);
+  await audit("wrapped-only-portfolio");
+  await open("Overview");
+  assert.equal(await page.getByRole("tab", { name: "Send" }).count(), 0);
+  await page.getByRole("tab", { name: "Redeem" }).click();
   await btn("Unwrap weUSD").click();
   await page.getByLabel("You unwrap", { exact: true }).waitFor();
+  await btn("Max").click();
+  assert.equal(await amount.inputValue(), "5");
+  await refresh();
+  assert.equal(await amount.inputValue(), "5");
+  await audit("wrapped-only-unwrap");
   assert.deepEqual(errors, []);
-  console.log("Wrapped-only transfer and manual token selection passed. No transactions submitted.");
+  console.log("Wrapped-only redemption guides the user to unwrap. No transactions submitted.");
 } finally {
   await browser.close();
 }

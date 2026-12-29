@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#a6c7f3">
+  <g transform="translate(50 50) scale(0.89) translate(-50 -50)">
+    <path stroke="#a6c7f3" fill="none" stroke-width="6" d="M36 12A41 41 0 0 0 36 88M64 12A41 41 0 0 1 64 88"/>
+    <path stroke="#a6c7f3" fill="none" stroke-width="7" d="M64 40C64 24 36 25 36 40C36 53 65 46 65 61C65 75 35 76 35 60M50 20V30M50 71V81"/>
+  </g>
+</svg>

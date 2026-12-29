@@ -1,13 +1,12 @@
 import { useEffect, useId, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { Token, Coin as Medal, Star } from "@/velorum/marks";
+import { Token, Coin as Medal, TokenArt } from "@/velorum/marks";
 import { NoiseBackground } from "@/velorum/components/ui/stock";
 import { GlowingEffect } from "@/velorum/components/ui/atelier";
-import { explorer, symbols, type SymbolName, type Protocol } from "@/lib/model";
+import { explorer, type SymbolName, type Protocol } from "@/lib/model";
 import { shortId } from "@/lib/units";
 
 const paths = {
   edit: "M14 7l3 3M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 5Z",
-  shield: "M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3ZM8.5 11.5l2.3 2.3 4.8-5",
   wallet: "M19 8V5a1 1 0 0 0-1.2-1L5 6.3A2.4 2.4 0 0 0 3 8.7V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H5.5M21 12h-4a2 2 0 0 0 0 4h4M17.5 14h.1",
   history: "M3.5 11a8.7 8.7 0 1 1 2.1 7M3.5 5.7v5.4h5.3M12 7.5V12l3 2",
   arrow: "M4 12h15m-6-6 6 6-6 6",
@@ -24,7 +23,6 @@ const paths = {
   copy: "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2",
   caution: "M12 9v4m0 3h.01M10.4 4.7 2.7 18a1.8 1.8 0 0 0 1.6 2.6h15.4a1.8 1.8 0 0 0 1.6-2.6L13.6 4.7a1.85 1.85 0 0 0-3.2 0Z",
   faucet: "M3 9h5c1-2 5-2 6 0h2a5 5 0 0 1 5 5v1h-5v-1a1 1 0 0 0-1-1h-1c-1 2-5 2-6 0H3M3 6v10m8-9V4M7 4h8m3.5 13.6c-.5.9-1.4 1.5-1.4 2.4a1.4 1.4 0 0 0 2.8 0c0-.9-.9-1.5-1.4-2.4Z",
-  send: "m3 11 18-8-8 18-2-8-8-2Zm8 2L21 3",
   star: "M4 12a8 8 0 0 1 14.6-4.5M20 12a8 8 0 0 1-14.6 4.5M2 13 22 3M2 21 22 11",
   pulse: "M2 12h5l3-9 4 18 3-9h5",
   up: "m3 17 6-6 4 4 8-9m-6 0h6v6",
@@ -37,22 +35,25 @@ const paths = {
   plus: "M5 12h14M12 5v14",
   minus: "M5 12h14",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3.5 2",
+  zap: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof paths; size?: number; className?: string }) {
   return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET"; size?: number }) {
+export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC"; size?: number }) {
   if (symbol === "sUSD" || symbol === "sUSD shares" || symbol === "xBASKET") {
-    const senior = symbol !== "xBASKET";
-    return <span className={"tranche-coin " + (senior ? "senior" : "junior")}
+    const token = symbol === "sUSD shares" ? "sUSD" : symbol;
+    return <span className="tranche-coin" data-token={token}
       style={{ width: size, height: size }} aria-hidden="true">
-      {senior ? <Icon name="shield" size={Math.round(size * 0.62)} /> : <Star size={Math.round(size * 0.68)} />}
+      <TokenArt symbol={token} />
     </span>;
   }
-  const index = symbols.indexOf(symbol as SymbolName);
-  return index >= 0 ? <Token index={index} size={size} /> : <Medal wrapped={symbol === "weUSD"} size={size} />;
+  if (symbol === "eUSD" || symbol === "Shares" || symbol === "weUSD") {
+    return <Medal wrapped={symbol === "weUSD"} size={size} />;
+  }
+  return <Token symbol={symbol} size={size} />;
 }
 
 export function Ticket({ title, children }: { title: string; children: ReactNode }) {

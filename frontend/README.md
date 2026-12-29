@@ -15,9 +15,9 @@ pnpm build && pnpm start  # production build
 
 If file watching fails, use `WATCHPACK_POLLING=1200 pnpm dev --webpack`.
 
-To use the app, connect the demo wallet or [Varial](https://stellar.org/blog/foundation-news/freighter-is-now-varial)
-(formerly Freighter) set to Test Net, then choose **Get starter basket**. The demo wallet keeps its
-key unencrypted in the browser and is for test tokens only.
+To use the app, connect the browser wallet or [Varial](https://stellar.org/blog/foundation-news/freighter-is-now-varial)
+(formerly Freighter) set to Test Net, then choose **Get starter basket**. The browser wallet keeps
+its key unencrypted in the browser and is for test tokens only.
 
 ## Test
 
@@ -68,7 +68,8 @@ new contracts.
 make build-wasm-root
 node frontend/scripts/deploy-all-weather.mjs --deploy
 bash scripts/deploy-tranches-testnet.sh
-node frontend/scripts/deploy-all-weather.mjs --config   # prints the client config
+node frontend/scripts/deploy-all-weather.mjs --config   # save as frontend/lib/testnet.json
+bash scripts/deploy-zapper-testnet.sh                   # adds zap to both files
 ```
 
 If vault creation was interrupted, check the pending file and add `--resume`.
@@ -77,6 +78,7 @@ If vault creation was interrupted, check the pending file and add `--resume`.
 
 - `lib/testnet.json`: contract addresses, generated from the [manifest](../deployments/all-weather-testnet.json)
 - `lib/read.ts`: contract reads, refreshed every 30 seconds
+- `lib/zapper.ts`: USDC zap quotes and limits
 - `lib/transactions.ts`: simulate, sign, submit once, then check the result by hash
 - `lib/units.ts`: integer arithmetic that matches the contracts
 - `lib/simulation.ts`, `lib/risk.ts`: local estimates; order minimums always come from a contract quote
@@ -91,3 +93,10 @@ xBASKET redemptions pause. Minting and redeeming eUSD, and redeeming sUSD, still
 To clear the hold, sync again once prices are back within the limits, or after at least 15 minutes
 with fresh prices within 2% of the held ones. Nothing happens on a timer. The limits are 3% for
 deJAAA, 2% for deJTRSY, 5% for CETES, 10% for XAUM and 15% for the whole basket.
+
+## Token marks
+
+The marks in `public/tokens/velorum/` are drawn for Velorum. deJAAA and deJTRSY follow
+[Centrifuge](https://centrifuge.io/.well-known/stellar.toml), CETES
+[Etherfuse](https://static.etherfuse.com/stablebond/spl-cetes.png), XAUM
+[Matrixdock](https://www.matrixdock.com/xaum) and USDC [Circle](https://www.circle.com/usdc-icon).

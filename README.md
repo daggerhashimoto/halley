@@ -16,6 +16,9 @@ eUSD follows the value of the basket, up and down, rather than a fixed dollar pr
 losses reach sUSD only after xBASKET is used up. xBASKET can be redeemed while the pool is above
 115% coverage and prices are live.
 
+**Zap** does it in one transaction with USDC: it buys the basket and mints any of the four tokens, or
+redeems them back to USDC.
+
 ## How it works
 
 - **Minting and redeeming don't use prices.** You deposit or receive your share of each asset in the pool, so prices never move assets between holders.
@@ -36,6 +39,7 @@ simulated prices.
 | weUSD | [`CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU`](https://stellar.expert/explorer/testnet/contract/CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU) |
 | sUSD and pool | [`CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ`](https://stellar.expert/explorer/testnet/contract/CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ) |
 | xBASKET | [`CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP`](https://stellar.expert/explorer/testnet/contract/CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP) |
+| Zap | [`CAGUVJIF3WX3KPCFBEU6UTBOV2IYFAKYPKJ4ZWEFLUQJW22DGHG6XCZN`](https://stellar.expert/explorer/testnet/contract/CAGUVJIF3WX3KPCFBEU6UTBOV2IYFAKYPKJ4ZWEFLUQJW22DGHG6XCZN) |
 
 The [manifest](deployments/all-weather-testnet.json) has the rest.
 
@@ -48,7 +52,7 @@ cd frontend && pnpm install && pnpm dev             # app at localhost:3000
 cd proofs && ./check.sh                             # Lean proofs
 ```
 
-- `contracts/`: the vault, wrapper, sUSD/xBASKET pool and Testnet mocks
+- `contracts/`: the vault, wrapper, sUSD/xBASKET pool, zapper and Testnet mocks
 - `adapters/`: the Pyth price adapter, on its own SDK version
 - [`frontend/`](frontend/README.md): the web app
 - [`proofs/`](proofs/README.md): the Lean proofs

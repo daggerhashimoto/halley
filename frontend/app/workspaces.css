@@ -2,16 +2,6 @@
   --senior: #f6d196;
   --junior: #99bcff;
 }
-.tranche-coin {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 18%, color-mix(in srgb, currentColor 30%, #0e1629), #10172b 65%);
-  box-shadow: inset 0 0 0 1px currentColor, inset 0 2px 3px #fff3, 0 4px 7px #0004;
-}
-.tranche-coin.senior { color: var(--senior); }
-.tranche-coin.junior { color: var(--junior); }
 .orrery {
   position: absolute;
   top: 47%;
@@ -49,8 +39,6 @@
   filter: drop-shadow(1px 8px 9px #04081a9e);
 }
 .twin-coins > :last-child { width: 50% !important; right: 0; bottom: 0; }
-.twin-coins .tranche-coin { background-color: #0c1222; }
-.twin-coins .tranche-coin svg { width: 64%; height: 64%; }
 .ledger-section { border-top: 1px solid var(--rule); padding-top: clamp(20px,2vw,32px); }
 .ledger-section .table-heading { margin: 0 0 11px; }
 .more { margin-top: 16px; font-size: 14px; }

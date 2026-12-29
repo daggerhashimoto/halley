@@ -164,7 +164,6 @@
 .wrap-guide strong { font-size: clamp(22px, 4cqw, 30px); color: var(--ink); margin-top: 9px; line-height: 1.1; }
 .wrap-guide p, .wrap-guide > div > svg { color: var(--accent); }
 .wrap-guide .medal { width: clamp(74px, 17cqw, 122px); height: auto; aspect-ratio: 1; }
-.wrap-guide .latch, .map-node .latch { width: 28%; height: 28%; }
 @container (max-width: 525px) {
   .portfolio-top .actions { gap: 6px; flex: 1 0 100%; }
   .portfolio-top + .value-parts:has(span) { margin-top: 12px; }
@@ -244,7 +243,6 @@
 }
 .token-steps strong { font-size: clamp(21px, 1.75vw, 27px); line-height: 1.25; display: block; }
 .token-steps span:not(.medal, .tranche-coin) { color: var(--ink2); font-size: 15px; }
-.token-steps .latch { color: var(--paper)!important; }
 .approval-note { border-top: 1px solid var(--rule); padding-top: 17px; color: var(--ink2); line-height: 1.5; }
 .approval-note + .pause-note { margin-top: 12px; }
 .entry-path .token-steps i { width: 54px; height: 54px; }
@@ -270,13 +268,15 @@ dialog:has(.token-map) .section-title h2 { font-size: clamp(26px, 3vw, 46px); }
   width: var(--size)!important; height: var(--size)!important; filter: drop-shadow(0 10px 13px #01040faa);
 }
 .map-node .tranche-coin { width: calc(var(--size) * .7)!important; height: calc(var(--size) * .7)!important; }
-.map-node .tranche-coin svg { width: 68%; height: 68%; }
 .map-node strong { display: block; font: 535 clamp(22px,2vw,32px)/1.15 var(--face); }
 .map-node > div:last-child { min-height: 86px; }
 .map-node > div:last-child > span { display: block; color: var(--ink2); font-size: clamp(14px,1.15vw,18px); }
 .map-node small { display: inline-flex; gap: 4px; color: var(--accent); align-items: center; margin-top: 4px; }
-.map-basket { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 3px; height: var(--size); width: var(--size); }
-.map-basket .token { width: 31%!important; height: 31%!important; margin: -2px; }
+.map-basket {
+  display: flex; flex-wrap: wrap; place-content: center; gap: 6%;
+  width: var(--size); height: var(--size); --mark-size: 39%;
+}
+.map-basket .token { width: var(--mark-size)!important; height: var(--mark-size)!important; }
 .map-caption { display: none; }
 .map-options { display: grid; align-items: center; gap: 12px; }
 .map-options em { color: var(--accent); font: italic 24px var(--face); }

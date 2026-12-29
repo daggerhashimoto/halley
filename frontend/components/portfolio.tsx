@@ -58,7 +58,7 @@ export function StarterBasket({ context }: { context: TradeContext }) {
   const amounts = valid ? vault.pack.map(n => n * BigInt(count)) : undefined;
   return <>
     <div className="line ticket-heading"><h2>Starter basket</h2><Icon name="faucet" size={26} /></div>
-    <p className="help">Each pack contains the test tokens you need to mint eUSD.</p>
+    <p className="help">Each pack includes all {symbols.length} tokens you need to mint eUSD.</p>
     <div className="stepper"><label htmlFor="pack-count">Basket packs</label>
       <span>
         <button className="icon-button" aria-label="Remove pack" disabled={count <= 1 || busy}
@@ -78,7 +78,7 @@ export function StarterBasket({ context }: { context: TradeContext }) {
         "Get " + count + (count === 1 ? " basket pack" : " basket packs"))}>
       Get starter basket <Icon name="arrow" />
     </Primary> : <Primary onClick={connect}>Connect wallet <Icon name="wallet" /></Primary>}
-    <p className="ticket-note">Test tokens only · Last accepted prices</p>
+    <p className="ticket-note">Based on the vault’s last accepted prices</p>
   </>;
 }
 
@@ -95,7 +95,7 @@ function BasketInventory({ context, select }: { context: TradeContext; select: (
     <Primary disabled={!capacity.amount || vault.mintPaused} onClick={() => select("mint")}>
       {vault.mintPaused ? "Minting paused" : "Mint eUSD"}<Icon name="arrow" />
     </Primary>
-    <button className="link more-link" onClick={() => select("starter")}>Get more test tokens <Icon name="faucet" /></button>
+    <button className="link more-link" onClick={() => select("starter")}>Get more basket tokens <Icon name="faucet" /></button>
   </>;
 }
 
@@ -238,7 +238,6 @@ export function Portfolio({ context, trade, risk, activity }: {
           <div className="position-value" aria-live="polite">{values ? dollarValue(values.total) :
             <small>{failed || context.loadError ? "Total unavailable" : "Reading your positions…"}</small>}</div>
           <div className="actions">
-            {!!(balances?.eusd || balances?.wrapped) && <button onClick={() => trade("Send")}><Icon name="send" /> Send</button>}
             <button onClick={activity}><Icon name="history" />Activity</button>
           </div>
         </div>
@@ -249,7 +248,7 @@ export function Portfolio({ context, trade, risk, activity }: {
             <span>To claim <b>{dollarValue(values.claims)}</b></span>
           </> : !hasPositions && <p>{capacity?.amount ? "You hold every asset needed to mint eUSD." :
             collateral ? "You need each basket token in the reserve proportions to mint eUSD." :
-              "Get a free starter basket to try Velorum on Testnet."}</p>}
+              "Get a starter basket to mint your first eUSD."}</p>}
         </div>}
       </> : <p className="intro-copy">Connect your wallet to see your balances and manage your positions.</p>}
 
@@ -270,7 +269,7 @@ export function Portfolio({ context, trade, risk, activity }: {
 
       {hasPositions && <div className="portfolio-links">
         <button className="link" onClick={() => select(capacity?.amount ? "mint" : "starter")}>
-          {capacity?.amount ? "Mint eUSD" : "Get test tokens"} <Icon name="arrow" />
+          {capacity?.amount ? "Mint eUSD" : "Get basket tokens"} <Icon name="arrow" />
         </button>
         <button className="link" onClick={compare}>Compare risks <Icon name="right" /></button>
         {map}
@@ -304,8 +303,8 @@ export function Portfolio({ context, trade, risk, activity }: {
           active === "mint" ? <>
             <h2>Preview a mint</h2>
             <MintPreview context={guided} total={values?.total} faucet={() => select("starter")} />
-            <p className="ticket-note">Estimate at the last accepted prices · Test tokens only</p>
-            <button className="link more-link" onClick={() => select("starter")}>Get more test tokens <Icon name="faucet" /></button>
+            <p className="ticket-note">Estimate based on the vault’s last accepted prices</p>
+            <button className="link more-link" onClick={() => select("starter")}>Get more basket tokens <Icon name="faucet" /></button>
           </> : active === "starter" ? <>
             {starter}
             {!!collateral && <button className="link more-link" onClick={() => select("basket")}>View my basket <Icon name="right" /></button>}

@@ -26,25 +26,14 @@
 }
 .pool-source::before {
   content: ""; position: absolute; inset: -53% -116%; z-index: -1;
-  background: var(--galaxy) center / cover no-repeat;
+  background: radial-gradient(circle closest-side, var(--paper) 13%, transparent 74%),
+    var(--galaxy) center / cover no-repeat;
   mask-image: radial-gradient(ellipse closest-side, black 22%, transparent);
   opacity: .66;
-}
-.pool-orbit {
-  position: absolute; width: 172%; height: 63%; border-radius: 50%;
-  transform: rotate(-14deg); border: 1px solid #f7d39378;
-}
-.pool-orbit svg {
-  color: #fff0d0; position: absolute; left: 11.5%; top: 17%;
-  transform: translate(-50%, -50%) rotate(14deg); filter: drop-shadow(0 0 5px #ffbd6b);
 }
 .pool-source .medal {
   width: var(--orb); height: var(--orb);
   filter: drop-shadow(0 3px 9px #020512b8);
-}
-.pool-source .latch {
-  width: 32%; height: 32%; bottom: 4%; right: 0;
-  color: #ffda9c; background: #192136; box-shadow: 0 0 0 1px #ffdeaa, 0 2px 8px #0e1019;
 }
 .pool-name {
   position: absolute; left: calc(100% + 2.7cqw); white-space: nowrap;
@@ -79,16 +68,11 @@
 .position-paths p { font-size: clamp(16px,2.52cqw,19px); color: var(--ink2); line-height: 1.46; margin-top: 5px; text-wrap: pretty; }
 .position-map .tranche-coin {
   width: var(--medal-size) !important; height: var(--medal-size) !important;
-  box-shadow: 0 0 0 1px var(--tone), 0 0 0 3px #10182a, 0 0 0 4px color-mix(in srgb, var(--tone) 60%, transparent),
-    inset 0 3px 7px #fff3, 0 0 25px color-mix(in srgb, var(--tone) 20%, transparent);
   transition: filter .22s;
 }
-.position-map .tranche-coin svg { width: 63%; height: 63%; filter: drop-shadow(0 2px 6px #0007); }
 .position-paths button > span:last-child svg { opacity: .7; transition: transform .2s; }
-.position-paths button:is(:hover,:focus-visible,[aria-pressed=true]) .tranche-coin { filter: brightness(1.28); }
+.position-paths button:is(:hover,:focus-visible,[aria-pressed=true]) .tranche-coin { filter: brightness(1.1); }
 .position-paths button:is(:hover,:focus-visible) > span:last-child svg { transform: translateX(3px); opacity: 1; }
-.position-map[data-selected=sUSD] [data-symbol=xBASKET] .tranche-coin,
-.position-map[data-selected=xBASKET] [data-symbol=sUSD] .tranche-coin { box-shadow: inset 0 0 0 1px currentColor; }
 .position-guide .lesson-links {
   border-top: 1px solid var(--rule); padding-top: 11px; margin-top: clamp(18px,3.6cqw,30px);
   gap: 2px 28px;
@@ -254,7 +238,6 @@
   .notice.risk-notice { padding: 10px; margin-top: 12px; line-height: 1.4; }
   .order-heading { gap: 10px; }
   .order-heading .tranche-coin { width: 38px!important; height: 38px!important; }
-  .order-heading .tranche-coin svg { width: 66%; height: 66%; }
   .risk-task .order-heading h2 { font-size: clamp(21px, 6.2vw, 30px); }
   .order-heading p { font-size: 14px; }
   .risk:not(.ordering) .risk-task, .risk.ordering .risk-meta { display: none; }

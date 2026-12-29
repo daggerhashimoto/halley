@@ -1,6 +1,6 @@
 import { inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
 import {
-  assets, contracts, v2, type TrancheMethod, feeds, epochs, outcomes, symbols, valuations, type Balances, type BasketRow,
+  assets, contracts, riskSplit, zapper, type TrancheMethod, feeds, epochs, outcomes, symbols, valuations, type Balances, type BasketRow,
   type Outcome, type Pending, type Protocol, type Rebase, type Snapshot,
 } from "./model.ts";
 import { address, CoverageError, integer, oracleAsset, publicSimulation, read, value } from "./rpc.ts";
@@ -55,16 +55,17 @@ export async function readProtocol(retry = true): Promise<Protocol> {
 
 export async function readBalances(user: string): Promise<Balances> {
   const owner = address(user);
-  const [eusd, shares, wrapper, collateral, claims] = await Promise.all([
+  const [eusd, shares, wrapper, usdc, collateral, claims] = await Promise.all([
     value<bigint>(vault, "balance", owner),
     value<bigint>(vault, "shares_of", owner),
     value<bigint>(weUsd, "balance", owner).then(async wrapped => ({
       wrapped, underlying: await value<bigint>(weUsd, "convert_to_assets", integer(wrapped)),
     })),
+    zapper ? value<bigint>(zapper.usdc, "balance", owner) : Promise.resolve(undefined),
     Promise.all(symbols.map(sym => value<bigint>(tokens[sym], "balance", owner))),
     Promise.all(symbols.map(sym => value<bigint>(vault, "claim_of", owner, address(tokens[sym])))),
   ]);
-  return { address: user, eusd, shares, ...wrapper, collateral, claims };
+  return { address: user, eusd, shares, ...wrapper, usdc, collateral, claims };
 }
 
 export async function preview(mode: "mint" | "redeem", shares: bigint) {
@@ -144,7 +145,7 @@ export type TrancheState = {
 };
 
 export async function readRisk(user?: string) {
-  const { trancheVault, xBasket } = v2;
+  const { trancheVault, xBasket } = riskSplit;
   const [state, account] = await Promise.all([
     read<TrancheState>(trancheVault, "tranche_state"),
     user ? Promise.all([
@@ -162,7 +163,7 @@ export async function readRisk(user?: string) {
 }
 
 export async function previewRisk(method: TrancheMethod, amount: bigint) {
-  const output = await value<bigint>(v2.trancheVault, "preview_" + method, integer(amount));
+  const output = await value<bigint>(riskSplit.trancheVault, "preview_" + method, integer(amount));
   if (typeof output !== "bigint" || output <= 0n) throw new Error("No positive output for this trade.");
   return output;
 }
@@ -181,7 +182,7 @@ export async function quoteRisk(method: TrancheMethod, amount: bigint) {
 }
 
 export async function previewEpoch() {
-  const preview = await value<{ outcome: number; senior_nav_usd: bigint }>(v2.trancheVault, "preview_sync_epoch");
+  const preview = await value<{ outcome: number; senior_nav_usd: bigint }>(riskSplit.trancheVault, "preview_sync_epoch");
   if (!epochs[preview.outcome] || typeof preview.senior_nav_usd !== "bigint") {
     throw new Error("The vault returned an unknown epoch outcome.");
   }

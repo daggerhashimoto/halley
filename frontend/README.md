@@ -34,7 +34,6 @@ Browser tests need a running app at `APP_URL`, and `pnpm exec playwright install
 pnpm test:ui         # layout, keyboard and accessibility; add webkit or firefox
 pnpm test:states     # claims, price holds, stale quotes; add webkit or firefox
 pnpm test:recovery   # failed reads and blocked storage
-pnpm test:legacy     # switching between deployments
 ```
 
 None of these sign anything. This one does, with throwaway wallets and test tokens:
@@ -72,8 +71,7 @@ STELLAR_MANIFEST="$PWD/deployments/all-weather-testnet.json" bash scripts/deploy
 node frontend/scripts/deploy-all-weather.mjs --config   # prints the client config
 ```
 
-If vault creation was interrupted, check the pending file and add `--resume`. Keep the old manifest
-so existing wallets can still reach their balances.
+If vault creation was interrupted, check the pending file and add `--resume`.
 
 ## Code
 

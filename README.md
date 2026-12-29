@@ -37,8 +37,7 @@ simulated prices.
 | sUSD and pool | [`CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ`](https://stellar.expert/explorer/testnet/contract/CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ) |
 | xBASKET | [`CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP`](https://stellar.expert/explorer/testnet/contract/CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP) |
 
-The [manifest](deployments/all-weather-testnet.json) has the rest. The [original deployment](deployments/testnet.json)
-is still reachable from the [legacy portfolio](https://velorum.0ai.run/legacy#portfolio).
+The [manifest](deployments/all-weather-testnet.json) has the rest.
 
 ## Development
 

@@ -1,7 +1,7 @@
 # Velorum proofs
 
-Lean 4 proofs about the contracts' accounting: eUSD and weUSD (V1), and the pool that splits weUSD
-into sUSD and xBASKET (V2).
+Lean 4 proofs about the contracts' accounting: eUSD, weUSD, and the pool that splits weUSD
+into sUSD and xBASKET.
 
 ```sh
 ./check.sh             # checks everything, about a minute

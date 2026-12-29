@@ -1,9 +1,10 @@
-import Elastic.Tranche.Model
+import Elastic.Tranche.Checked
 /-!
 # Does the V2 model match the contracts?
 
 `Elastic.Tranche.Recorded` holds recorded executions of the Rust contracts, refused calls
-included. Each is replayed here against `Elastic/Tranche/Model.lean`.
+included. Each is replayed here against `Elastic/Tranche/Model.lean` and, for overflow, against
+`Elastic/Tranche/Checked.lean`.
 -/
 namespace Elastic.Tranche
 
@@ -55,7 +56,7 @@ inductive Refusal where
   | invalidAmount | invalidRecipient | insufficientBalance | insufficientShares
   | underlyingValuationNotLive | collateralRatioTooLow | seniorInsolvent | juniorInsolvent
   | zeroOutput | zeroNav | seniorYieldOwed
-  /-- Not modelled, so not compared. -/
+  /-- Only `tryStep` knows this one. -/
   | mathOverflow
 deriving DecidableEq
 
@@ -105,6 +106,13 @@ def Call.toOp (s : State) : Call → Option Op
   | .redeemAmount u a to => s.redeemAmountOp u a to
   | .redeemAll u to => some (.redeemSenior u (s.susd u) to)
   | .transfer u to a | .transferFrom _ u to a => s.transferAmountOp u to a
+  | .transferAll u to => some (.transferSenior u to (s.susd u))
+
+def Call.tryOp (s : State) : Call → Option Op
+  | .op o => some o
+  | .redeemAmount u a to => s.tryRedeemAmountOp u a to
+  | .redeemAll u to => some (.redeemSenior u (s.susd u) to)
+  | .transfer u to a | .transferFrom _ u to a => s.tryTransferAmountOp u to a
   | .transferAll u to => some (.transferSenior u to (s.susd u))
 
 /-- What a successful call returns, read off the states around it. -/
@@ -232,18 +240,23 @@ structure Recording where
 
 /-- From each recorded state, the model accepts exactly the calls the contracts accept, and gives
 the recorded reply and the next recorded state. It refuses the others for the same reason: the
-contracts' error is that of the first guard that fails. -/
+contracts' error is that of the first guard that fails. With checked arithmetic it also refuses the
+calls that overflow in the contracts, which it accepts without, and it does the same otherwise. -/
 def agrees (c : Config) : Obs → List (Call × Reply × Obs) → Bool
   | _, [] => true
   | o, (call, reply, next) :: rest =>
     let s := o.state
     let same := match reply, (call.toOp s).bind (step c s) with
-      | .refused .mathOverflow, _ => next == o
+      | .refused .mathOverflow, unchecked => next == o && unchecked.isSome
       | .refused why, none => next == o && (call.refusals c s).head? == some why
       | .refused _, some _ | _, none => false
       | _, some s' =>
         s'.observe == next && call.returns s s' == reply && (call.refusals c s).isEmpty
-    same && agrees c next rest
+    let checked := match reply, (call.tryOp s).bind (tryStep c s) with
+      | .refused _, none => true
+      | .refused _, some _ | _, none => false
+      | _, some s' => s'.observe == next
+    same && checked && agrees c next rest
 
 def Recording.matches (r : Recording) : Bool :=
   r.launch.matches && agrees r.launch.config r.launch.start r.calls

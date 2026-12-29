@@ -210,22 +210,55 @@ theorem redeemJunior_refused {c : Config} {s : State} (hm : 0 < s.mark)
   have := Nat.mul_le_mul_right minCrBps (Nat.le_add_right s.nav s.owed)
   omega
 
+/-- At exactly 135% too, if the collateral is worth a whole number of stroops. (A fraction of one
+can be just enough for a payment of a stroop.) -/
+theorem redeemJunior_refused_at_the_limit {c : Config} {s : State} (hm : 0 < s.mark)
+    (hcr : s.total * bpsDenominator = s.nav * minCrBps)
+    (hwhole : s.total * s.eusdShares = s.weusd * s.eusdNav) (htotal : 0 < s.total)
+    (u k to : Nat) : step c s (.redeemJunior u k to) = none := by
+  have hset : s.settle 0 = s := by
+    rcases settle_spec hm 0 with h | ⟨hnav, _, _, _, hroom⟩
+    · exact h
+    · rw [usd_zero, Nat.add_zero] at hroom
+      simp only [minCrBps, bpsDenominator] at *; omega
+  simp only [step, State.redeemJunior, hset]
+  refine ite_eq_right fun h => ?_
+  obtain ⟨_, _, _, _, _, _, _, hout, hratio⟩ := h
+  generalize s.weusdFor _ = out at hout hratio
+  have hle := Nat.mul_le_mul_right minCrBps (Nat.le_add_right s.nav s.owed)
+  have hge : s.total ≤ s.usd (s.weusd - out) := by
+    simp only [minCrBps, bpsDenominator] at *; omega
+  have hback : s.usd (s.weusd - out) * s.eusdShares ≤ (s.weusd - out) * s.eusdNav :=
+    floor_mul_le _ _ _
+  have hS : 0 < s.eusdShares := Nat.pos_of_ne_zero fun h0 => by
+    simp [State.total, State.usd, mulDivFloor, h0] at htotal
+  have hWN : 0 < s.weusd * s.eusdNav := hwhole ▸ Nat.mul_pos htotal hS
+  have hlt : (s.weusd - out) * s.eusdNav < s.weusd * s.eusdNav :=
+    Nat.mul_lt_mul_of_pos_right (Nat.sub_lt (Nat.pos_of_mul_pos_right hWN) (by omega))
+      (Nat.pos_of_mul_pos_left hWN)
+  have := Nat.mul_le_mul_right s.eusdShares hge
+  omega
+
 /-- **xBASKET cannot leave while eUSD is not `Live`**, at any collateral ratio. -/
 theorem xbasket_cannot_leave_while_eusd_is_not_live {c : Config} {s : State} (h : s.live = false)
     (u k to : Nat) : step c s (.redeemJunior u k to) = none := by
   simp [step, State.redeemJunior, h]
 
-/-- **xBASKET can be unable to leave after a small fall.** sUSD is minted down to the limit, and the
-price then falls by 1%, which leaves collateral of 133.65%. Bob's $20 of xBASKET is still worth
-$19.2285714, but `redeem_junior` refuses every amount, for everyone, while the collateral is below
-135%. sUSD can still leave. -/
+/-- **xBASKET can be unable to leave.** Alice mints sUSD down to the limit, and `redeem_junior` then
+refuses every amount, for everyone, though the price has not moved. After a fall of 1%, which leaves
+collateral of 133.65%, Bob's $20 of xBASKET is still worth $19.2285714 and still cannot leave. sUSD
+can. -/
 theorem xbasket_can_be_locked_in :
-    ∃ s, run cfg launch (downToTheLimit ++ [priceIs 9900000]) = some s ∧
+    ∃ s₀ s, run cfg launch downToTheLimit = some s₀ ∧
+      (∀ u k to, step cfg s₀ (.redeemJunior u k to) = none) ∧
+      step cfg s₀ (priceIs 9900000) = some s ∧
       s.nav = 200 * usd ∧ s.total = 2673000000 ∧ xbasketOf bob s = 192285714 ∧
       (∀ u k to, step cfg s (.redeemJunior u k to) = none) ∧
       (step cfg s (.redeemSenior alice (100 * one) alice)).isSome = true :=
-  ⟨_, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
-    redeemJunior_refused (by decide +kernel) (by decide +kernel), by decide +kernel⟩
+  ⟨_, _, rfl, redeemJunior_refused_at_the_limit (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel), rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, redeemJunior_refused (by decide +kernel) (by decide +kernel),
+    by decide +kernel⟩
 
 /-- **An sUSD exit can cost the others a stroop.** Alice redeems 1,999,999 raw shares, worth just
 under two stroops. She is paid one, but sUSD's claim falls by two, so the claim of each remaining

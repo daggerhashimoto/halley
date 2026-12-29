@@ -24,6 +24,7 @@ const REQUIRED: &[&str] = &[
     "redeem_junior: the most that leaves 135%",
     "mint_senior: refused one unit past 135%",
     "redeem_junior: refused one unit past 135%",
+    "redeem_junior: refused for a fraction of a stroop",
     "mint_senior: refused between 130% and 135%",
     "redeem_junior: refused between 130% and 135%",
     "gain paid in full by a trade",
@@ -32,10 +33,12 @@ const REQUIRED: &[&str] = &[
     "rise at exactly 135% paid by an epoch",
     "last step of a rise left unpaid by a trade",
     "last step of a rise left unpaid by an epoch",
+    "paid up to the last step",
     "mint_senior: refused for the last step of a rise",
     "gain cut to the buffer by a trade",
     "gain cut to the buffer by an epoch",
     "gain released by a deposit",
+    "xBASKET bought with a gain unpaid, which its price leaves out",
     "gain kept through an outage",
     "cut gain that rounds to nothing",
     "xBASKET left net of an owed gain",
@@ -208,6 +211,16 @@ impl Obs {
     }
     fn usd(&self, weusd: i128) -> BigInt {
         BigInt::from(weusd) * self.eusd.0 / self.eusd.1
+    }
+    /// Whether `redeem_junior` would leave 135%, were the collateral reduced by the value of what
+    /// is paid. The contract values the weUSD that remains, which can be a stroop less.
+    fn covered_by_difference(&self, xbasket: i128) -> bool {
+        let (total, claim) = (BigInt::from(self.total), self.unpaid() + self.nav);
+        if total <= claim {
+            return false;
+        }
+        let out = (&total - &claim) * xbasket / self.supply * self.weusd / self.total;
+        (total - out * self.eusd.0 / self.eusd.1) * 20 >= claim * 27
     }
 }
 
@@ -468,9 +481,9 @@ impl<'a> Run<'a> {
             if now.owes_last_step() {
                 self.count(format!("last step of a rise left unpaid by {by}"));
             }
-            // At the prices of `no_gain_is_held_back`, sUSD is owed at most the last step.
+            // Under the conditions of `no_gain_is_held_back`, sUSD is owed at most the last step.
             let (nav, price) = self.opening;
-            if price >= 2 && now.rate.max(before.mark) <= (nav - CALLS as i128) / 3 {
+            if price >= 2 && 3 * before.mark + CALLS as i128 + 1_000 <= nav {
                 assert!(now.rate <= now.mark + 1, "{name} held back a gain");
                 self.count("paid up to the last step");
             }
@@ -540,12 +553,20 @@ impl<'a> Run<'a> {
         let stuck = self.now.owed()
             && flat(self.vault.try_preview_sync_epoch())
                 .is_ok_and(|next| next.outcome == EpochOutcome::Buffered);
-        let mark = self.now.mark;
+        let before = self.now.clone();
         let result = flat(self.vault.try_mint_junior(&self.who[u], &weusd, &0));
         let call = format!(".op (.mintJunior {u} {weusd})");
         let accepted = self.vault_call("mint_junior", call, result, Some(weusd), returned);
-        if stuck && self.now.mark != mark {
+        if stuck && self.now.mark != before.mark {
             self.count("gain released by a deposit");
+        }
+        if accepted && self.now.mark == before.mark && self.now.owed() {
+            let bought = |junior: &BigInt| before.usd(weusd) * before.supply / junior;
+            let junior = BigInt::from(before.junior);
+            let net = &junior - before.unpaid();
+            if net > BigInt::from(0) && bought(&net) != bought(&junior) {
+                self.count("xBASKET bought with a gain unpaid, which its price leaves out");
+            }
         }
         accepted
     }
@@ -561,8 +582,12 @@ impl<'a> Run<'a> {
                 (BigInt::from(now.total) - paid, claim)
             },
         );
+        let by_difference = self.settled().covered_by_difference(xbasket);
         let (user, to_) = (&self.who[u], &self.who[to]);
         let result = flat(self.vault.try_redeem_junior(user, &xbasket, to_, &0));
+        if result == Err(Failure::Code(21)) && by_difference {
+            self.count("redeem_junior: refused for a fraction of a stroop");
+        }
         let call = format!(".op (.redeemJunior {u} {xbasket} {to})");
         let accepted = self.vault_call("redeem_junior", call, result, None, returned);
         if accepted {
@@ -1418,7 +1443,7 @@ fn squeezed(tally: &mut Tally) -> String {
     let seeds = [0, 52 * DOLLAR + 3, 24 * DOLLAR];
     let per_raw = 1_000 * DOLLAR;
     let mut run =
-        Run::scripted(32, (1_000 * USD + 950, per_raw), seeds, 300 * DOLLAR, tally);
+        Run::scripted(41, (1_000 * USD + 950, per_raw), seeds, 300 * DOLLAR, tally);
     run.mint_junior(1, 9 * DOLLAR + 1);
     let most = run.most_senior(0);
     run.mint_senior(0, most + 1);
@@ -1427,6 +1452,8 @@ fn squeezed(tally: &mut Tally) -> String {
     run.sync_epoch();
     run.mint_senior(2, DOLLAR / 1_000_000);
     run.redeem_junior(1, 1_300_001, 1);
+    // Nine stroops release nothing, but buy a little less than if the unpaid gain were deducted.
+    run.mint_junior(2, 9 * DOLLAR / USD);
     // Room for one step of two, paid by an epoch.
     run.price(1_000 * (USD + 2), per_raw);
     run.sync_epoch();

@@ -105,8 +105,8 @@ fn susd_can_be_bought_before_a_known_fall() {
     }
 }
 
-/// `xbasket_can_be_locked_in`: at exactly 135%, a 1% fall locks all xBASKET. Bob's is still worth
-/// $19.23, but he cannot redeem even a millionth of a dollar. Alice can redeem all her sUSD.
+/// `xbasket_can_be_locked_in`: at exactly 135%, and after a 1% fall from there, Bob cannot redeem
+/// even a millionth of a dollar of his xBASKET. Alice can redeem all her sUSD.
 #[test]
 fn xbasket_can_be_locked_in() {
     let world = World::build(demo_basket(), Wasm::None);
@@ -115,17 +115,21 @@ fn xbasket_can_be_locked_in() {
     let alice = world.senior_holder(100 * DOLLAR);
     let vault = &world.vault;
     assert_eq!(vault.tranche_state().cr_bps, 13_500);
+    let locked_in = || {
+        assert!(!vault.tranche_state().redeem_junior_allowed);
+        for xbasket in [20 * DOLLAR, DOLLAR, DOLLAR / 100, DOLLAR / 1_000_000] {
+            let result = vault.try_redeem_junior(&bob, &xbasket, &bob, &0);
+            assert_eq!(result, Err(Ok(Error::CollateralRatioTooLow)));
+        }
+    };
+    locked_in();
 
     world.move_equities(-250);
     let fallen = vault.tranche_state();
     assert_eq!(fallen.current_weusd_rate, 9_900_000);
     assert_eq!(fallen.cr_bps, 13_365);
-    assert!(!fallen.redeem_junior_allowed);
     assert_eq!(world.junior_value(&bob), 192_285_714);
-    for xbasket in [20 * DOLLAR, DOLLAR, DOLLAR / 100, DOLLAR / 1_000_000] {
-        let result = vault.try_redeem_junior(&bob, &xbasket, &bob, &0);
-        assert_eq!(result, Err(Ok(Error::CollateralRatioTooLow)));
-    }
+    locked_in();
     vault.redeem_senior_all(&alice, &alice, &0);
     assert_eq!(world.weusd_value(&alice), 100 * USD - 1);
 }

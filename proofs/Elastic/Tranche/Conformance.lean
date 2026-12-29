@@ -19,7 +19,7 @@ example : mulBpsDivFloor 1100000000 (10400000 - 10000000) 6000 10000000 = 264000
 
 /-! ## What is recorded -/
 
-/-- Everything observable through the contracts' views, user by user. The last four are the
+/-- What the contracts' views show of the model's state, user by user. The last four are the
 vault's own figures: `total_nav_usd`, `total_supply`, `junior_nav_usd`, `current_weusd_rate`. -/
 structure Obs where
   weusd : Nat

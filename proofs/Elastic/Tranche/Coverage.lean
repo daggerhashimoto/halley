@@ -696,8 +696,8 @@ theorem Coverage.step_mark {c : Config} {s s' : State} {op : Op} (hm : 0 < s.mar
   | wrap _ _ | unwrap _ _ | reprice _ _ _ => simp [Op.isInternal] at hop
 
 /-- **No gain is held back.** Start from launch and let prices move and people trade in any way.
-Then any trade or epoch while eUSD is `Live` leaves sUSD paid for every rise so far, but for at most
-one stroop of the price of one weUSD.
+Then any trade or epoch while eUSD is `Live` leaves sUSD paid up to the current price of one weUSD,
+but for at most its last stroop. (A rise that is gone by then is not paid.)
 
 One weUSD must have been worth at least two stroops at launch, and at most a third of the sUSD
 seed's dollars where sUSD was last paid. `hcheap` also takes off a stroop for each redemption, which
@@ -718,7 +718,8 @@ theorem no_gain_is_held_back {c : Config} {s₀ s s' : State} {before : List Op}
 
 /-- **No order of trades holds back a payout.** Once eUSD has accepted a price, let anyone trade in
 any way. One `sync_epoch` then brings sUSD's claim to at least what `mark_never_outruns_payment`
-says for the whole rise but its last stroop, with no condition on the collateral. -/
+says for the whole rise but its last stroop, with no condition on the collateral. The conditions on
+the price are those of `no_gain_is_held_back`, for the current price too. -/
 theorem no_order_of_trades_holds_back_a_payout {c : Config} {s₀ s s' : State}
     {before ops : List Op} (h : Initial c s₀) (hr : run c s₀ before = some s)
     (hlive : s.live = true) (hops : ∀ op, op ∈ ops → op.isInternal = true)
@@ -787,9 +788,10 @@ theorem Coverage.split_costs_nothing {s : State} (hm : 0 < s.mark) (d : Nat) :
     have := Nat.lt_of_mul_lt_mul_left h2
     omega
 
-/-- **Buying xBASKET and selling it straight back costs only rounding**: two stroops, the value of
-one raw xBASKET and of one raw weUSD, and the buyer's share of the gain still unpaid. After launch
-that is at most one step of the price: `an_xbasket_round_trip_costs_only_rounding`. -/
+/-- **Buying xBASKET and selling it straight back costs only rounding**, if `redeem_junior` accepts
+the sale: two stroops, the value of one raw xBASKET and of one raw weUSD, and the buyer's share of
+the gain still unpaid. After launch that is at most one step of the price:
+`an_xbasket_round_trip_costs_only_rounding`. -/
 theorem Coverage.round_trip_cost {c : Config} (hc : c.Valid) {s s₁ s₂ : State} {u x : Nat}
     (h : Inv c s) (hbuy : step c s (.mintJunior u x) = some s₁)
     (hsell : step c s₁ (.redeemJunior u (s₁.xbasket u - s.xbasket u) u) = some s₂) :

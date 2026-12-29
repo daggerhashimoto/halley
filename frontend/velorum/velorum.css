@@ -30,7 +30,6 @@
   --grain: url(art/noise.webp);
   --sky: url(art/clouds.webp);
   --galaxy: url(art/galaxy.webp);
-  --coin: url(art/compass.webp);
   --caption: 0.8125rem;
   --detail: 0.875rem;
   --text: 0.9375rem;
@@ -571,7 +570,7 @@ footer button:hover svg {
   flex-direction: column;
   align-items: flex-start;
   isolation: isolate;
-  gap: clamp(27px, 2.7vw, 42px);
+  gap: clamp(22px, 2vw, 32px);
   padding-bottom: 16px;
 }
 .night,
@@ -612,10 +611,6 @@ footer button:hover svg {
     black 77%,
     transparent 93%
   );
-}
-/* Keep rates readable when larger text reaches the center of the galaxy. */
-@container (max-width: 18rem) {
-  .atlas { opacity: .28; }
 }
 .landscape,
 .sundial {
@@ -769,6 +764,19 @@ footer button:hover svg {
   position: relative;
   z-index: 1;
 }
+/* Give the two token rates a clear baseline below the brightest stars. */
+@media (min-width: 621px) {
+  .summary[data-connected=false] .atlas {
+    top: 37%;
+    left: 78%;
+    width: min(78cqw, calc(var(--art-h) * 2));
+    mask-image: radial-gradient(ellipse 46% 41% at 51% 42%, #000 54%, #000b 75%, transparent);
+  }
+  .summary[data-connected=false] .rates { display: none; }
+}
+@container (max-width: 18rem) {
+  .atlas { opacity: .28; }
+}
 h1 {
   font: 535 17px/1.24 var(--body);
   letter-spacing: -0.015em;
@@ -810,12 +818,9 @@ h1 {
   padding-left: 15px;
   border-left: 1px solid var(--rule);
 }
-.math {
-  margin-inline: 2px;
-  color: var(--ink3);
-}
 .token-difference {
   gap: clamp(12px, 3cqw, 24px);
+  max-width: 100%;
   min-height: var(--target);
   text-align: left;
 }
@@ -865,128 +870,42 @@ h1 {
 .portfolio button:hover b {
   color: var(--accent);
 }
-.portfolio button:hover .metal {
-  transform: rotate(-9deg) scale(1.07);
+.medal,
+.token,
+.tranche-coin {
+  display: inline-flex;
+  flex: none;
 }
 .medal {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
   position: relative;
   width: var(--diameter);
   height: var(--diameter);
 }
-.metal {
+.token {
+  transition: transform 0.32s var(--move);
+}
+.token-art {
   display: block;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  background: var(--coin) center/103% 103% no-repeat;
-  filter: saturate(0.82);
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.35s var(--move);
-  box-shadow: 0 2px 3px #3f203326;
-}
-.wrapped .metal {
-  filter: grayscale(1) sepia(0.39) hue-rotate(171deg) brightness(1.23);
-}
-.latch {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #fffefc;
-  box-shadow:
-    0 0 0 1px #ddd4d6,
-    0 1px 2px #3b2a3733;
-  position: absolute;
-  width: 45%;
-  height: 45%;
-  color: var(--paper);
-  bottom: -3%;
-  right: -6%;
-}
-.shine .metal:after {
-  position: absolute;
-  content: '';
-  inset: 0;
-  transform: translateX(-130%);
-  background: linear-gradient(120deg, transparent 29%, #fff3 36%, #fffa 46%, #fff5 54%, transparent 63%);
-  mix-blend-mode: screen;
-  animation: metallic 7.6s var(--move) infinite 0.3s;
-}
-@keyframes metallic {
-  0% {
-    transform: translateX(-120%);
-  }
-  32%,
-  100% {
-    transform: translateX(120%);
-  }
-}
-.token {
-  display: grid;
-  place-items: center;
-  position: relative;
-  isolation: isolate;
-  flex: none;
-  border-radius: 50%;
-  color: color-mix(in srgb, var(--tone) 56%, white);
-  background:
-    linear-gradient(148deg, #fff3, transparent 38%, #0003 88%) padding-box,
-    radial-gradient(
-        ellipse at 40% 28%,
-        color-mix(in srgb, var(--tone) 46%, #0b1731),
-        color-mix(in srgb, var(--tone) 12%, #050916) 98%
-      )
-      padding-box,
-    linear-gradient(
-        138deg,
-        #fff9e7 1%,
-        var(--tone) 19%,
-        color-mix(in srgb, var(--tone) 29%, #121521) 61%,
-        var(--tone)
-      )
-      border-box;
-  border: 1px solid transparent;
-  box-shadow:
-    inset 0 1px 3px #0006,
-    0 2px 4px #01041180;
-  transition:
-    box-shadow 0.22s var(--move),
-    transform 0.32s var(--move);
-}
-.token:before {
-  content: '';
-  position: absolute;
-  inset: 7%;
-  border: 1px solid #ffffff20;
-  border-radius: 50%;
-}
-.token svg {
-  height: 87%;
-  width: 87%;
-}
-.token .collateral-mark {
-  display: block;
-  width: 66%;
-  height: 66%;
-}
-.token :is(.asset-2, .asset-3, .asset-4) {
-  width: 54%;
-  height: 54%;
-}
-.token .asset-3 {
-  margin-top: -4%;
-}
-.token .asset-4 {
-  width: 62%;
-  height: 62%;
+  object-fit: contain;
 }
 .reserves {
   padding-top: 26px;
   border-top: 1px solid var(--rule);
   position: relative;
+}
+.reserves .table-heading {
+  margin-bottom: 6px;
+}
+.backing-copy {
+  margin-bottom: 20px;
+  color: var(--ink2);
+  font-size: var(--text);
+  line-height: 1.45;
+  text-wrap: balance;
 }
 .table-heading {
   margin-bottom: 12px;
@@ -1202,12 +1121,6 @@ h1 {
   height: var(--token-size);
   isolation: isolate;
 }
-.output-token .metal,
-.seal .metal {
-  box-shadow:
-    0 3px 5px #040711a8,
-    0 9px 18px -6px #140c09a0;
-}
 .circles {
   position: absolute;
   inset: -19%;
@@ -1338,6 +1251,7 @@ h1 {
     --row: clamp(52px, 6.5svh, 58px);
   }
   .mast { gap: 40px; }
+  .backing-copy { font-size: var(--detail); }
   .rates { gap: 10px; font-size: min(var(--caption), 16px); }
   .rates > span + span { padding-left: 10px; }
   .portfolio { gap: 18px; }
@@ -1354,7 +1268,7 @@ h1 {
     --asset-size: 32px;
     --balance-size: 32px;
   }
-  .summary { gap: 24px; }
+  .summary { gap: 16px; }
   .total { font-size: clamp(42px, 10.4cqw, 64px); }
   .portfolio b { font-size: 18px; }
   .reserves { padding-top: 16px; }
@@ -1367,7 +1281,6 @@ h1 {
     --asset-size: 32px;
     --balance-size: 30px;
   }
-  .summary { gap: 26px; }
   .summary .total { font-size: min(10.4cqw, 56px); }
   .summary .total.long { font-size: 8.5cqw; }
   .token-difference small { font-size: .75rem; }
@@ -1397,9 +1310,6 @@ h1 {
   .asset-name { gap: 6px; }
   .asset-name small { font-size: min(.75rem, 13px); }
   .heads { font-size: min(.75rem, 14px); }
-  .summary { gap: 20px; }
-  .rates { display: grid; gap: 3px; }
-  .rates > span + span { padding: 0; border: 0; }
   .reserves h2 { font-size: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1456,6 +1366,7 @@ h1 {
   .portfolio button { gap: 8px; }
   .flow { margin-block: 6px 10px; }
   .reserves { padding-top: 24px; border: 0; }
+  .backing-copy { font-size: var(--text); }
   .columns { gap: 12px; }
   .asset { font-size: min(var(--detail), 4.45vw, 17px); }
   .asset-name { gap: 9px; }
@@ -1487,7 +1398,7 @@ h1 {
   .rates > span + span { border: 0; padding: 0; }
   .portfolio small { line-height: 1.35; }
   .columns { grid-template-columns: minmax(124px, 1fr) .77fr .9fr 16px; gap: 10px; }
-  .columns > span:nth-child(2) { display: none; }
+  .columns > .unit-price { display: none; }
   .asset .weight { font-size: min(var(--caption), 4vw, 16px); }
   .reserves h2 { font-size: 28px; }
   .quiet { font-size: min(var(--caption), 4.5vw); }
@@ -1823,12 +1734,9 @@ h1 {
   content: '';
   position: absolute;
   inset: -95%;
-  background:
-    radial-gradient(ellipse, #ffca7777, transparent 50%),
-    var(--sky) left 30% / 164% auto no-repeat;
-  background-blend-mode: screen;
+  background: var(--sky) left 30% / 164% auto no-repeat;
   mask-image: radial-gradient(ellipse, black 22%, transparent 68%);
-  opacity: 0.94;
+  opacity: 0.55;
   z-index: -4;
   pointer-events: none;
 }
@@ -1868,9 +1776,6 @@ h1 {
   border-color: var(--active-tone, #eccf9888);
 }
 
-.latch {
-  color: #121931;
-}
 .needle {
   box-shadow:
     0 3px 4px #01030880,
@@ -1895,9 +1800,6 @@ h1 {
 }
 .asset[data-active='true'] .token,
 .ingredient[data-current='true'] .token {
-  box-shadow:
-    0 0 14px color-mix(in srgb, var(--tone) 32%, transparent),
-    0 3px 7px #0003;
   transform: translateY(-1px);
 }
 .ticket .output-token,
@@ -1921,6 +1823,15 @@ h1 {
   top: 0;
   padding-left: 4px;
   max-width: min(36vw, 228px);
+}
+@container (max-width: 36rem) {
+  .summary .tip-placement {
+    top: 100%;
+    left: 50%;
+    transform: translateX(-60%);
+    padding: 4px 0 0;
+    max-width: min(60cqw, 198px);
+  }
 }
 .mast .tip-placement {
   top: 100%;

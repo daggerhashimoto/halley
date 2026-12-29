@@ -38,7 +38,7 @@ async function demoWallet(onStatus: (s: string) => void): Promise<Wallet> {
 }
 
 async function fundTestnet(address: string, onStatus: (s: string) => void) {
-  onStatus("Getting test XLM for fees from Friendbot…");
+  onStatus("Requesting XLM for network fees from Friendbot…");
   const response = await fetch("https://friendbot.stellar.org/?addr=" + address, {
     signal: AbortSignal.timeout(35_000),
   }).catch(() => null);
@@ -54,7 +54,7 @@ async function fundTestnet(address: string, onStatus: (s: string) => void) {
 async function freighterOnTestnet() {
   const api = await import("@stellar/freighter-api");
   const { isConnected } = await api.isConnected();
-  if (!isConnected) throw new Error("Varial (Freighter) wasn’t detected. Open the extension or use a demo wallet.");
+  if (!isConnected) throw new Error("Varial (Freighter) wasn’t detected. Open the extension or use the browser wallet.");
   const network = await api.getNetwork();
   if (network.error || network.networkPassphrase !== networkPassphrase) {
     throw new Error("Switch Varial to Stellar Testnet. Open the wallet menu, go to Settings → Network and set Current Network to Test Net. Then try again.");
@@ -71,7 +71,7 @@ export async function connectWallet(kind: Wallet["kind"], onStatus: (s: string) 
       return wallet;
     } catch (error) {
       if (error instanceof DOMException && ["SecurityError", "QuotaExceededError"].includes(error.name)) {
-        throw new Error("The demo wallet needs browser storage to save its key. Allow storage for this site or connect with Varial.");
+        throw new Error("The browser wallet needs to save its key on this device. Allow storage for this site or connect with Varial.");
       }
       throw error;
     }

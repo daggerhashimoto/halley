@@ -1,12 +1,13 @@
 // Live contract checks via simulateTransaction only. No signatures or broadcasts.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk/base";
-import { assets, contracts, reference, v2, epochs, feeds, outcomes, symbols } from "../lib/model.ts";
+import { assets, contracts, reference, v2, zapper, zapTargets, epochs, feeds, outcomes, symbols } from "../lib/model.ts";
 import { readRisk, previewRisk, previewEpoch, readBalances, readMarket, readPriceRules, readProtocol, preview, previewSync } from "../lib/read.ts";
 import { integer, value } from "../lib/rpc.ts";
 import { contractCall } from "../lib/transactions.ts";
 import { assetsFor, estimateBasket, formatUnits, ONE_SHARE, SHARES, USD } from "../lib/units.ts";
 import { examples, previewBasket, previewWallet } from "../lib/simulation.ts";
+import { quoteZapInForUsdc, quoteZapOut } from "../lib/zapper.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, tokens } = contracts;
 const user = Keypair.random().publicKey();
@@ -145,3 +146,35 @@ if (risk.value.underlying_status === 0 && risk.value.junior_nav_usd > 0n) {
   }
 }
 console.log("Verified tranche contract links, balances and available previews at ledger", risk.ledger);
+
+if (zapper) {
+  assert.equal(account.usdc, 0n);
+  assert.equal(await value(zapper.usdc, "symbol"), "USDC");
+  assert.equal(await value(zapper.usdc, "decimals"), USD);
+  const zCfg = await value(zapper.contract, "config");
+  assert.equal(zCfg.usdc, zapper.usdc);
+  assert.equal(zCfg.eusd, vault);
+  assert.equal(zCfg.weusd, weUsd);
+  assert.equal(zCfg.tranche_vault, trancheVault);
+  assert.equal(zCfg.xbasket, xBasket);
+  assert.equal((await value(zapper.contract, "routes")).length, symbols.length);
+  assert.equal(await value(zapper.contract, "paused"), false);
+  const { id: faucetId, method: faucetMethod, args: faucetArgs } = contractCall(user, { method: "faucet_usdc", amount: 1000n * 10_000_000n });
+  await value(faucetId, faucetMethod, ...faucetArgs);
+  for (const target of zapTargets) {
+    if ((target === "sUSD" || target === "xBASKET") && risk.value.underlying_status !== 0) continue;
+    const qIn = await quoteZapInForUsdc(target, 10n * 10_000_000n, protocol.rate, 50);
+    assert.ok(qIn.sharesOut > 0n && qIn.totalUsdcIn > 0n && qIn.totalUsdcIn <= 10n * 10_000_000n, target + " zap_in quote");
+    assert.equal(qIn.usdcPerLeg.length, symbols.length);
+    const outAmount = target === "xBASKET" ? ONE_SHARE : qIn.targetOut;
+    const qOut = await quoteZapOut(target, outAmount, 50);
+    assert.ok(qOut.totalUsdcOut > 0n && qOut.minUsdcOut <= qOut.totalUsdcOut, target + " zap_out quote");
+    assert.equal(qOut.usdcPerLeg.length, symbols.length);
+  }
+  if (risk.value.underlying_status === 0) {
+    // The shared pool can grow past any fixed redemption amount.
+    const aboveSupply = risk.value.total_junior_shares + ONE_SHARE;
+    await assert.rejects(quoteZapOut("xBASKET", aboveSupply, 50), /exceeds the available shares/);
+  }
+  console.log("Verified BasketZapper config, USDC faucet simulation, and live quotes for all targets.");
+}

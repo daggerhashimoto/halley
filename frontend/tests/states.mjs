@@ -565,20 +565,21 @@ try {
   claim = 0n;
   await refresh();
   await open("Portfolio");
-  await btn("Send").click();
-  const unit = name => page.getByRole("radio", { name, exact: true });
-  await page.getByLabel("You send", { exact: true }).waitFor();
-  assert.ok(await unit("weUSD").isChecked(), "default to weUSD when there is no eUSD to send");
-  await btn("Max").click();
-  assert.equal(await amount.inputValue(), "5");
-  await audit("wrapped-only-send");
-  await unit("eUSD").check();
-  await refresh();
-  assert.ok(await unit("eUSD").isChecked(), "keep an explicit unit choice after a balance refresh");
+  await position("weUSD").waitFor();
+  assert.equal(await btn("Send").count(), 0);
+  await audit("wrapped-only-portfolio");
+  await open("Overview");
+  assert.equal(await page.getByRole("tab", { name: "Send" }).count(), 0);
+  await page.getByRole("tab", { name: "Redeem" }).click();
   await btn("Unwrap weUSD").click();
   await page.getByLabel("You unwrap", { exact: true }).waitFor();
+  await btn("Max").click();
+  assert.equal(await amount.inputValue(), "5");
+  await refresh();
+  assert.equal(await amount.inputValue(), "5");
+  await audit("wrapped-only-unwrap");
   assert.deepEqual(errors, []);
-  console.log("Wrapped-only transfer and manual token selection passed. No transactions submitted.");
+  console.log("Wrapped-only redemption guides the user to unwrap. No transactions submitted.");
 } finally {
   await browser.close();
 }

@@ -30,7 +30,6 @@ export function PositionChoices({ token, select, mint, busy }: Choices) {
 function PoolFork() {
   return <div className="pool-fork" aria-hidden="true">
     <div className="pool-source">
-      <span className="pool-orbit"><Star size={13} /></span>
       <Coin symbol="weUSD" size={116} />
       <span className="pool-name">weUSD pool</span>
     </div>

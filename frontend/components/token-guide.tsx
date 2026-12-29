@@ -112,7 +112,7 @@ export function ExitPath({ token, amount }: { token: Position; amount?: bigint }
 
 export function EntryPath({ step, token }: { step: "starter" | "mint" | "wrap"; token: Position }) {
   const stages = [
-    { key: "starter", icon: <Icon name="basket" size={26} />, title: "Basket tokens", caption: step === "starter" ? "Get the full basket from the Testnet faucet." : "All tokens in your wallet" },
+    { key: "starter", icon: <Icon name="basket" size={26} />, title: "Basket tokens", caption: step === "starter" ? "Get all the tokens in one starter basket." : "All tokens in your wallet" },
     { key: "mint", icon: <Coin symbol="eUSD" size={54} />, title: "Mint eUSD", caption: "Deposit some of each token." },
     { key: "wrap", icon: <Coin symbol="weUSD" size={54} />, title: "Wrap into weUSD", caption: "Same basket, fixed token count." },
     { key: "risk", icon: <Coin symbol={token} size={48} />, title: "Mint " + token, caption: positionLabels[token] },

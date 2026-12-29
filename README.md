@@ -14,7 +14,7 @@ The hosted app uses test tokens. You can inspect the reserve and try the Simulat
 ```bash
 cd frontend && pnpm install && pnpm build && pnpm start
 ```
-Open [Velorum](http://localhost:3000), choose **Connect wallet → Testnet demo wallet**, then **Get starter basket**. Friendbot funds this browser-only test account. Use the four tokens to mint eUSD. Wrap shares into weUSD and open **Risk split** to mint sUSD or xBASKET. **Portfolio** shows your balances, collateral and claims.
+Open [Velorum](http://localhost:3000), choose **Connect wallet → Browser wallet**, then **Get starter basket**. Friendbot funds this browser-only test account. Use the four tokens to mint eUSD. Wrap shares into weUSD and open **Risk split** to mint sUSD or xBASKET. **Portfolio** shows your balances, collateral and claims.
 
 **Simulator** opens in local preview mode. **Shared Testnet** lets you review and sign oracle changes and rebases that affect everyone using this deployment. See the [frontend guide](frontend/README.md) for the wallet, receipt and test workflows.
 

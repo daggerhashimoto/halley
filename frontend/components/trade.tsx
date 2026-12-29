@@ -1,20 +1,21 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { symbols, type Action, type TradeContext } from "@/lib/model";
+import { symbols, zapper, type Action, type TradeContext } from "@/lib/model";
 import {
   assetsFor, basketValue, quantity, dollarValue, estimateBasket, summarize, formatUnits as fmt, inputUnits, MAX_I128,
   DOLLAR, mintCapacity, mintChanges, mintEstimate, parseUnits, SHARES, sharesFor, USD,
 } from "@/lib/units";
 import { Coin, Icon, Panel, Primary } from "./ui";
 import { Breakdown, Pair, PrecisionToggle } from "./instruments";
+import { ZapForm, type ZapDraft } from "./zap";
 
 import { BackgroundBeams } from "@/velorum/components/ui/constellation";
 import { Tabs } from "@/velorum/components/ui/tabs";
 
 type Selection = { selected: number | null; setSelected: (index: number | null) => void };
-export const actions = ["Mint", "Redeem", "Wrap", "Send"] as const;
+export const actions = ["Mint", "Zap", "Redeem", "Wrap"] as const;
 type TradeMode = (typeof actions)[number];
 export type TradeTarget = TradeMode | "Unwrap";
-type Unit = "eUSD" | "Shares" | "weUSD" | "Full balance" | "sUSD shares" | "xBASKET";
+type Unit = "eUSD" | "Shares" | "weUSD" | "Full balance" | "sUSD shares" | "xBASKET" | "USDC";
 
 export function AmountField({ label, units = [], unit, changeUnit, amount, setAmount, balance, readOnly = false, mint = false, error, conversion }: {
   label: string; units?: Unit[]; unit: Unit; changeUnit?: (u: Unit) => void;
@@ -23,7 +24,7 @@ export function AmountField({ label, units = [], unit, changeUnit, amount, setAm
 }) {
   const id = useId();
   const denomination = unit === "Full balance" ? "eUSD" : unit;
-  const decimals = denomination === "eUSD" ? USD : SHARES;
+  const decimals = denomination === "eUSD" || denomination === "USDC" ? USD : SHARES;
   const unitsValue = amount && !error ? parseUnits(amount, decimals) : null;
   const rounded = unitsValue === null ? "" : quantity(unitsValue, decimals);
   const atLimit = mint && unitsValue !== null && unitsValue === balance;
@@ -128,7 +129,6 @@ function useQuote(mode: "mint" | "redeem", shares: bigint, pool: string) {
 
 type Draft = { input: string; unit: Unit; alternate?: { input: string; snapshot: string } };
 type BasketDraft = Draft & { fullBalance?: boolean };
-type TransferDraft = { amount: string; token: "eUSD" | "weUSD"; address: string };
 
 // Keep the exact typed digits on a round trip. A rebase, balance change or
 // edit invalidates the pair, so the next switch uses the current quote.
@@ -286,7 +286,7 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
       </Panel>}
       {quote.error && <p className="field-error" role="alert">{quote.error} <button type="button" className="link" onClick={quote.retry}>Retry</button></p>}
       {empty ? <>
-        <p className="help">Minting needs every basket token. Get a free starter basket to fund this wallet.</p>
+        <p className="help">You need all {symbols.length} tokens to mint eUSD. A starter basket includes each one.</p>
         <Primary onClick={faucet}><Icon name="faucet" />Get starter basket</Primary>
       </> : <Submit context={context} enabled={!!limits && shares > 0n && !error}>
         {display && !limits ? "Checking quote…" : mint ? "Review mint" : "Review redemption"}
@@ -374,100 +374,48 @@ function WrapForm({ context, draft, setDraft, guided, minted }: {
   </form>;
 }
 
-function SendForm({ context, draft, setDraft }: {
-  context: TradeContext; draft: TransferDraft; setDraft: (draft?: TransferDraft) => void;
-}) {
-  const { balances, review, wallet } = context;
-  const { amount, token, address } = draft;
-  const [check, setCheck] = useState<{ key: string; error?: string }>();
-  const to = address.trim();
-  const eusd = token === "eUSD";
-  const balance = eusd ? balances?.eusd : balances?.wrapped;
-  const decimals = eusd ? USD : SHARES;
-  const value = parseUnits(amount, decimals);
-  useEffect(() => {
-    if (!to) return;
-    let current = true;
-    const timer = setTimeout(async () => {
-      try {
-        const { validRecipient } = await import("@/lib/transactions");
-        if (current) setCheck({ key: to, error: to === wallet?.address ? "Enter a different recipient." :
-          !validRecipient(to) ? "Enter a Stellar account (G), contract (C) or muxed address (M). Vault and wrapper addresses aren’t allowed." : undefined });
-      } catch {
-        if (current) setCheck({ key: to, error: "Couldn’t load address validation. Reload and try again." });
-      }
-    }, 350);
-    return () => { current = false; clearTimeout(timer); };
-  }, [to, wallet]);
-  const amountMessage = amountError(amount, value, decimals, balance);
-  const addressHint = useId();
-  const addressError = check?.key === to ? check.error : undefined;
-  const error = amountMessage || addressError;
-
-  function send() {
-    if (!value || !wallet || !to || to === wallet.address || error || to !== check?.key) return;
-    review({ method: "transfer", token, amount: value, to }, "Send " + amount + " " + token, () => {
-      setDraft();
-      setCheck(undefined);
-    });
-  }
-
-  return <form onSubmit={e => { e.preventDefault(); send(); }}>
-    <fieldset disabled={context.busy}>
-      <AmountField label="You send" units={["eUSD", "weUSD"]} unit={token}
-        changeUnit={unit => { if (unit === "eUSD" || unit === "weUSD") setDraft({ token: unit, amount: "", address }); }}
-        amount={amount} setAmount={value => setDraft({ ...draft, amount: value })} balance={balance} error={amountMessage} />
-      <label className="address-field">Recipient
-        <input autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="Stellar address (G, C or M)" value={address}
-          aria-invalid={!!addressError} aria-describedby={addressHint} onChange={e => setDraft({ ...draft, address: e.target.value })} />
-      </label>
-      {addressError ? <p id={addressHint} className="field-error" role="alert">{addressError}</p> :
-        <p id={addressHint} className="help">{eusd && value && value === balance ? "A full-balance transfer moves every share." :
-          "Send only to a Stellar Testnet address that accepts " + token + "."}</p>}
-      <Submit context={context} enabled={!!value && !!to && to === check?.key && !error}>
-        {to && check?.key !== to ? "Checking address…" : "Review transfer"}
-      </Submit>
-    </fieldset>
-  </form>;
-}
-
 export function Trade({ context, mode, setMode, initialAmount, ...selection }: Selection & {
   context: TradeContext; mode: TradeTarget; setMode: (mode: TradeMode) => void; initialAmount?: bigint;
 }) {
   const [deposit, setDeposit] = useState<Draft>({ input: "50", unit: "eUSD" });
+  const [zapDraft, setZapDraft] = useState<ZapDraft>({ direction: "in", target: "eUSD", input: "50", slippageBps: 50 });
   const [redeem, setRedeem] = useState<BasketDraft>(() => mode === "Redeem" && initialAmount
     ? { input: inputUnits(initialAmount, SHARES), unit: "Shares" } : { input: "", unit: "eUSD" });
   const [wrap, setWrap] = useState<Draft>(() => {
     if (mode === "Unwrap") return { input: initialAmount ? inputUnits(initialAmount, SHARES) : "", unit: "weUSD" };
     return mode === "Wrap" && initialAmount ? wrapDeposit(context, initialAmount) : { input: "", unit: "eUSD" };
   });
-  const [sendDraft, setSend] = useState<TransferDraft>();
+  const visibleActions = zapper ? actions : actions.filter(a => a !== "Zap");
+  const activeMode: TradeTarget = !zapper && mode === "Zap" ? "Mint" : mode;
   const onlyWrapped = context.balances?.eusd === 0n && context.balances.wrapped > 0n;
-  // Start on the available token. Once edited, keep the chosen unit even during a refresh.
-  const send: TransferDraft = sendDraft ?? { amount: "", token: onlyWrapped ? "weUSD" : "eUSD", address: "" };
   const faucet = () => context.review({ method: "mint_basket_pack", multiplier: 1 }, "Get starter basket");
-  const needsBasket = mode === "Mint" && !context.vault.mintPaused && context.balances?.collateral.some(n => n === 0n);
-  const needsWrapped = mode === "Send" ? send.token === "weUSD" :
-    (mode === "Wrap" || mode === "Unwrap") && wrap.unit === "weUSD";
-  const canUnwrap = onlyWrapped && (mode === "Redeem" || (mode === "Send" && send.token === "eUSD"));
+  const usdcFaucet = () => context.review({ method: "faucet_usdc", amount: 1_000n * 10_000_000n }, "Request 1,000 USDC");
+  const needsBasket = activeMode === "Mint" && !context.vault.mintPaused && context.balances?.collateral.some(n => n === 0n);
+  const needsUsdc = activeMode === "Zap" && zapDraft.direction === "in" && !!context.wallet && context.balances?.usdc === 0n && !context.vault.mintPaused;
+  const needsWrapped = (activeMode === "Wrap" || activeMode === "Unwrap") && wrap.unit === "weUSD";
+  const canUnwrap = onlyWrapped && activeMode === "Redeem";
   function openWrapper(unwrap: boolean) {
     if (unwrap !== (wrap.unit === "weUSD")) setWrap({ unit: unwrap ? "weUSD" : "eUSD", input: "" });
     setMode("Wrap");
   }
   return <>
-    <Tabs tabs={actions.map(value => ({ value, title: value }))} active={mode === "Unwrap" ? "Wrap" : mode} label="Transaction type" id="trade"
+    <Tabs tabs={visibleActions.map(value => ({ value, title: value }))} active={activeMode === "Unwrap" ? "Wrap" : activeMode} label="Transaction type" id="trade"
       onChange={(next: TradeMode) => { if (!context.busy) { selection.setSelected(null); setMode(next); } }}>
     <div className="trade-body">
-      {(mode === "Wrap" || mode === "Unwrap") ? <WrapForm context={context} draft={wrap} setDraft={setWrap}
-        minted={mode === "Wrap" ? initialAmount : undefined} /> :
-        mode === "Send" ? <SendForm context={context} draft={send} setDraft={setSend} /> :
-        <BasketForm {...selection} key={mode} context={context} mint={mode === "Mint"} faucet={faucet}
-          draft={mode === "Mint" ? deposit : redeem} setDraft={mode === "Mint" ? setDeposit : setRedeem} />}
+      {activeMode === "Zap" && zapper ? <ZapForm context={context} draft={zapDraft} setDraft={setZapDraft} /> :
+        (activeMode === "Wrap" || activeMode === "Unwrap") ? <WrapForm context={context} draft={wrap} setDraft={setWrap}
+        minted={activeMode === "Wrap" ? initialAmount : undefined} /> :
+        <BasketForm {...selection} key={activeMode} context={context} mint={activeMode === "Mint"} faucet={faucet}
+          draft={activeMode === "Mint" ? deposit : redeem} setDraft={activeMode === "Mint" ? setDeposit : setRedeem} />}
     </div>
     </Tabs>
-    {!needsBasket && <div className="faucet-row">
-      {mode === "Mint" ? <>
-        <span>Need test tokens?</span>
+    {!needsBasket && !needsUsdc && <div className="faucet-row">
+      {activeMode === "Zap" ? <>
+        <span>USDC faucet</span>
+        <button className="link" disabled={context.busy || (!!context.wallet && !context.balances)}
+          onClick={usdcFaucet}><Icon name="faucet" size={17} />Request 1,000 USDC</button>
+      </> : activeMode === "Mint" ? <>
+        <span>Need tokens?</span>
         <button className="link" disabled={context.busy || (!!context.wallet && !context.balances)}
           onClick={faucet}><Icon name="faucet" size={17} />Get starter basket</button>
       </> : needsWrapped || canUnwrap ? <>

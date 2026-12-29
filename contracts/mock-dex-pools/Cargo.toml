@@ -1,0 +1,20 @@
+[package]
+name = "mock-dex-pools"
+description = "Testnet-only mock SushiSwap V3 and Aquarius AMM pools matching live Stellar Mainnet ABIs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+# Each WASM build exports exactly one pool contract (`make build-wasm` builds both).
+[features]
+default = ["sushi"]
+sushi = []
+aquarius = []
+
+[dependencies]
+soroban-sdk = { workspace = true }

@@ -8,13 +8,15 @@ import { AnimatedTooltip, NumberFlow, HoverEffect } from './components/ui/atelie
 export function Summary({ vault, connected, balances, open }) {
   const liquid = balances ? summarize(balances.eusd, USD) : '—';
   const locked = balances ? summarize(balances.wrapped, SHARES) : '—';
+  const rate = summarize(vault.rate, USD);
+  const wrappedRate = <>1 weUSD {rate === fmt(vault.rate, USD) ? '=' : '≈'} {rate} eUSD</>;
   return (
     <section className="summary" data-connected={connected} aria-label="Vault overview">
       <Atlas />
       <div className="numbers">
         <h1>
-          Total reserve <span className="compact-network">Testnet</span>
-          <AnimatedTooltip label="How eUSD keeps a $1 unit value">
+          Assets backing eUSD <span className="compact-network">Testnet</span>
+          <AnimatedTooltip label="Why your eUSD balance changes">
             <button
               data-do="about"
               aria-label="How eUSD works"
@@ -31,12 +33,8 @@ export function Summary({ vault, connected, balances, open }) {
           <NumberFlow value={fmt(vault.supply, USD, 2, 2)} />
         </div>
         <div className="rates">
-          <span>
-            1 eUSD <span className="math">=</span> $1.00
-          </span>
-          <span>
-            1 weUSD <span className="math">=</span> {summarize(vault.rate, USD)} eUSD
-          </span>
+          <span>1 eUSD = $1.00</span>
+          <span>{wrappedRate}</span>
         </div>
       </div>
       {connected ? <div className="portfolio">
@@ -70,11 +68,11 @@ export function Summary({ vault, connected, balances, open }) {
         <button className="token-difference" onClick={() => open('about')} aria-haspopup="dialog">
           <span>
             <Coin size="var(--balance-size)" />
-            <span><b>eUSD</b><small>Balance changes</small></span>
+            <span><b>1 eUSD = $1.00</b><small>Your balance adjusts</small></span>
           </span>
           <span>
             <Coin wrapped size="var(--balance-size)" />
-            <span><b>weUSD</b><small>Value changes</small></span>
+            <span><b>{wrappedRate}</b><small>The token price adjusts</small></span>
           </span>
           <Icon name="diagonal" size={15} />
         </button>
@@ -90,16 +88,19 @@ export function AssetList({ vault, open, selected, setSelected }) {
   const unknown = feeds.filter(feed => vault.live[feed] === null).length;
   const prices = vault.basket.map(row => price(row.price_usd));
   return (
-    <section className="reserves">
+    <section className="reserves" aria-labelledby="basket-heading">
       <div className="line table-heading">
-        <h2>{legacy ? 'Reserve basket' : 'All-Weather basket'}</h2>
+        <h2 id="basket-heading">{legacy ? 'Reserve basket' : 'All-Weather basket'}</h2>
         <button className="quiet" data-do="details" onClick={() => open('vault')}>
           Vault details <Icon name="diagonal" size={15} />
         </button>
       </div>
+      <p className="backing-copy">{legacy
+        ? 'The basket tracks the US dollar, the euro, Mexican government bills, Apple and NVIDIA.'
+        : 'The basket tracks corporate loans, US Treasury bills, Mexican government bills and gold.'}</p>
       <div className="columns heads" aria-hidden="true">
         <span>Asset</span>
-        <span>Unit price</span>
+        <span className="unit-price">Unit price</span>
         <span>Reserve value</span>
         <span>Weight</span>
         <span />
@@ -125,14 +126,14 @@ export function AssetList({ vault, open, selected, setSelected }) {
           >
             <HoverEffect active={i === selected} id="asset-hover" />
             <span className="asset-name">
-              <Token size="var(--asset-size)" index={i} />
+              <Token size="var(--asset-size)" symbol={s} />
               <span>
                 <b>{s}</b>
                 <small>{s === 'deJAAA' ? 'AAA CLOs' : s === 'deJTRSY' ? 'US T‑bills' :
                     s === 'tCETES' || s === 'CETES' ? 'Mexican T‑bills' : assets[s].name}</small>
               </span>
             </span>
-            <span><span className="sr-only">Unit price </span>{prices[i]}</span>
+            <span className="unit-price"><span className="sr-only">Unit price </span>{prices[i]}</span>
             <b><span className="sr-only">Reserve value </span>{money(vault.basket[i].value_usd)}</b>
             <span className="weight">
               <span className="track">
@@ -151,7 +152,7 @@ export function AssetList({ vault, open, selected, setSelected }) {
       <button className="feed-summary" onClick={() => open('vault')}>
         <Icon name="info" size={14} />
         {legacy ? <>{live} live · {feeds.length - live - simulated - unknown} fallback · {simulated} simulated</>
-          : <>Simulated prices · RedStone snapshot</>}
+          : <>Prices based on a RedStone snapshot</>}
         {unknown > 0 && " · " + unknown + " unavailable"}
       </button>
     </section>

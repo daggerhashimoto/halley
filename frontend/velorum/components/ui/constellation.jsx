@@ -203,7 +203,7 @@ export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse
           <Star size={8} />
           <Star size={7} />
         </span>
-        <Coin shared shine size="var(--token-size)" />
+        <Coin shared size="var(--token-size)" />
       </div>
     </div>
   );

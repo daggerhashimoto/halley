@@ -1,9 +1,10 @@
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk/base";
 import { Api, assembleTransaction, inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
-import { allWeather, legacy, contracts, v2, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
+import { allWeather, legacy, contracts, v2, zapper, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
 import { address, integer, invocation, oracleAsset, rpc, simulationError } from "./rpc.ts";
 import { previewEpoch, simulatedRebase } from "./read.ts";
 import { sign } from "./wallet.ts";
+import { targetScVal } from "./zapper.ts";
 
 const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
 
@@ -21,15 +22,46 @@ export function validRecipient(to: string, allowMuxed = true) {
   try {
     const { type } = Address.fromString(to);
     return (type === "account" || type === "contract" || (allowMuxed && type === "muxedAccount")) &&
-      to !== v2.trancheVault && to !== vault && to !== weUsd;
+      to !== v2.trancheVault && to !== vault && to !== weUsd && to !== zapper?.contract;
   } catch {
     return false;
   }
 }
 
-export function contractCall(user: string, action: Action): { id: string; args: xdr.ScVal[] } {
+export function contractCall(user: string, action: Action): { id: string; method?: string; args: xdr.ScVal[] } {
   const owner = address(user);
   switch (action.method) {
+    case "faucet_usdc":
+      if (!zapper) throw new Error("Testnet USDC faucet is unavailable on this deployment.");
+      if (action.amount <= 0n) throw new Error("Enter a positive USDC amount.");
+      return { id: zapper.usdc, method: "faucet_mint", args: [owner, integer(action.amount)] };
+    case "zap_in":
+      if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+      return {
+        id: zapper.contract,
+        args: [
+          owner,
+          targetScVal(action.target),
+          integer(action.sharesOut),
+          integer(action.maxUsdcIn),
+          limits(action.maxUsdcPerLeg),
+          integer(action.minTargetOut),
+          nativeToScVal(action.deadline, { type: "u64" }),
+        ],
+      };
+    case "zap_out":
+      if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+      return {
+        id: zapper.contract,
+        args: [
+          owner,
+          targetScVal(action.source),
+          integer(action.amountIn),
+          integer(action.minUsdcOut),
+          limits(action.minUsdcPerLeg),
+          nativeToScVal(action.deadline, { type: "u64" }),
+        ],
+      };
     case "sync_epoch":
       return { id: v2.trancheVault, args: [] };
     case "mint_senior":
@@ -122,12 +154,31 @@ export async function checkReceipt(hash: string, method: Action["method"], owner
   // A confirmed ledger result remains final even if a future return type is unknown.
   let returned: string[] | undefined;
   let outcome: Receipt["outcome"];
+  let zap: Receipt["zap"];
   if (result.returnValue) {
     try {
       const raw = scValToNative(result.returnValue);
       if (method === "sync_epoch") outcome = epochs[Number(raw)];
       else if (method === "sync_rebase") outcome = outcomes[Number(raw)];
-      else if (typeof raw === "bigint") returned = [raw.toString()];
+      else if (method === "zap_in" && raw && typeof raw === "object" && "usdc_spent" in raw && "target_out" in raw) {
+        const r = raw as { usdc_spent: bigint; usdc_refunded: bigint; target_out: bigint; usdc_per_leg: bigint[] };
+        returned = [String(r.target_out)];
+        zap = {
+          kind: "in",
+          usdc: String(r.usdc_spent),
+          refunded: String(r.usdc_refunded),
+          targetOut: String(r.target_out),
+          perLeg: Array.isArray(r.usdc_per_leg) ? r.usdc_per_leg.map(String) : [],
+        };
+      } else if (method === "zap_out" && raw && typeof raw === "object" && "usdc_out" in raw) {
+        const r = raw as { usdc_out: bigint; usdc_per_leg: bigint[] };
+        returned = [String(r.usdc_out)];
+        zap = {
+          kind: "out",
+          usdc: String(r.usdc_out),
+          perLeg: Array.isArray(r.usdc_per_leg) ? r.usdc_per_leg.map(String) : [],
+        };
+      } else if (typeof raw === "bigint") returned = [raw.toString()];
       else if (Array.isArray(raw) && raw.length === symbols.length && raw.every(n => typeof n === "bigint")) {
         returned = raw.map(String);
       }
@@ -135,7 +186,7 @@ export async function checkReceipt(hash: string, method: Action["method"], owner
       // The explorer link still exposes the full receipt.
     }
   }
-  const confirmed = { phase: "Confirmed", outcome, ledger: result.ledger, returned, error: undefined } as const;
+  const confirmed = { phase: "Confirmed", outcome, ledger: result.ledger, returned, zap, error: undefined } as const;
   if (!owner) return confirmed;
   try {
     return { ...confirmed, ...receiptDetails(result, method, owner) };
@@ -146,11 +197,11 @@ export async function checkReceipt(hash: string, method: Action["method"], owner
 }
 
 export async function execute(wallet: Wallet, action: Action, progress: (patch: Partial<Receipt>) => void) {
-  const { id, args } = contractCall(wallet.address, action);
+  const { id, method: fn, args } = contractCall(wallet.address, action);
   const source = await rpc.getAccount(wallet.address);
-  const tx = invocation(source, id, action.method, args);
+  const tx = invocation(source, id, fn ?? action.method, args);
   const sim = await rpc.simulateTransaction(tx);
-  if (Api.isSimulationError(sim)) throw simulationError(id, sim.error);
+  if (Api.isSimulationError(sim)) throw simulationError(id, sim.error, sim);
   if (Api.isSimulationRestore(sim)) throw new Error("The contract has archived data. Restore it before retrying.");
   if ("minimum" in action && (!sim.result || scValToNative(sim.result.retval) !== action.minimum)) {
     throw new Error("The pool quote changed. Review the new amount before signing.");

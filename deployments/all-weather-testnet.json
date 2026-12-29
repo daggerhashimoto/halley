@@ -194,5 +194,41 @@
         "weusd_balance": "1250000000000000"
       }
     }
+  },
+  "zapper": {
+    "deployedAtUtc": "2026-12-29T10:33:58Z",
+    "usdc": "CBJVSSAVA56GFQIMJEH7YQWN5EDM74BW2NCKSPRU5TL47FANQNWTV3TL",
+    "contract": "CAGUVJIF3WX3KPCFBEU6UTBOV2IYFAKYPKJ4ZWEFLUQJW22DGHG6XCZN",
+    "pools": {
+      "deJAAA": {
+        "venue": "SushiV3",
+        "pool": "CCGHNBZUXPJRJPC7FU2JUTB2XGEVHEG352NPXTA7N5J2U2MOQB3O2ASF",
+        "feeBps": 5
+      },
+      "deJTRSY": {
+        "venue": "SushiV3",
+        "pool": "CAKZM5D5YBMMF4PKOCOAI3T4RZ42FQCKLOUSCFGHVRNMKCU4YJ3VLLXY",
+        "feeBps": 5
+      },
+      "CETES": {
+        "venue": "Aquarius",
+        "pool": "CA572L4RBOFQGEBS44LK3645ROVPTYHTDMMT5VDG6QEGPMXPBGONJIKO",
+        "feeBps": 10
+      },
+      "XAUM": {
+        "venue": "SushiV3",
+        "pool": "CDZBEDXPAZON5KZ3XCNTA42D6MGDNR4HN3JGKAE3A7XU7WM2YY2GCK6F",
+        "feeBps": 5
+      }
+    },
+    "smokeTests": {
+      "zapInTx": "456a686d6b5de12ba720bea5a089bea71c941c8a2937dd3f88439830ae4ac9df",
+      "zapOutTx": "bd6436a2be6e711c6e05bb4cc5e00df72824794d2077003bd7d23078f16030cf"
+    },
+    "wasmSha256": {
+      "basketZapper": "88791906e7f7b43d1c74f583e167f4a313297efa65bfce0314fae7f0dafa3ea2",
+      "mockSushiPool": "37024bdaa3af0281233d55b00a6ec9c210c2bcbc790ddd332d633301c1b8c426",
+      "mockAquariusPool": "8b9fa07a7db2f8ec80be9ebb4c91901fe3709c0229bea8839a97da0c84346d54"
+    }
   }
 }

@@ -1,0 +1,23 @@
+[package]
+name = "basket-zapper"
+description = "Single-transaction USDC zapper for eUSD, weUSD, sUSD and xBASKET over direct SushiSwap V3 and Aquarius pools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+proptest = { workspace = true }
+elastic-vault = { path = "../elastic-vault" }
+weusd-wrapper = { path = "../weusd-wrapper" }
+xbasket-token = { path = "../xbasket-token" }
+tranche-vault = { path = "../tranche-vault" }
+mock-rwa-faucet = { path = "../mock-rwa-faucet" }

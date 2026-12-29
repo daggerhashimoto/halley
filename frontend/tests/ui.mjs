@@ -42,13 +42,16 @@ try {
         if (document.documentElement.scrollWidth > innerWidth) errors.push("horizontal page overflow");
         const scope = document.querySelector("dialog[open]") || document;
         if (scope instanceof HTMLDialogElement && scope.scrollWidth > scope.clientWidth + 1) errors.push("horizontal dialog overflow");
-        for (const coin of scope.querySelectorAll(".tranche-coin, .token:has(.collateral-mark)")) {
+        for (const coin of scope.querySelectorAll(".medal, .tranche-coin, .token")) {
           const outer = coin.getBoundingClientRect();
           if (!outer.width || !outer.height) {
             if (coin.closest(".gain-key")) errors.push("hidden gains icon");
             continue;
           }
-          const inner = coin.querySelector("svg").getBoundingClientRect();
+          const mark = coin.querySelector("img");
+          if (!mark) { errors.push("missing logo " + coin.dataset.token); continue; }
+          try { await mark.decode(); } catch { errors.push("broken logo " + mark.src); }
+          const inner = mark.getBoundingClientRect();
           const dx = inner.left + inner.width / 2 - outer.left - outer.width / 2;
           const dy = inner.top + inner.height / 2 - outer.top - outer.height / 2;
           if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) {
@@ -120,6 +123,18 @@ try {
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   await item(".ingredient:not(:disabled)").first().waitFor();
   assert.equal(await item(".asset").count(), 4);
+  const logos = ["deJAAA", "deJTRSY", "CETES", "XAUM"].map(symbol => "/tokens/velorum/" + symbol + ".svg");
+  for (const selector of [".asset", ".ingredient"]) {
+    assert.deepEqual(await item(selector + " .token img").evaluateAll(images => images.map(img => img.getAttribute("src"))), logos);
+  }
+  const overview = page.getByRole("region", { name: "Vault overview" });
+  const basket = page.getByRole("region", { name: "All-Weather basket" });
+  assert.match(await overview.getByRole("heading").innerText(), /Assets backing eUSD/);
+  assert.equal(await overview.locator(".backing-copy").count(), 0);
+  assert.equal(await basket.locator(".backing-copy").innerText(),
+    "The basket tracks corporate loans, US Treasury bills, Mexican government bills and gold.");
+  assert.deepEqual(await page.getByRole("tablist", { name: "Transaction type" }).getByRole("tab").allInnerTexts(),
+    ["Mint", "Zap", "Redeem", "Wrap"]);
   assert.equal(await page.title(), "Vault · Velorum · Stellar Testnet");
   const originalRoute = page.url();
   const skip = page.getByRole("link", { name: "Skip to main content" });
@@ -137,6 +152,14 @@ try {
   await firstAsset.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight - 7));
   await page.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
   assert.ok(await firstAsset.evaluate(el => el === document.activeElement && el.getBoundingClientRect().bottom <= innerHeight - 5));
+  // The focus highlight inserts a span before the asset name on compact screens.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const row of await item("#assets .asset").all()) {
+    await row.focus();
+    await row.locator(".hover-effect").waitFor({ state: "attached" });
+    assert.ok(await row.locator(".asset-name img").isVisible(), "keep the active logo visible");
+    assert.ok(await row.locator(".unit-price").isHidden(), "hide only the unit price");
+  }
   await page.setViewportSize({ width: 1366, height: 800 });
   await item('[data-asset="1"]').focus();
   assert.equal(await item(".ray[data-lit=true]").count(), 1);
@@ -206,6 +229,15 @@ try {
   assert.equal(await deposit.innerText(), short);
   await escape();
   await tab("Mint").press("ArrowRight");
+  assert.equal(await tab("Zap").getAttribute("aria-selected"), "true");
+  await item(".zap-targets").waitFor();
+  await item('.zap-form [data-token="USDC"] img[src="/tokens/velorum/USDC.svg"]').first().waitFor();
+  await item(".zap-receive strong").filter({ hasText: /eUSD/ }).waitFor();
+  await fit("zap");
+  await item(".zap-details summary").click();
+  await fit("zap route and slippage");
+  await item(".zap-details summary").click();
+  await tab("Zap").press("ArrowRight");
   assert.equal(await tab("Redeem").getAttribute("aria-selected"), "true");
   await unit("Shares").check();
   await amount.fill("123.1234567890123");
@@ -235,8 +267,8 @@ try {
   await unit("eUSD").check();
   assert.ok(await amount.isEditable());
   await tab("Redeem").press("End");
-  assert.equal(await tab("Send").getAttribute("aria-selected"), "true");
-  await tab("Send").press("Home");
+  assert.equal(await tab("Wrap").getAttribute("aria-selected"), "true");
+  await tab("Wrap").press("Home");
   assert.equal(await amount.inputValue(), "3.5");
   await tab("Wrap").click();
   await amount.fill("1");
@@ -248,23 +280,13 @@ try {
   await button("Switch to unwrap").click();
   assert.equal(await amount.inputValue(), "");
   await amount.fill("1.2345678901234");
-  await tab("Send").click();
-  await unit("weUSD").check();
-  await amount.fill("0.25");
-  await page.getByLabel("Recipient").fill("incomplete");
+  await tab("Redeem").click();
+  assert.ok(await unit("eUSD").isChecked());
   await tab("Wrap").click();
   assert.equal(await page.getByLabel("You unwrap", { exact: true }).inputValue(), "1.2345678901234");
   await fit("unwrap");
-  await tab("Send").click();
-  assert.ok(await unit("weUSD").isChecked());
-  assert.equal(await amount.inputValue(), "0.25");
-  assert.equal(await page.getByLabel("Recipient").inputValue(), "incomplete");
-  await page.getByText(/Enter a Stellar account/).waitFor();
-  await fit("send");
   await button("Go to wrap").click();
   await page.getByLabel("You wrap", { exact: true }).waitFor();
-  await tab("Send").click();
-  assert.equal(await page.getByLabel("Recipient").inputValue(), "incomplete");
   await tab("Mint").click();
   assert.equal(await amount.inputValue(), "3.5");
   const walletTrigger = item('[data-do="wallet"]');
@@ -278,6 +300,8 @@ try {
   await escape();
   await open("about");
   await modal.getByText("How eUSD works").waitFor();
+  assert.deepEqual(await modal.locator(".details dd").allInnerTexts(), ["100 eUSD", "105 eUSD", "95 eUSD"]);
+  await fit("eUSD balance example");
   await escape();
   await open("details");
   await modal.locator("summary").click();
@@ -488,6 +512,9 @@ try {
   await page.setViewportSize({ width: 1366, height: 800 });
   await button("How the tokens connect").click();
   await modal.getByText("Bigger price swings").waitFor();
+  const protocolLogos = ["eUSD", "weUSD", "sUSD", "xBASKET"].map(symbol => "/tokens/velorum/" + symbol + ".svg");
+  assert.deepEqual(await item(".token-map :is(.medal, .tranche-coin) img")
+    .evaluateAll(images => images.map(img => img.getAttribute("src"))), protocolLogos);
   await fit("token map");
   await modal.getByRole("button", { name: "Compare risks" }).click();
   await item(".position-guide .lesson-links").waitFor();
@@ -553,7 +580,8 @@ try {
   await button("How gains are shared").click();
   await button("+20%").click();
   assert.equal(await item('[data-symbol="weUSD"] b').innerText(), "$12.00");
-  assert.equal(await item(".gain-key .tranche-coin svg").count(), 2);
+  assert.deepEqual(await item(".gain-key .tranche-coin img")
+    .evaluateAll(images => images.map(img => img.getAttribute("src"))), protocolLogos.slice(2));
   await fit("settled gains");
   await button("Back to positions").click();
   await button("Pool details").click();

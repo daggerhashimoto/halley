@@ -272,7 +272,7 @@ export function Risk({ context, initial, portfolio }: {
             reason={quote.paused} value={value} /> :
           step && balances ? <>
             <p>You need weUSD to enter. {step === "wrap" ? "Wrap eUSD without changing your basket exposure." :
-              step === "mint" ? "Mint eUSD from your basket, then wrap it." : "Start with a free basket of test tokens."}</p>
+              step === "mint" ? "Mint eUSD from your basket, then wrap it." : "Get a starter basket to mint eUSD."}</p>
             {step === "wrap" && <Pair label="Available">{summarize(balances.eusd)} eUSD</Pair>}
             <Primary disabled={busy} onClick={prepare}>
               {step === "wrap" ? "Wrap eUSD" : step === "mint" ? "Preview mint" : "Get started"}<Icon name="arrow" />

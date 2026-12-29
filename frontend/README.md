@@ -37,7 +37,7 @@ The browser check uses Chromium and makes read-only Testnet calls. Pushing to Gi
 
 Open [Portfolio](https://velorum.0ai.run/#portfolio) and choose **How the tokens connect**. Each step is optional. Holding eUSD and wrapping it into weUSD give you exposure to the same basket. The eUSD amount changes when the vault reprices. With weUSD the number of tokens stays the same and their price changes.
 
-1. Select **Connect wallet**. Choose **Testnet demo wallet** for a browser account funded by Friendbot, or [Varial (formerly Freighter)](https://stellar.org/blog/foundation-news/freighter-is-now-varial) for the browser extension. In Varial, open **Settings → Network** and set **Current Network** to **Test Net**. If your account is new, check its public address and select **Get test XLM and connect**. Open Varial once to refresh its XLM balance before signing.
+1. Select **Connect wallet**. Choose **Browser wallet** for a Testnet account funded by Friendbot, or [Varial (formerly Freighter)](https://stellar.org/blog/foundation-news/freighter-is-now-varial) for the browser extension. In Varial, open **Settings → Network** and set **Current Network** to **Test Net**. If your account is new, check its public address and select **Get XLM and connect**. Open Varial once to refresh its XLM balance before signing.
 2. Select **Get starter basket** to receive 1 to 1,000 packs. Review all four test tokens before confirming. Once you hold the basket, **Preview a mint** shows which balance limits the mint, how much collateral stays in your wallet and what the new eUSD balance would be. Use **See exact deposits** for token amounts.
 3. **Preview wrapping** starts with just the eUSD from the latest mint. When a rounded amount would change the number of shares, Velorum uses the exact shares. Check the amount before confirming.
 4. Select a position to see its value and next steps. The portfolio total adds the positions, unused basket tokens and unclaimed collateral. It counts weUSD once, at its eUSD value. All dollar amounts use Testnet valuations.
@@ -64,13 +64,13 @@ To exit, select a position in Portfolio. Redeeming sUSD shares or xBASKET return
 
 1. In **Vault → Mint**, enter an eUSD target or select **Shares** to specify exact shares. The inline switch converts the amount at the current vault rate. Switch back without editing to recover your original digits while the rate and balance are unchanged. Choose **50%** or **Max** to fill half or all of the available amount. The quick estimate uses current pool quantities. Only the contract quote opens for review. Each quoted deposit sets a maximum. Rounding deposits up can change the nominal result slightly.
 2. Under **Redeem**, select **eUSD**, **Shares** or **Full balance**. Each quoted amount is the minimum return for that asset. If delivery fails for a token, the receipt marks it **Set aside to claim**. Choose **View claims** or open **Portfolio**. Check the **My wallet** address or select **Change address** for a different recipient. Each token needs a separate claim.
-3. Under **Wrap**, choose eUSD or shares. Choose **Switch to unwrap** to turn weUSD back into eUSD. **Send** supports either eUSD or weUSD and selects weUSD when it is the only one available. Check the full recipient address on the review screen. Switching transaction tabs preserves the drafts in this view. Disconnecting clears them.
+3. Under **Wrap**, choose eUSD or shares. Choose **Switch to unwrap** to turn weUSD back into eUSD. Switching transaction tabs preserves drafts in this view. Disconnecting clears them.
 
 Amounts are rounded for display. **Show exact amounts** reveals the raw precision in a basket breakdown, a review or a receipt. Focusing the amount field also shows the full input. **Max**, quotes, deposits, minimum returns and the next step from a receipt keep the full units.
 
 **Before signing**, check the wallet, network, quantities and any recipient or trade limits. Enter opens a valid trade for review. Escape returns to the form. Once submitted, use **Minimize** to browse while confirmation is pending. **Activity** reopens the receipt and links to Stellar Expert. If you reload during a submission, reconnect the same wallet in the same browser to resume the receipt check. **Check again** looks up the existing hash. Verify the result before considering a new transaction. Canceling a signature sends nothing and leaves Activity unchanged.
 
-**Test tokens only.** The demo wallet stores an unencrypted secret in this browser’s local storage for this origin. Disconnecting keeps the key for reuse. Clearing site data deletes it. Anyone with browser access can use the key. Never send real funds or reuse the key elsewhere.
+**Test tokens only.** The browser wallet stores an unencrypted secret in this browser’s local storage for this origin. Disconnecting keeps the key for reuse. Clearing site data deletes it. Anyone with browser access can use the key. Never send real funds or reuse the key elsewhere.
 
 ## Simulator
 
@@ -145,7 +145,7 @@ pnpm test:states firefox
 
 The legacy test uses an unfunded browser wallet and synthetic receipt history to check navigation and both live vaults. The UI suite checks keyboard interaction, layouts, reduced motion, accessibility and read-only calls. Recovery tests interrupt selected reads in Chromium and check stale quotes, retries, unavailable data, a missing extension and blocked browser storage. The states test uses a disposable unfunded browser profile and synthetic read results to exercise claims, stale reviews, circuit breakers, guided entry, mobile positions and paused exits. It blocks submissions.
 
-**Optional signed Testnet run**. The following command creates two isolated demo wallets on localhost, funds them through Friendbot and submits 14 transactions using test tokens. It drops the successful faucet response at the browser boundary to check recovery by hash. It checks for duplicate submissions, validates transaction envelopes and receipts, then verifies the final balances. It opens shared actions for review without submitting them.
+**Optional signed Testnet run**. The following command creates one isolated browser wallet on localhost, funds it through Friendbot and submits 12 transactions using test tokens. It drops the successful faucet response at the browser boundary to check recovery by hash. It checks for duplicate submissions, validates transaction envelopes and receipts, then verifies the final balances. It opens shared actions for review without submitting them.
 
 ```sh
 TESTNET_ROUNDTRIP=1 pnpm test:roundtrip
@@ -161,7 +161,7 @@ TESTNET_ROUNDTRIP=1 pnpm test:roundtrip starter
 TESTNET_ROUNDTRIP=1 pnpm test:roundtrip reload
 ```
 
-For the seven-step phone journey, use the same opt-in with a fresh wallet. This run starts at Risk split, gets the starter tokens, mints and wraps eUSD, enters xBASKET, then follows the receipts back to all four basket tokens. It checks that the selected position survives each step, that the next form carries forward the exact confirmed return and that all four balances are zero at the end. It opens Send with only weUSD available and checks the Portfolio unwrap amount against the redemption receipt.
+For the seven-step phone journey, use the same opt-in with a fresh wallet. This run starts at Risk split, gets the starter tokens, mints and wraps eUSD, enters xBASKET, then follows the receipts back to all four basket tokens. It checks that the selected position survives each step, that the next form carries forward the exact confirmed return and that all four balances are zero at the end. When only weUSD remains, it checks the Portfolio unwrap amount against the redemption receipt.
 
 ```sh
 TESTNET_ROUNDTRIP=1 pnpm test:roundtrip guided
@@ -180,5 +180,17 @@ All signed runs use temporary browser profiles. If navigation fails after a veri
 Set `SCREENSHOTS` to a directory to save the browser run’s review and result screens. [Verification](VERIFICATION.md) links to recorded Testnet receipts.
 
 ## Visual assets
+
+The app serves the [Orbital token marks](public/tokens/velorum/) as local SVGs. eUSD and weUSD share a tilted lowercase e, with a broken orbit around the wrapped token. sUSD uses a split S and xBASKET uses four segments that form an X. [marks.jsx](velorum/marks.jsx) maps legacy symbols to the same artwork.
+
+The external token designs use the references below. CETES features an agave motif in place of the original portrait.
+
+| Token | Design reference |
+| --- | --- |
+| deJAAA and deJTRSY | [Centrifuge’s Stellar metadata](https://centrifuge.io/.well-known/stellar.toml) lists the [deJAAA](https://centrifuge.mypinata.cloud/ipfs/bafkreifp5ww5lpbgrny36oxgzg2kjw2226lmj2vmekp4nqemm5ewhhtmwi) and [deJTRSY](https://centrifuge.mypinata.cloud/ipfs/bafkreieracb5e57bhg7bphd7sp4hxf3yhbm3cxinst3o5mennfosagkxuu) SVG wordmarks. |
+| CETES | [Etherfuse’s CETES portrait](https://static.etherfuse.com/stablebond/spl-cetes.png) |
+| XAUM | [Matrixdock Gold](https://www.matrixdock.com/xaum) emblem from [Jupiter’s token directory](https://static.datapi.jup.ag/token-icons/dfc6861829ff401a24ad003bae7b529346629af2bb90687d6c563937e1b657ea.webp) |
+| USDC and EURC | [Circle’s Stellar metadata](https://circle.com/.well-known/stellar.toml) lists the [USDC](https://www.circle.com/usdc-icon) and [EURC](https://www.circle.com/eurc-icon) logos. |
+| AAPL and NVDA | [Apple](public/apple.svg) and [NVIDIA](public/nvidia.svg) marks used in the legacy basket |
 
 [Velorum](velorum/) adapts the [standalone study](../prototypes/velorum/README.md) and its Aceternity UI effects. Newsreader and Instrument Sans ship with their licenses in [art](velorum/art/). The offline study remains separate from the Next.js app. Its model, example accounts and generated receipts are excluded from the live client.

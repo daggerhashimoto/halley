@@ -60,13 +60,13 @@ async function wallet(width, fromStarter = false) {
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   if (fromStarter) {
     await btn(page, "Get starter basket").click();
-    await dialog(page).getByText(/Connect to review your free starter basket/).waitFor();
+    await dialog(page).getByText(/Connect to review your starter basket/).waitFor();
   } else if (width < 600) {
     await nav(page, "Portfolio");
     await page.getByLabel("Basket packs").fill("2");
     await btn(page.locator(".ticket"), "Connect wallet").click();
   } else await nav(page, "wallet");
-  await btn(dialog(page), /Testnet demo wallet/).click();
+  await btn(dialog(page), /Browser wallet/).click();
   if (fromStarter) {
     await btn(dialog(page), "Confirm starter basket").waitFor({ timeout: 65000 });
     assert.equal(submissions, 0, "connecting must only show a review");
@@ -124,7 +124,7 @@ async function reloadDuringConfirmation(page) {
   return hash;
 }
 
-async function confirm(owner, method, { minimize = false, reload = false, token, recipient, next, expectedOutcome, bps } = {}) {
+async function confirm(owner, method, { minimize = false, reload = false, token, next, expectedOutcome, bps } = {}) {
   const { page, address } = owner;
   const panel = dialog(page);
   const step = String(hashes.length + 1).padStart(2, "0") + "-" + method;
@@ -169,7 +169,7 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   const contract = method === "mint_basket_pack" ? contracts.basketFaucet :
     method === "move_asset" || method === "demo_reset" ? contracts.stressOracle :
     method === "sync_epoch" || /_(senior|junior)$/.test(method) ? v2.trancheVault :
-    method.startsWith("wrap_") || method === "unwrap" || token === "weUSD" ? contracts.weUsd : contracts.elasticVault;
+    method.startsWith("wrap_") || method === "unwrap" ? contracts.weUsd : contracts.elasticVault;
   assert.deepEqual(invocation.contractAddress, stellarAddress(contract).address);
   const args = invocation.args.map(arg => scValToNative(arg));
   if (sync) assert.deepEqual(args, []);
@@ -220,12 +220,6 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
       assert.ok(preview.includes(formatUnits(actual, SHARES)), "missing minimum output");
     }
   }
-  if (method === "transfer") {
-    assert.equal(args[1], recipient);
-    const sent = formatUnits(args[2], token === "weUSD" ? SHARES : 7) + " " + token;
-    assert.ok(preview.includes(sent) && result.includes(sent), "sent quantity must match the ledger");
-    assert.ok(preview.includes(args[1]) && result.includes(args[1]), "recipient must match the ledger");
-  }
   hashes.push(hash);
   console.log(record.ledger, method, hash, JSON.stringify(actual, (_, n) => typeof n === "bigint" ? n.toString() : n));
   await panel.getByText("Refreshing balances…", { exact: true }).waitFor({ state: "hidden" });
@@ -250,7 +244,8 @@ async function redeemAll(owner) {
 async function unwrap(owner) {
   const { page } = owner;
   await trade(page, "Wrap");
-  await btn(page, "Switch to unwrap").click();
+  if (await btn(page, "Switch to unwrap").isVisible()) await btn(page, "Switch to unwrap").click();
+  await page.getByLabel("You unwrap", { exact: true }).waitFor();
   await btn(page, "Max").click();
   await btn(page, "Review unwrap").click();
   await confirm(owner, "unwrap", { next: "Redeem eUSD" });
@@ -507,19 +502,14 @@ async function guidedJourney(syncFirst = false) {
   await btn(page, "Review xBASKET redemption").click();
   const proceeds = await confirm(owner, "redeem_junior", { next: "Unwrap weUSD" });
   if (!syncFirst) {
-    // The wallet now holds only weUSD among the two sendable tokens. Check
-    // the default, leave the send draft unsigned, and unwrap from Portfolio.
+    // Only weUSD remains. Portfolio should offer the entire position to unwrap.
     const balances = await readBalances(owner.address);
     assert.equal(balances.eusd, 0n);
     assert.equal(balances.wrapped, proceeds);
     await nav(page, "Portfolio");
-    await btn(page, "Send").click();
-    await page.getByLabel("You send", { exact: true }).waitFor();
-    assert.ok(await page.getByRole("radio", { name: "weUSD", exact: true }).isChecked());
-    await btn(page, "Max").click();
-    assert.equal(parseUnits(await amount(page).inputValue(), SHARES), proceeds);
-    await checkUI(page, "only-weUSD-send");
-    await nav(page, "Portfolio");
+    await page.locator('.position-row[data-symbol="weUSD"]').waitFor();
+    assert.equal(await btn(page, "Send").count(), 0);
+    await checkUI(page, "only-weUSD");
     await page.locator('.position-row[data-symbol="weUSD"]').click();
     await page.getByLabel("You unwrap", { exact: true }).waitFor();
     assert.equal(parseUnits(await amount(page).inputValue(), SHARES), proceeds);
@@ -536,10 +526,8 @@ async function guidedJourney(syncFirst = false) {
   console.log("Verified", hashes.length, "confirmed operations from an empty mobile wallet to xBASKET and back to the basket.");
 }
 
-async function twoWalletJourney() {
+async function vaultJourney() {
   const a = await wallet(1376);
-  const b = await wallet(390);
-  assert.notEqual(a.address, b.address);
   const { page } = a;
   await checkUI(page, "fresh");
   await nav(page, "Portfolio");
@@ -663,19 +651,9 @@ async function twoWalletJourney() {
     await btn(page, "Review redemption").click();
     await confirm(a, unit === "Shares" ? "redeem_shares" : "redeem_amount");
   }
-  await trade(page, "Send");
-  await page.getByLabel("Recipient").fill(a.address);
-  await amount(page).fill("1");
-  await page.getByText("Enter a different recipient.").waitFor();
-  await page.getByLabel("Recipient").fill("invalid");
-  await page.getByText(/Enter a Stellar account/).waitFor();
-  for (const token of ["weUSD", "eUSD"]) {
-    await chooseUnit(page, token);
-    await btn(page, "Max").click();
-    await page.getByLabel("Recipient").fill(b.address);
-    await btn(page, "Review transfer").click();
-    await confirm(a, "transfer", { token, recipient: b.address });
-  }
+  assert.equal(await page.getByRole("tab", { name: "Send" }).count(), 0);
+  await unwrap(a);
+  await redeemAll(a);
   await nav(page, "Simulator");
   await btn(page, "Shared Testnet").click();
   await btn(page, "Review sync").click();
@@ -690,17 +668,9 @@ async function twoWalletJourney() {
   await dialog(page).locator(".pair").getByText("−25%", { exact: true }).waitFor();
   await dialog(page).locator(".price-limits li").first().waitFor();
   await page.keyboard.press("Escape");
-  await b.page.reload();
-  await b.page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
-  await b.page.locator(".capacity").waitFor();
-  await checkUI(b.page, "recipient");
-  await unwrap(b);
-  await redeemAll(b);
-
   await verifyEmpty(a, 12);
-  await verifyEmpty(b, 2);
   assert.deepEqual(faults, []);
-  console.log("Verified", hashes.length, "confirmed operations, both wallets exited and disconnected.");
+  console.log("Verified", hashes.length, "confirmed operations, all positions closed and wallet disconnected.");
 }
 
 try {
@@ -709,7 +679,7 @@ try {
   else if (process.argv[2] === "starter") await starterJourney();
   else if (process.argv[2] === "guided") await guidedJourney();
   else if (process.argv[2] === "sync") await guidedJourney(true);
-  else if (!process.argv[2]) await twoWalletJourney();
+  else if (!process.argv[2]) await vaultJourney();
   else throw new Error("Unknown Testnet journey");
 } catch (error) {
   for (const owner of owners) {

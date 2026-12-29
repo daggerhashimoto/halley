@@ -52,6 +52,12 @@ try {
     const rows = await page.locator("#assets .asset").allInnerTexts();
     assert.equal(rows.length, symbols.length);
     symbols.forEach((symbol, i) => assert.ok(rows[i].includes(symbol)));
+    const logos = await page.locator("#assets .asset .token-art").evaluateAll(images =>
+      Promise.all(images.map(async image => {
+        await image.decode();
+        return image.getAttribute("src");
+      })));
+    assert.deepEqual(logos, symbols.map(symbol => "/tokens/velorum/" + symbol.replace(/^t/, "") + ".svg"));
     await open("details");
     await page.getByText("Testnet contracts", { exact: true }).click();
     await page.locator('dialog[open] a[href*="' + vault.elasticVault + '"]').first().waitFor();

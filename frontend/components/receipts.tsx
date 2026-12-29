@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { assets, priceActions, symbols, type FollowUp, type Receipt } from "@/lib/model";
-import { formatUnits, quantity, SHARES, shortId } from "@/lib/units";
+import { formatUnits, quantity, SHARES, shortId, USD } from "@/lib/units";
 import { epochExplanation } from "@/lib/risk";
 import { Star } from "@/velorum/marks";
 import { Archive, ReceiptStars, Watermark, Starfield } from "@/velorum/components/ui/stock";
@@ -47,7 +47,8 @@ function Mark({ phase }: Pick<Receipt, "phase">) {
 function Seal({ item }: { item: Receipt }) {
   const { method, phase } = item;
   const basket = method === "mint_basket_pack" || ["redeem_shares", "redeem_amount", "redeem_all"].includes(method);
-  const token = item.token ?? (method === "mint_senior" ? "sUSD" : method === "mint_junior" ? "xBASKET" :
+  const token = method === "zap_out" || method === "faucet_usdc" ? "USDC" :
+    item.token ?? (method === "mint_senior" ? "sUSD" : method === "mint_junior" ? "xBASKET" :
     ["wrap_amount", "wrap_shares", "redeem_junior", "redeem_senior"].includes(method) ? "weUSD" : "eUSD");
   return <div className="seal" aria-hidden="true">
     {phase === "Confirmed" && <ReceiptStars />}
@@ -73,6 +74,25 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
   if (priceActions.includes(method)) {
     return <p className="help">The shared price feed changed. Check the sync preview to see how this could affect balances.</p>;
   }
+  if (method === "faucet_usdc") {
+    return <p className="help">You received 1,000 USDC from the faucet. Open Zap to turn it into eUSD, weUSD, sUSD or xBASKET.</p>;
+  }
+  if ((method === "zap_in" || method === "zap_out") && item.zap) {
+    const z = item.zap;
+    const isIn = z.kind === "in";
+    const unit = item.token === "sUSD" ? "sUSD shares" : item.token === "eUSD" ? "eUSD shares" : (item.token ?? "eUSD shares");
+    return <>
+      {isIn && z.targetOut && <Pair label="Received">{fmt(BigInt(z.targetOut), SHARES)} {unit}</Pair>}
+      <Pair label={isIn ? "USDC spent" : "USDC received"}>{fmt(BigInt(z.usdc), USD)} USDC</Pair>
+      {isIn && z.refunded && BigInt(z.refunded) > 0n && <Pair label="Unused USDC refunded">{fmt(BigInt(z.refunded), USD)} USDC</Pair>}
+      {z.perLeg.length === symbols.length && <div className="result-basket">
+        <h3>{isIn ? "Swapped via direct pools" : "Proceeds by leg"}</h3>
+        {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
+          {fmt(BigInt(z.perLeg[i]), USD)} USDC
+        </Pair>)}
+      </div>}
+    </>;
+  }
   const starter = method === "mint_basket_pack";
   if (!returned) return starter ? <p className="help">Open Portfolio to see your basket tokens. Minting eUSD is a separate step.</p> : null;
   if (returned.length === symbols.length) {
@@ -88,7 +108,7 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
           {item.claimsCreated?.includes(s) && <small className="claim-created">Set aside to claim</small>}
         </Pair>)}
       </div>
-      {starter && <p className="help">Use these test tokens to mint eUSD.</p>}
+      {starter && <p className="help">Your basket is ready to mint eUSD.</p>}
       {item.claimsCreated?.length ? <p className="warning">The vault set aside {item.claimsCreated.join(item.claimsCreated.length === 2 ? " and " : ", ")} because delivery failed. Any remaining claims appear in Portfolio.</p> :
         !starter && !mint && !item.claimsCreated && <p className="help">Check Portfolio for delivery details and any unclaimed tokens.</p>}
     </>;
@@ -98,11 +118,13 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
     ["redeem_senior", "redeem_junior", "wrap_amount", "wrap_shares"].includes(method) ? "weUSD" : undefined;
   const seniorMint = method === "mint_senior" && item.minted;
   const unwrapped = method === "unwrap" && item.unwrapped;
+  const claimDecimals = method === "claim" && item.token && item.token in assets
+    ? assets[item.token as keyof typeof assets].decimals : SHARES;
   return unit && <>
     {seniorMint && <Pair label="Received">{fmt(BigInt(seniorMint))} sUSD</Pair>}
     {unwrapped && <Pair label="Received">{fmt(BigInt(unwrapped))} eUSD</Pair>}
     <Pair label={method === "claim" ? "Claimed" : seniorMint ? "Shares minted" : unwrapped ? "Shares returned" : "Received"}>
-      {fmt(BigInt(returned[0]), method === "claim" && item.token && item.token !== "eUSD" && item.token !== "weUSD" ? assets[item.token].decimals : SHARES)} {unit}
+      {fmt(BigInt(returned[0]), claimDecimals)} {unit}
     </Pair>
   </>;
 }
@@ -127,12 +149,12 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
       </div>
       {phase === "Signing" && app.wallet?.kind === "freighter" && <p className="help">
         Open Varial to review and sign.{item.method === "mint_basket_pack" &&
-          " If the fee looks too high for your balance, cancel and check that Varial shows your test XLM before retrying."}
+          " If the fee looks too high for your balance, cancel and check your XLM balance in Varial before retrying."}
       </p>}
       {error && <p className={canceled ? "help" : "field-error"} role={canceled ? "status" : "alert"}>{error}</p>}
       {phase === "Unresolved" && !error && <p className="help">We couldn’t verify the result yet. Check this transaction before trying again.</p>}
       {done && <Result item={item} exact={exact} />}
-      {done && item.returned?.length ? <PrecisionToggle exact={exact} setExact={setExact} /> : null}
+      {done && (item.returned?.length || item.zap) ? <PrecisionToggle exact={exact} setExact={setExact} /> : null}
       {recipient && <Pair label="Recipient"><span className="destination">{recipient}</span></Pair>}
       <Pair label="Stellar Testnet">{ledger ? "Ledger " + ledger.toLocaleString("en-US") : <LocalTime date={date} />}</Pair>
       {hash && <Pair label="Transaction"><ExplorerLink id={hash} type="tx"><span>{shortId(hash)} <span className="explorer-name">· Stellar Expert</span></span></ExplorerLink></Pair>}

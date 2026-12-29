@@ -1,6 +1,6 @@
 import { inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
 import {
-  assets, contracts, v2, type TrancheMethod, feeds, epochs, outcomes, symbols, valuations, type Balances, type BasketRow,
+  assets, contracts, v2, zapper, type TrancheMethod, feeds, epochs, outcomes, symbols, valuations, type Balances, type BasketRow,
   type Outcome, type Pending, type Protocol, type Rebase, type Snapshot,
 } from "./model.ts";
 import { address, CoverageError, integer, oracleAsset, publicSimulation, read, value } from "./rpc.ts";
@@ -55,16 +55,17 @@ export async function readProtocol(retry = true): Promise<Protocol> {
 
 export async function readBalances(user: string): Promise<Balances> {
   const owner = address(user);
-  const [eusd, shares, wrapper, collateral, claims] = await Promise.all([
+  const [eusd, shares, wrapper, usdc, collateral, claims] = await Promise.all([
     value<bigint>(vault, "balance", owner),
     value<bigint>(vault, "shares_of", owner),
     value<bigint>(weUsd, "balance", owner).then(async wrapped => ({
       wrapped, underlying: await value<bigint>(weUsd, "convert_to_assets", integer(wrapped)),
     })),
+    zapper ? value<bigint>(zapper.usdc, "balance", owner) : Promise.resolve(undefined),
     Promise.all(symbols.map(sym => value<bigint>(tokens[sym], "balance", owner))),
     Promise.all(symbols.map(sym => value<bigint>(vault, "claim_of", owner, address(tokens[sym])))),
   ]);
-  return { address: user, eusd, shares, ...wrapper, collateral, claims };
+  return { address: user, eusd, shares, ...wrapper, usdc, collateral, claims };
 }
 
 export async function preview(mode: "mint" | "redeem", shares: bigint) {

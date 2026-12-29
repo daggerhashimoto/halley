@@ -147,7 +147,7 @@ try {
   await open("wallet");
   await button(/Freighter/).click();
   await see(page.getByText(/Varial .*wasn’t detected/));
-  assert.ok(await button(/Testnet demo wallet/).isEnabled());
+  assert.ok(await button(/Browser wallet/).isEnabled());
   await page.keyboard.press("Escape");
   await gone(page.getByRole("dialog"));
   console.log("Missing Varial extension handled.");
@@ -163,7 +163,7 @@ try {
   });
   await page.reload();
   await open("wallet");
-  await button(/Testnet demo wallet/).click();
+  await button(/Browser wallet/).click();
   await see(page.getByRole("dialog").getByText(/Allow storage for this site or connect with Varial/));
   assert.ok(await button(/Varial \(Freighter\)/).isEnabled());
   assert.deepEqual(faults, []);

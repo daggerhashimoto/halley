@@ -12,10 +12,10 @@ namespace Elastic.Tranche
 /-- `scaling_by_bps_is_exact_at_any_size` -/
 example : let sizes := [1, 7, 9999, 10001, 10 ^ 19 + 3, (2 ^ 127 - 1) / 3, 2 ^ 127 - 1]
     ∀ a ∈ sizes, ∀ b ∈ sizes, ∀ d ∈ sizes,
-      mulBpsDivFloor a b 6000 d = a * b * 6000 / (d * 10000) := by decide +kernel
+      mulBpsDivFloor a b 6500 d = a * b * 6500 / (d * 10000) := by decide +kernel
 /-- `a_rally_rebases_senior_up_without_touching_holders`: $110 of sUSD, one weUSD from $1.00 to
 $1.04. -/
-example : mulBpsDivFloor 1100000000 (10400000 - 10000000) 6000 10000000 = 26400000 := by decide
+example : mulBpsDivFloor 1100000000 (10400000 - 10000000) 6500 10000000 = 28600000 := by decide
 
 /-! ## What is recorded -/
 

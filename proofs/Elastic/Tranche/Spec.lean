@@ -35,7 +35,7 @@ def State.weusdPrice (s : State) : Rat := s.eusdNav / s.eusdShares
 
 /-- sUSD's part of the rise from the mark to the current price, before any rounding. -/
 def State.owedExact (s : State) : Rat :=
-  if s.rate ≤ s.mark then 0 else s.nav * (s.rate - s.mark) / s.mark * (6 / 10)
+  if s.rate ≤ s.mark then 0 else s.nav * (s.rate - s.mark) / s.mark * (13 / 20)
 
 /-- `f` summed over the members of `A`. -/
 def among (c : Config) (A : Nat → Bool) (f : Nat → Nat) : Nat :=
@@ -65,12 +65,12 @@ def Op.isInternal : Op → Bool
 /-- The operation spends only balances of accounts in `A`. Epochs spend nobody's. -/
 def Op.signedBy (A : Nat → Bool) (op : Op) : Prop := ∀ u, op.actor = some u → A u = true
 
-/-- Either nothing has risen above the mark, or one weUSD costs less than 60% of the locked sUSD
-seed's claim, with 0.6 stroops to spare for each sUSD redemption to come. It rules out a gain too
-small to show as a whole stroop on all sUSD. The seed is at least $50, so a price below $29 will do
-for the first 16 million redemptions: see `ordinary_price_from_launch`. -/
+/-- Either nothing has risen above the mark, or one weUSD costs less than 65% of the locked sUSD
+seed's claim, with 0.65 stroops to spare for each sUSD redemption to come. It rules out a gain too
+small to show as a whole stroop on all sUSD. The seed is at least $50, so a price below $31 will do
+for the first 23 million redemptions: see `ordinary_price_from_launch`. -/
 def OrdinaryPrice (c : Config) (s : State) (exits : Nat) : Prop :=
   s.rate ≤ s.mark ∨
-    (s.rate : Rat) * 10000 + exits * 6000 ≤ c.lockedSenior * s.claim * 6000
+    (s.rate : Rat) * 10000 + exits * 6500 ≤ c.lockedSenior * s.claim * 6500
 
 end Elastic.Tranche

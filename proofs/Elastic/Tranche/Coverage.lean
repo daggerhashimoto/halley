@@ -9,25 +9,25 @@ a gain back. What rounding can hold back is the last step of the price: one stro
 -/
 namespace Elastic.Tranche
 
-/-- The collateral covers sUSD's claim at 135%, with one weUSD valued a stroop above the price sUSD
+/-- The collateral covers sUSD's claim at 115%, with one weUSD valued a stroop above the price sUSD
 was last paid at. The price itself may be anywhere. -/
 def Covered (s : State) : Prop :=
   s.nav * minCrBps * weusdUnit ≤ s.weusd * (s.mark + 1) * bpsDenominator
 
-/-- A claim covered at 135% now is covered with one weUSD a stroop above its price. -/
+/-- A claim covered at 115% now is covered with one weUSD a stroop above its price. -/
 theorem Coverage.at_price {s : State} (hp : 0 < s.eusdShares) {X Y : Nat}
     (h : X * minCrBps ≤ s.usd Y * bpsDenominator) :
-    27 * X * weusdUnit ≤ 20 * Y * (s.rate + 1) := by
+    460 * X * weusdUnit ≤ 400 * Y * (s.rate + 1) := by
   have h1 : s.usd Y * s.eusdShares ≤ Y * s.eusdNav := floor_mul_le _ _ _
   have h2 : weusdUnit * s.eusdNav < s.rate * s.eusdShares + s.eusdShares := lt_floor_mul hp
-  have h0 : 27 * X ≤ 20 * s.usd Y := by simp only [minCrBps, bpsDenominator] at h; omega
+  have h0 : 23 * X ≤ 20 * s.usd Y := by simp only [minCrBps, bpsDenominator] at h; omega
   generalize weusdUnit = U at *
   generalize s.rate = r at *
   generalize s.usd Y = V at *
   refine Nat.le_of_mul_le_mul_right (c := s.eusdShares) ?_ hp
-  have g1 := Nat.mul_le_mul_right (U * s.eusdShares) h0
-  have g2 := Nat.mul_le_mul_left (20 * U) h1
-  have g3 := Nat.mul_le_mul_left (20 * Y) (Nat.le_of_lt h2)
+  have g1 := Nat.mul_le_mul_right (20 * U * s.eusdShares) h0
+  have g2 := Nat.mul_le_mul_left (400 * U) h1
+  have g3 := Nat.mul_le_mul_left (400 * Y) (Nat.le_of_lt h2)
   grind
 
 /-- `initialize` leaves sUSD covered. -/
@@ -36,13 +36,13 @@ theorem Initial.isCovered {c : Config} {s : State} (h : Initial c s) : Covered s
   rw [← h.mark] at h1
   simp only [Covered, minCrBps, bpsDenominator]
   generalize weusdUnit = U at *
-  have : 500 * (27 * s.nav * U) ≤ 500 * (20 * s.weusd * (s.mark + 1)) := Nat.mul_le_mul_left _ h1
+  have : 25 * (460 * s.nav * U) ≤ 25 * (400 * s.weusd * (s.mark + 1)) := Nat.mul_le_mul_left _ h1
   grind
 
 /-- The gain from the mark to `x`, rounded down to a stroop. -/
 theorem Coverage.yield_bounds {s : State} (hm : 0 < s.mark) {x : Nat} (hx : s.mark ≤ x) :
-    5 * s.mark * s.yieldTo x ≤ 3 * s.nav * (x - s.mark) ∧
-      3 * s.nav * (x - s.mark) < 5 * s.mark * (s.yieldTo x + 1) := by
+    20 * s.mark * s.yieldTo x ≤ 13 * s.nav * (x - s.mark) ∧
+      13 * s.nav * (x - s.mark) < 20 * s.mark * (s.yieldTo x + 1) := by
   rcases Nat.eq_or_lt_of_le hx with e | hlt
   · rw [← e, yieldTo_mark, Nat.sub_self]; exact ⟨by omega, by omega⟩
   · rw [yieldTo_of_lt hm hlt]
@@ -53,62 +53,69 @@ theorem Coverage.yield_bounds {s : State} (hm : 0 < s.mark) {x : Nat} (hx : s.ma
     simp only [yieldShareBps, bpsDenominator] at h1 h2
     generalize x - s.mark = j at *
     constructor
-    · have : 2000 * (5 * s.mark * y) ≤ 2000 * (3 * s.nav * j) := by grind
+    · have : 500 * (20 * s.mark * y) ≤ 500 * (13 * s.nav * j) := by grind
       omega
-    · have : 2000 * (3 * s.nav * j) < 2000 * (5 * s.mark * (y + 1)) := by grind
+    · have : 500 * (13 * s.nav * j) < 500 * (20 * s.mark * (y + 1)) := by grind
       omega
 
-/-- What one step can leave unpaid: 0.6 stroops in every `mark` of sUSD's claim. With one weUSD at
-$1 that is $0.00000006 per dollar of sUSD. -/
+/-- What one step can leave unpaid: 0.65 stroops in every `mark` of sUSD's claim. With one weUSD at
+$1 that is $0.000000065 per dollar of sUSD. -/
 theorem one_step_is_small {s : State} (hm : 0 < s.mark) (h : s.rate ≤ s.mark + 1) :
-    10 * s.mark * s.owed ≤ 6 * s.nav := by
+    20 * s.mark * s.owed ≤ 13 * s.nav := by
   have h1 := (Coverage.yield_bounds hm (Nat.le_max_left s.mark s.rate)).1
-  have h2 : 3 * s.nav * (max s.mark s.rate - s.mark) ≤ 3 * s.nav * 1 :=
+  have h2 : 13 * s.nav * (max s.mark s.rate - s.mark) ≤ 13 * s.nav * 1 :=
     Nat.mul_le_mul_left _ (by omega)
   have h3 : s.owed = s.yieldTo (max s.mark s.rate) := by
     rcases Nat.le_total s.rate s.mark with hle | hle
     · rw [Nat.max_eq_left hle, yieldTo_mark]; simp [State.owed, State.yieldTo, hle]
     · rw [Nat.max_eq_right hle]; rfl
   rw [← h3] at h1
-  have : 10 * s.mark * s.owed = 2 * (5 * s.mark * s.owed) := by grind
   omega
 
 /-! ## Rounding -/
 
-/-- What rounding in an xBASKET exit can leave uncovered, in 27ths of a stroop of sUSD's claim. -/
-def Coverage.slack (m n : Nat) : Nat := if m = 3 then 54 else if 3 * n < 10 * m then 7 else 0
+/-- What rounding in an xBASKET exit can leave uncovered, in 460ths of a stroop of sUSD's claim.
+At a mark of 3 to 13 stroops one step of the price is a large part of it, so there the slack is a
+part of the claim: at most 11/460. -/
+def Coverage.slack (m n : Nat) : Nat :=
+  if m = 2 then 0 else if m < 14 then (14 - m) * n else if 13 * n < 60 * m then 64 else 0
 
 /-- `slack` case by case. -/
 theorem Coverage.slack_cases (m n : Nat) :
-    (m = 3 ∧ Coverage.slack m n = 54) ∨ (m ≠ 3 ∧ 3 * n < 10 * m ∧ Coverage.slack m n = 7) ∨
-      (m ≠ 3 ∧ 10 * m ≤ 3 * n ∧ Coverage.slack m n = 0) := by
-  unfold Coverage.slack; split
-  · exact .inl ⟨by assumption, rfl⟩
-  · split
-    · exact .inr (.inl ⟨by assumption, by assumption, rfl⟩)
-    · exact .inr (.inr ⟨by assumption, by omega, rfl⟩)
+    (m = 2 ∧ Coverage.slack m n = 0) ∨ (m ≠ 2 ∧ m < 14 ∧ Coverage.slack m n = (14 - m) * n) ∨
+      (14 ≤ m ∧ 13 * n < 60 * m ∧ Coverage.slack m n = 64) ∨
+      (14 ≤ m ∧ 60 * m ≤ 13 * n ∧ Coverage.slack m n = 0) := by
+  unfold Coverage.slack; grind
 
 /-- A payment for `j` steps adds less to the claim than those steps add to the cover. -/
-theorem Coverage.raise_arith {m n j y : Nat} (hm : 2 ≤ m) (hn : 3 * m ≤ n ∧ 1000 ≤ n) (hj : 0 < j)
-    (hy : 5 * m * y ≤ 3 * n * j) :
-    27 * y * (m + 1) + Coverage.slack m n * (m + j + 1) ≤ 27 * n * j := by
-  have h1 : 2 * y ≤ m * y := Nat.mul_le_mul_right _ hm
-  have h2 : 3 * m * j ≤ n * j := Nat.mul_le_mul_right _ hn.1
-  have h2' : 1000 * j ≤ n * j := Nat.mul_le_mul_right _ hn.2
+theorem Coverage.raise_arith {m n j y : Nat} (hm : 2 ≤ m) (hn : 4 * m + 1000 ≤ n) (hj : 0 < j)
+    (hy : 20 * m * y ≤ 13 * n * j) :
+    460 * y * (m + 1) + Coverage.slack m n * (m + j + 1) ≤ 460 * n * j := by
+  have h1 : n ≤ n * j := Nat.le_mul_of_pos_right _ hj
+  have h2 : (4 * m + 1000) * j ≤ n * j := Nat.mul_le_mul_right _ hn
   have h3 : m ≤ m * j := Nat.le_mul_of_pos_right _ hj
-  have e1 : 5 * m * y = 5 * (m * y) := by grind
-  have e2 : 3 * n * j = 3 * (n * j) := by grind
-  have e3 : 27 * y * (m + 1) = 27 * (m * y) + 27 * y := by grind
-  have e4 : 27 * n * j = 27 * (n * j) := by grind
-  have e5 : 3 * m * j = 3 * (m * j) := by grind
+  have e1 : 20 * m * y = 20 * (m * y) := by grind
+  have e2 : 13 * n * j = 13 * (n * j) := by grind
+  have e3 : 460 * y * (m + 1) = 460 * (m * y) + 460 * y := by grind
+  have e4 : 460 * n * j = 460 * (n * j) := by grind
+  have e5 : (4 * m + 1000) * j = 4 * (m * j) + 1000 * j := by grind
   rw [e1, e2] at hy; rw [e5] at h2; rw [e3, e4]
-  rcases Coverage.slack_cases m n with ⟨e, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> rw [h] <;> omega
+  rcases Coverage.slack_cases m n with ⟨rfl, h⟩ | ⟨_, _, h⟩ | ⟨h14, _, h⟩ | ⟨h14, _, h⟩ <;> rw [h]
+  · omega
+  · have e6 : (14 - m) * n * (m + j + 1) = (14 - m) * (n * j) + (14 - m) * (m + 1) * n := by grind
+    have : m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 ∨
+      m = 13 := by omega
+    rw [e6]
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
+  all_goals
+    have h4 : 14 * y ≤ m * y := Nat.mul_le_mul_right _ h14
+    omega
 
 /-- So it leaves sUSD covered exactly. -/
-theorem Coverage.raise {U W m n j y : Nat} (hm : 2 ≤ m) (hn : 3 * m ≤ n ∧ 1000 ≤ n) (hj : 0 < j)
-    (hy : 5 * m * y ≤ 3 * n * j)
-    (h : 27 * n * U ≤ 20 * W * (m + 1) + Coverage.slack m n * U) :
-    27 * (n + y) * U ≤ 20 * W * (m + j + 1) := by
+theorem Coverage.raise {U W m n j y : Nat} (hm : 2 ≤ m) (hn : 4 * m + 1000 ≤ n) (hj : 0 < j)
+    (hy : 20 * m * y ≤ 13 * n * j)
+    (h : 460 * n * U ≤ 400 * W * (m + 1) + Coverage.slack m n * U) :
+    460 * (n + y) * U ≤ 400 * W * (m + j + 1) := by
   have hk := Nat.mul_le_mul_right U (Coverage.raise_arith hm hn hj hy)
   have h' := Nat.mul_le_mul_right (m + j + 1) h
   generalize Coverage.slack m n = σ at *
@@ -117,192 +124,218 @@ theorem Coverage.raise {U W m n j y : Nat} (hm : 2 ≤ m) (hn : 3 * m ≤ n ∧ 
 
 /-- The collateral's value, from the cover at the mark and the price. -/
 theorem Coverage.price_arith {U W N S T m n r σ : Nat}
-    (h : 27 * n * U ≤ 20 * W * (m + 1) + σ * U) (hT : W * N < (T + 1) * S) (hr : r * S ≤ U * N)
-    (hσ : σ ≤ 27 * n) :
-    27 * n * r < 20 * (T + 1) * (m + 1) + σ * r := by
+    (h : 460 * n * U ≤ 400 * W * (m + 1) + σ * U) (hT : W * N < (T + 1) * S) (hr : r * S ≤ U * N)
+    (hσ : σ ≤ 460 * n) :
+    460 * n * r < 400 * (T + 1) * (m + 1) + σ * r := by
   obtain ⟨q, hq⟩ := Nat.exists_eq_add_of_le hσ
-  have h1 : q * U ≤ 20 * W * (m + 1) := by rw [hq] at h; grind
-  suffices q * r < 20 * (T + 1) * (m + 1) by rw [hq]; grind
+  have h1 : q * U ≤ 400 * W * (m + 1) := by rw [hq] at h; grind
+  suffices q * r < 400 * (T + 1) * (m + 1) by rw [hq]; grind
   refine Nat.lt_of_mul_lt_mul_right (a := S) ?_
   have h2 := Nat.mul_le_mul_right N h1
   have h3 := Nat.mul_le_mul_left q hr
-  have h4 := (Nat.mul_lt_mul_left (a := 20 * (m + 1)) (by omega)).2 hT
+  have h4 := (Nat.mul_lt_mul_left (a := 400 * (m + 1)) (by omega)).2 hT
   grind
 
 /-- All but the last of `j + 1` steps fit into the room for a payment. -/
-theorem Coverage.room_arith {m n j T o R : Nat} (hm : 2 ≤ m) (hn : 3 * m ≤ n ∧ 1000 ≤ n)
-    (hj : 0 < j)
-    (hp : 27 * n * (m + j + 1) < 20 * (T + 1) * (m + 1) + Coverage.slack m n * (m + j + 1))
-    (ho : 5 * m * o ≤ 3 * n * (j + 1)) (hR : 20 * T ≤ 27 * (R + n) + 26) :
+theorem Coverage.room_arith {m n j T o R : Nat} (hm : 2 ≤ m) (hn : 4 * m + 1000 ≤ n) (hj : 0 < j)
+    (hp : 460 * n * (m + j + 1) < 400 * (T + 1) * (m + 1) + Coverage.slack m n * (m + j + 1))
+    (ho : 20 * m * o ≤ 13 * n * (j + 1)) (hR : 20 * T ≤ 23 * (R + n) + 22) :
     j * o ≤ (j + 1) * R := by
-  have h0 : 20 * (T + 1) * (m + 1) ≤ (27 * R + 27 * n + 46) * (m + 1) :=
+  have h0 : 400 * (T + 1) * (m + 1) ≤ (460 * R + 460 * n + 840) * (m + 1) :=
     Nat.mul_le_mul_right _ (by omega)
-  have h1 : 27 * (n * j) < 27 * (m * R) + 27 * R + 46 * (m + 1)
+  have h1 : 460 * (n * j) < 460 * (m * R) + 460 * R + 840 * (m + 1)
       + Coverage.slack m n * (m + j + 1) := by grind
-  have hσ := Coverage.slack_cases m n
-  generalize Coverage.slack m n = σ at *
+  have small : m < 14 → m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨
+    m = 11 ∨ m = 12 ∨ m = 13 := by omega
+  have hσ : m < 14 ∧ Coverage.slack m n * (m + j + 1) ≤ (14 - m) * (n * j + (m + 1) * n) ∧
+      (m = 2 → Coverage.slack m n * (m + j + 1) = 0) ∨
+      14 ≤ m ∧ Coverage.slack m n * (m + j + 1) ≤ 64 * (m + j + 1) := by
+    rcases Coverage.slack_cases m n with ⟨a, e⟩ | ⟨a, b, e⟩ | ⟨a, _, e⟩ | ⟨a, _, e⟩ <;> rw [e]
+    · exact .inl ⟨by omega, by omega, by omega⟩
+    · exact .inl ⟨b, by grind, by omega⟩
+    · exact .inr ⟨a, Nat.le_refl _⟩
+    · exact .inr ⟨a, by omega⟩
+  generalize Coverage.slack m n * (m + j + 1) = σ at *
+  refine Nat.le_of_not_lt fun hlt => ?_
   by_cases hj1 : j = 1
   · subst hj1
-    have ho : 5 * (m * o) ≤ 6 * n := by grind
-    refine Nat.le_of_not_lt fun hlt => ?_
+    have ho : 20 * (m * o) ≤ 26 * n := by grind
     have h2 : m * (2 * R + 1) ≤ m * o := Nat.mul_le_mul_left _ (by omega)
     have e2 : m * (2 * R + 1) = 2 * (m * R) + m := by grind
     rw [e2] at h2
-    rcases Nat.lt_or_ge m 10 with hs | hs
-    · have : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
-      rcases hσ with ⟨a, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] at h1 <;>
-        rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
-    · have h3 : 10 * R ≤ m * R := Nat.mul_le_mul_right _ hs
-      rcases Nat.lt_or_ge R 2 with hr | hr
-      · have : R = 0 ∨ R = 1 := by omega
-        rcases hσ with ⟨a, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] at h1 <;>
-          rcases this with rfl | rfl <;> omega
-      · have h4 : m * 2 ≤ m * R := Nat.mul_le_mul_left _ hr
-        rcases hσ with ⟨a, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] at h1 <;> omega
-  · suffices 3 * (n * j) ≤ 5 * (m * R) by
-      refine Nat.le_of_mul_le_mul_left (c := 5 * m) ?_ (by omega)
-      have h5 := Nat.mul_le_mul_right (j + 1) this
+    rcases hσ with ⟨hs, h, h'⟩ | ⟨hs, h⟩
+    · rcases small hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        omega
+    · have h3 : 14 * R ≤ m * R := Nat.mul_le_mul_right _ hs
+      rcases Nat.lt_or_ge R 3 with hr | hr
+      · have : R = 0 ∨ R = 1 ∨ R = 2 := by omega
+        rcases this with rfl | rfl | rfl <;> omega
+      · have h4 : m * 3 ≤ m * R := Nat.mul_le_mul_left _ hr
+        omega
+  · have key : 20 * (m * R) < 13 * (n * j) := by
+      refine Nat.lt_of_not_le fun h => Nat.not_le_of_lt hlt ?_
+      refine Nat.le_of_mul_le_mul_left (c := 20 * m) ?_ (by omega)
+      have h5 := Nat.mul_le_mul_right (j + 1) h
       have h6 := Nat.mul_le_mul_right j ho
       grind
-    refine Nat.le_of_not_lt fun hlt => ?_
-    have h2 : 3 * m * j ≤ n * j := Nat.mul_le_mul_right _ hn.1
-    have h2' : 1000 * j ≤ n * j := Nat.mul_le_mul_right _ hn.2
-    have e2 : 3 * m * j = 3 * (m * j) := by grind
-    have h3 : m * 2 ≤ m * j := Nat.mul_le_mul_left _ (by omega)
-    have h4 : 2 * R ≤ m * R := Nat.mul_le_mul_right _ hm
-    rw [e2] at h2
-    rcases Nat.lt_or_ge m 10 with hs | hs
-    · rcases hσ with ⟨a, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] at h1 <;> omega
-    · have h5 : 10 * R ≤ m * R := Nat.mul_le_mul_right _ hs
-      rcases hσ with ⟨a, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] at h1 <;> omega
+    have h2 : n * 2 ≤ n * j := Nat.mul_le_mul_left _ (by omega)
+    have h3 : 1000 * j ≤ n * j := Nat.mul_le_mul_right _ (Nat.le_trans (Nat.le_add_left _ _) hn)
+    rcases hσ with ⟨hs, h, h'⟩ | ⟨hs, h⟩
+    · rcases small hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        omega
+    · have h4 : 14 * R ≤ m * R := Nat.mul_le_mul_right _ hs
+      omega
 
-/-- What `j` paid steps gain in cover outweighs the rounding an exit can use. -/
-theorem Coverage.gap_arith {m n j y o o' d : Nat} (hm : 2 ≤ m) (hn : 3 * (m + j) ≤ n ∧ 1000 ≤ n)
-    (hj : 0 < j) (h21 : m = 2 → 2 ≤ j)
-    (hy : 5 * m * y ≤ 3 * n * j) (hy' : 3 * n * j < 5 * m * (y + 1))
-    (ho : 5 * m * o ≤ 3 * n * (j + 1)) (ho₁ : 5 * (m + j) * o' ≤ 3 * (n + y))
-    (ho₂ : 3 * (n + y) < 5 * (m + j) * (o' + 1))
-    (hd : 20 * d + 27 * (y + o') ≤ 27 * o + 19) :
-    20 * d * (m + 1) + Coverage.slack m n * (m + j + 1) + 27 * y * (m + 1)
-      ≤ 27 * n * j + Coverage.slack (m + j) (n + y) * (m + 1) := by
-  have hσ := Coverage.slack_cases m n
-  have hσ' := Coverage.slack_cases (m + j) (n + y)
+/-- What `j` paid steps gain in cover outweighs the rounding an exit can use. From a mark of two
+stroops this takes at least twelve steps; `exit_arith` does the shorter rises. -/
+theorem Coverage.gap_arith {m n j y o o' d : Nat} (hm : 2 ≤ m) (hn : 4 * (m + j) + 1000 ≤ n)
+    (hj : 0 < j) (h2 : m = 2 → 12 ≤ j)
+    (hy : 20 * m * y ≤ 13 * n * j) (hy' : 13 * n * j < 20 * m * (y + 1))
+    (ho : 20 * m * o ≤ 13 * n * (j + 1)) (ho₁ : 20 * (m + j) * o' ≤ 13 * (n + y))
+    (ho₂ : 13 * (n + y) < 20 * (m + j) * (o' + 1))
+    (hd : 20 * d + 23 * (y + o') ≤ 23 * o + 19) :
+    400 * d * (m + 1) + Coverage.slack m n * (m + j + 1) + 460 * y * (m + 1)
+      ≤ 460 * n * j + Coverage.slack (m + j) (n + y) * (m + 1) := by
   -- the products as atoms
-  have a1 : 5 * (m * y) ≤ 3 * (n * j) := by grind
-  have a2 : 3 * (n * j) < 5 * (m * y) + 5 * m := by grind
-  have a3 : 5 * (m * o) ≤ 3 * (n * j) + 3 * n := by grind
-  have a4 : 5 * (m * o') + 5 * (j * o') ≤ 3 * n + 3 * y := by grind
-  have a5 : 3 * n + 3 * y < 5 * (m * o') + 5 * (j * o') + 5 * m + 5 * j := by grind
-  have a6 : 20 * (d * m) + 27 * (m * y) + 27 * (m * o') ≤ 27 * (m * o) + 19 * m := by
+  have a1 : 20 * (m * y) ≤ 13 * (n * j) := by grind
+  have a2 : 13 * (n * j) < 20 * (m * y) + 20 * m := by grind
+  have a3 : 20 * (m * o) ≤ 13 * (n * j) + 13 * n := by grind
+  have a4 : 20 * (m * o') + 20 * (j * o') ≤ 13 * n + 13 * y := by grind
+  have a5 : 13 * n + 13 * y < 20 * (m * o') + 20 * (j * o') + 20 * m + 20 * j := by grind
+  have a6 : 20 * (d * m) + 23 * (m * y) + 23 * (m * o') ≤ 23 * (m * o) + 19 * m := by
     have := Nat.mul_le_mul_left m hd; grind
-  have e1 : 20 * d * (m + 1) = 20 * (d * m) + 20 * d := by grind
-  have e2 : 27 * y * (m + 1) = 27 * (m * y) + 27 * y := by grind
-  have e3 : 27 * n * j = 27 * (n * j) := by grind
-  rw [e1, e2, e3]
   have n1 : n ≤ n * j := Nat.le_mul_of_pos_right _ hj
-  have n2 : 3 * (m + j) * j ≤ n * j := Nat.mul_le_mul_right _ hn.1
-  have n2' : 1000 * j ≤ n * j := Nat.mul_le_mul_right _ hn.2
-  have n3 : 3 * (m + j) * j = 3 * (m * j) + 3 * (j * j) := by grind
-  have n4 : j ≤ j * j := Nat.le_mul_of_pos_right _ hj
-  rw [n3] at n2
-  -- o' is at most 0.6 n / m
-  have b1 : 5 * (m * o') ≤ 3 * n := by
+  have n2 : 4 * (m * j) + 4 * (j * j) + 1000 * j ≤ n * j := by
+    have := Nat.mul_le_mul_right j hn; grind
+  have n3 : j ≤ j * j := Nat.le_mul_of_pos_right _ hj
+  -- o' is at most 0.65 n / m
+  have b1 : 20 * (m * o') ≤ 13 * n := by
     refine Nat.le_of_mul_le_mul_right (c := m + j) ?_ (by omega)
     have h1 := Nat.mul_le_mul_left m ho₁
     have h2 : m * y ≤ n * j := by omega
     grind
-  have b2 : 5 * (m * (j * o')) ≤ 3 * (n * j) := by
+  have b2 : 20 * (m * (j * o')) ≤ 13 * (n * j) := by
     have := Nat.mul_le_mul_right j b1; grind
+  -- and at least 0.42 n / m, less one
+  have b3 : 169 * n < 400 * (m * o') + 400 * m := by
+    refine Nat.lt_of_mul_lt_mul_right (a := m + j) ?_
+    have h1 := Nat.mul_lt_mul_of_pos_left ho₂ (show 0 < 20 * m by omega)
+    have h2 := Nat.mul_le_mul_left m (show 1000 ≤ n by omega)
+    grind
+  suffices 400 * (d * m) + 400 * d + Coverage.slack m n * (m + j + 1) + 460 * (m * y) + 460 * y
+      ≤ 460 * (n * j) + Coverage.slack (m + j) (n + y) * (m + 1) by grind
+  have hσ' := Coverage.slack_cases (m + j) (n + y)
+  have hσ := Coverage.slack_cases m n
   generalize Coverage.slack (m + j) (n + y) = σ' at *
   generalize Coverage.slack m n = σ at *
-  clear hy hy' ho ho₁ ho₂ e1 e2 e3 n3
-  have t0 : σ' * (m + 1) ≥ 0 := Nat.zero_le _
-  by_cases hm2 : m = 2
-  · subst hm2
-    have hj2 := h21 rfl
-    have hσ : σ = 0 := by rcases hσ with ⟨a, _⟩ | ⟨_, _, _⟩ | ⟨_, _, e⟩ <;> omega
-    subst hσ
-    rcases Nat.lt_or_ge j 10 with hs | hs
-    · have : j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
-    · have n5 : n * 10 ≤ n * j := Nat.mul_le_mul_left _ hs
-      omega
-  · by_cases hs : m < 40
-    · by_cases hm3 : m = 3
-      · subst hm3
-        have : σ = 54 := by rcases hσ with ⟨_, e⟩ | ⟨a, _⟩ | ⟨a, _⟩ <;> first | exact e | omega
-        subst this; omega
-      · have hσ7 : σ ≤ 7 := by omega
-        have hσm : σ * (m + j + 1) ≤ 7 * (m + j + 1) := Nat.mul_le_mul_right _ hσ7
-        by_cases hm8 : m < 8
-        · have : m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 := by omega
-          rcases this with rfl | rfl | rfl | rfl <;> omega
-        · have c1 : 8 * (j * o') ≤ m * (j * o') := Nat.mul_le_mul_right _ (by omega)
-          have c2 : 8 * o ≤ m * o := Nat.mul_le_mul_right _ (by omega)
-          omega
-    · have c1 : 40 * (j * o') ≤ m * (j * o') := Nat.mul_le_mul_right _ (by omega)
-      have c2 : 40 * o ≤ m * o := Nat.mul_le_mul_right _ (by omega)
-      by_cases hj1 : j = 1
-      · subst hj1
-        have hσ7 : σ ≤ 7 := by omega
-        have hσm : σ * (m + 1 + 1) ≤ 7 * (m + 1 + 1) := Nat.mul_le_mul_right _ hσ7
-        -- far above the price the bounds suffice; below, there are few cases
-        rw [Nat.one_mul] at a4 a5
-        by_cases hfar : 6 * m ≤ n
-        · have : σ = 0 := by omega
-          subst this; omega
-        · have hy4 : y < 4 := Nat.lt_of_not_le fun h => by
-            have := Nat.mul_le_mul_left m h; omega
-          have ho4 : o' < 4 := Nat.lt_of_not_le fun h => by
-            have := Nat.mul_le_mul_left m h; omega
-          have ho8 : o < 8 := Nat.lt_of_not_le fun h => by
-            have := Nat.mul_le_mul_left m h; omega
-          have hσ₁ : 3 * n < 10 * m ∧ σ = 7 ∨ 10 * m ≤ 3 * n ∧ σ = 0 := by omega
-          have hσ₂ : 3 * (n + y) < 10 * (m + 1) ∧ σ' = 7 ∨ σ' = 0 ∧ 10 * (m + 1) ≤ 3 * (n + y) := by
-            omega
-          clear hσ hσ' hσ7 hσm b1 b2 n1 n2 n2' n4 c1 c2 h21 hm2 hj
-          have hy : y = 0 ∨ y = 1 ∨ y = 2 ∨ y = 3 := by omega
-          have ho' : o' = 0 ∨ o' = 1 ∨ o' = 2 ∨ o' = 3 := by omega
-          have ho : o = 0 ∨ o = 1 ∨ o = 2 ∨ o = 3 ∨ o = 4 ∨ o = 5 ∨ o = 6 ∨ o = 7 := by omega
-          rcases hy with rfl | rfl | rfl | rfl <;> rcases ho' with rfl | rfl | rfl | rfl <;>
-            first
-            | (exfalso; omega)
-            | (rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-                first
-                | (exfalso; omega)
-                | (have hd3 : d = 0 ∨ d = 1 ∨ d = 2 := by omega
-                   rcases hd3 with rfl | rfl | rfl <;>
-                     rcases hσ₁ with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
-                     rcases hσ₂ with ⟨_, rfl⟩ | ⟨rfl, _⟩ <;> omega))
-      · have c3 : m * 2 ≤ m * j := Nat.mul_le_mul_left _ (by omega)
-        have : σ ≤ 7 := by omega
-        have : σ * (m + j + 1) ≤ 7 * (m + j + 1) := Nat.mul_le_mul_right _ this
+  clear hy hy' ho ho₁ ho₂
+  rcases Nat.lt_or_ge m 14 with hs | hs
+  · have e : σ * (m + j + 1) = 0 ∧ m = 2 ∨
+        m ≠ 2 ∧ σ * (m + j + 1) = (14 - m) * (n * j + (m + 1) * n) := by
+      rcases hσ with ⟨a, e⟩ | ⟨a, _, e⟩ | ⟨_, _⟩ | ⟨_, _⟩
+      · exact .inl ⟨by rw [e, Nat.zero_mul], a⟩
+      · exact .inr ⟨a, by rw [e]; grind⟩
+      all_goals omega
+    have : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨
+      m = 12 ∨ m = 13 := by omega
+    generalize σ * (m + j + 1) = ρ at *
+    clear hσ
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · rcases (by omega : j = 12 ∨ j = 13 ∨ 14 ≤ j) with rfl | rfl | hj
+      · omega
+      · omega
+      · have n4 : n * 14 ≤ n * j := Nat.mul_le_mul_left _ hj
         omega
+    · rcases (by omega : j = 1 ∨ j = 2 ∨ j = 3 ∨ 4 ≤ j) with rfl | rfl | rfl | hj
+      · have : σ' = 10 * (n + y) := by omega
+        omega
+      · omega
+      · omega
+      · have n4 : n * 4 ≤ n * j := Nat.mul_le_mul_left _ hj
+        omega
+    · rcases (by omega : j = 1 ∨ 2 ≤ j) with rfl | hj
+      · have : σ' = 9 * (n + y) := by omega
+        omega
+      · have n4 : n * 2 ≤ n * j := Nat.mul_le_mul_left _ hj
+        omega
+    all_goals omega
+  · have c1 : 14 * (j * o') ≤ m * (j * o') := Nat.mul_le_mul_right _ hs
+    have c2 : 14 * o ≤ m * o := Nat.mul_le_mul_right _ hs
+    have c3 : 14 * d ≤ d * m := by rw [Nat.mul_comm d]; exact Nat.mul_le_mul_right _ hs
+    by_cases hj1 : j = 1
+    · subst hj1
+      -- far above the price the bounds suffice; below, there are few cases
+      rw [Nat.one_mul] at a4 a5
+      by_cases hfar : 8 * m ≤ n
+      · have : σ = 0 := by omega
+        subst this; omega
+      · have hy4 : y < 6 := Nat.lt_of_not_le fun h => by
+          have := Nat.mul_le_mul_left m h; omega
+        have ho4 : o' < 6 := Nat.lt_of_not_le fun h => by
+          have := Nat.mul_le_mul_left m h; omega
+        have hσ₁ : 13 * n < 60 * m ∧ σ = 64 ∨ 60 * m ≤ 13 * n ∧ σ = 0 := by omega
+        have hσ₂ : 13 * (n + y) < 60 * (m + 1) ∧ σ' = 64 ∨
+            60 * (m + 1) ≤ 13 * (n + y) ∧ σ' = 0 := by omega
+        have ho : o ≤ y + o' + 2 := Nat.le_of_not_lt fun h => by
+          have : m * (y + o' + 3) ≤ m * o := Nat.mul_le_mul_left m h
+          have e : m * (y + o' + 3) = m * y + m * o' + 3 * m := by grind
+          omega
+        have hd' : d = 0 ∨ (d = 1 ∨ d = 2) ∧ m * (y + o' + 1) ≤ m * o ∨
+            d = 3 ∧ m * (y + o' + 2) ≤ m * o := by
+          rcases (by omega : d = 0 ∨ (d = 1 ∨ d = 2) ∧ y + o' + 1 ≤ o ∨ d = 3 ∧ y + o' + 2 ≤ o)
+            with h | ⟨h, h'⟩ | ⟨h, h'⟩
+          · exact .inl h
+          · exact .inr (.inl ⟨h, Nat.mul_le_mul_left m h'⟩)
+          · exact .inr (.inr ⟨h, Nat.mul_le_mul_left m h'⟩)
+        clear hσ hσ' b1 b2 b3 n1 n2 n3 c1 c2 c3 h2 hm hj hd ho a6
+        have : y = 0 ∨ y = 1 ∨ y = 2 ∨ y = 3 ∨ y = 4 ∨ y = 5 := by omega
+        have : o' = 0 ∨ o' = 1 ∨ o' = 2 ∨ o' = 3 ∨ o' = 4 ∨ o' = 5 := by omega
+        rcases ‹y = 0 ∨ _› with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          rcases ‹o' = 0 ∨ _› with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          first
+          | (exfalso; omega)
+          | (rcases hd' with rfl | ⟨rfl | rfl, _⟩ | ⟨rfl, _⟩ <;>
+              rcases hσ₁ with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+              rcases hσ₂ with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> omega)
+    · have n4 : n * 2 ≤ n * j := Nat.mul_le_mul_left _ (by omega)
+      have : σ ≤ 64 := by omega
+      have : σ * (m + j + 1) ≤ 64 * (m + j + 1) := Nat.mul_le_mul_right _ this
+      omega
 
 /-- The same with the values before and after the exit. -/
-theorem Coverage.exit_arith {m n j y o o' T T' : Nat} (hm : 2 ≤ m) (hn : 3 * (m + j) ≤ n ∧ 1000 ≤ n)
-    (hj : 0 < j) (hy : 5 * m * y ≤ 3 * n * j) (hy' : 3 * n * j < 5 * m * (y + 1))
-    (ho : 5 * m * o ≤ 3 * n * (j + 1)) (ho₁ : 5 * (m + j) * o' ≤ 3 * (n + y))
-    (ho₂ : 3 * (n + y) < 5 * (m + j) * (o' + 1))
-    (hp : 27 * n * (m + j + 1) < 20 * (T + 1) * (m + 1) + Coverage.slack m n * (m + j + 1))
-    (hT : 20 * T < 27 * (n + o)) (hT' : 27 * (n + y + o') ≤ 20 * T') (hle : T' ≤ T) :
-    27 * (n + y) * (T + 1) * (m + 1) + Coverage.slack m n * T' * (m + j + 1)
-      ≤ 27 * n * T' * (m + j + 1) + Coverage.slack (m + j) (n + y) * (T + 1) * (m + 1) := by
-  by_cases h21 : m = 2 ∧ j = 1
-  · obtain ⟨rfl, rfl⟩ := h21
-    have e1 : Coverage.slack 2 n = 0 := by
-      rcases Coverage.slack_cases 2 n with ⟨a, _⟩ | ⟨_, _, _⟩ | ⟨_, _, e⟩ <;> omega
-    have e2 : Coverage.slack (2 + 1) (n + y) = 54 := rfl
+theorem Coverage.exit_arith {m n j y o o' T T' : Nat} (hm : 2 ≤ m) (hn : 4 * (m + j) + 1000 ≤ n)
+    (hj : 0 < j) (hy : 20 * m * y ≤ 13 * n * j) (hy' : 13 * n * j < 20 * m * (y + 1))
+    (ho : 20 * m * o ≤ 13 * n * (j + 1)) (ho₁ : 20 * (m + j) * o' ≤ 13 * (n + y))
+    (ho₂ : 13 * (n + y) < 20 * (m + j) * (o' + 1))
+    (hp : 460 * n * (m + j + 1) < 400 * (T + 1) * (m + 1) + Coverage.slack m n * (m + j + 1))
+    (hT : 20 * T < 23 * (n + o)) (hT' : 23 * (n + y + o') ≤ 20 * T') (hle : T' ≤ T) :
+    460 * (n + y) * (T + 1) * (m + 1) + Coverage.slack m n * T' * (m + j + 1)
+      ≤ 460 * n * T' * (m + j + 1) + Coverage.slack (m + j) (n + y) * (T + 1) * (m + 1) := by
+  by_cases h21 : m = 2 ∧ j < 12
+  · obtain ⟨rfl, hj'⟩ := h21
+    have e1 : Coverage.slack 2 n = 0 := rfl
+    have e2 : Coverage.slack (2 + j) (n + y) = (12 - j) * (n + y) := by
+      rcases Coverage.slack_cases (2 + j) (n + y) with ⟨_, _⟩ | ⟨_, _, e⟩ | ⟨_, _⟩ | ⟨_, _⟩ <;>
+        first | omega | (rw [e]; congr 1; omega)
     rw [e1, e2]
-    obtain ⟨p, hp'⟩ : ∃ p, n + y = p + 2 := ⟨n + y - 2, by omega⟩
-    have f1 : 162 * p + 216 ≤ 100 * T' := by omega
-    have f2 : 100 * (T + 1) ≤ 216 * n + 95 := by omega
-    have f3 : p * 95 ≤ 216 * n := by omega
-    have g1 := Nat.mul_le_mul_left (4 * n) f1
-    have g2 := Nat.mul_le_mul_left (3 * p) f2
-    have g3 : 3 * p * (T + 1) ≤ 4 * n * T' := by grind
-    rw [hp']
-    grind
+    -- the values before and after, against the claims
+    have f1 : (460 * j + 1219) * (n + y) ≤ 400 * (j + 2) * T' + 460 * (j + 2) := by
+      have := Nat.mul_le_mul_left (20 * (2 + j)) hT'
+      grind
+    have f2 : 800 * (T + 1) ≤ (299 * j + 1219) * n + 760 := by grind
+    have hq : n ≤ n + y := Nat.le_add_right _ _
+    generalize n + y = q at *
+    generalize T + 1 = V at *
+    have g1 := Nat.mul_le_mul_left n f1
+    have g2 := Nat.mul_le_mul_left q f2
+    have g3 : 1000 * q ≤ n * q := Nat.mul_le_mul_right _ (by omega)
+    have g4 : n * 1000 ≤ n * q := Nat.mul_le_mul_left _ (by omega)
+    suffices 1380 * (q * V) ≤ 460 * (j + 3) * (n * T') + 3 * (12 - j) * (q * V) by grind
+    have g1 : (460 * j + 1219) * (n * q) ≤ 400 * (j + 2) * (n * T') + 460 * (j + 2) * n := by grind
+    have g2 : 800 * (q * V) ≤ (299 * j + 1219) * (n * q) + 760 * q := by grind
+    have : j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨
+      j = 11 := by omega
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
   · obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Nat.le_succ_of_le hle)
     have hG := Coverage.gap_arith (d := d) hm hn hj (by omega) hy hy' ho ho₁ ho₂ (by omega)
     have h1 := Nat.mul_le_mul_right (T + 1) hG
@@ -312,23 +345,24 @@ theorem Coverage.exit_arith {m n j y o o' T T' : Nat} (hm : 2 ≤ m) (hn : 3 * (
     have hd : T + 1 = T' + d := hd
     have e : σ * (m + j + 1) * (T + 1) = σ * T' * (m + j + 1) + d * (σ * (m + j + 1)) := by
       rw [hd]; grind
-    have e' : 27 * n * T' * (m + j + 1) + d * (27 * n * (m + j + 1))
-        = 27 * n * (T + 1) * (m + j + 1) := by
+    have e' : 460 * n * T' * (m + j + 1) + d * (460 * n * (m + j + 1))
+        = 460 * n * (T + 1) * (m + j + 1) := by
       rw [hd]; grind
     grind
+
 
 /-! ## One settlement, one exit -/
 
 /-- sUSD is covered up to `slack`. Unlike `Covered`, trades keep this. -/
 def Coverage.Near (s : State) : Prop :=
-  27 * s.nav * weusdUnit
-    ≤ 20 * s.weusd * (s.mark + 1) + Coverage.slack s.mark s.nav * weusdUnit
+  460 * s.nav * weusdUnit
+    ≤ 400 * s.weusd * (s.mark + 1) + Coverage.slack s.mark s.nav * weusdUnit
 
 /-- A settlement that pays leaves sUSD covered exactly. -/
 theorem Coverage.settle_exact {s : State} (hn : Coverage.Near s) (hm : 2 ≤ s.mark)
-    (hbig : 3 * s.mark ≤ s.nav ∧ 1000 ≤ s.nav) (d : Nat) :
+    (hbig : 4 * s.mark + 1000 ≤ s.nav) (d : Nat) :
     s.settle d = s ∨
-      27 * (s.settle d).nav * weusdUnit ≤ 20 * s.weusd * ((s.settle d).mark + 1) := by
+      460 * (s.settle d).nav * weusdUnit ≤ 400 * s.weusd * ((s.settle d).mark + 1) := by
   rcases settle_spec (by omega : 0 < s.mark) d with e | ⟨_, hlt, _, hnav, _⟩
   · exact .inl e
   · refine .inr ?_
@@ -341,7 +375,7 @@ theorem Coverage.settle_exact {s : State} (hn : Coverage.Near s) (hm : 2 ≤ s.m
 
 /-- Settling keeps sUSD covered up to `slack`. -/
 theorem Coverage.Near.settle {s : State} (hn : Coverage.Near s) (hm : 2 ≤ s.mark)
-    (hbig : 3 * s.mark ≤ s.nav ∧ 1000 ≤ s.nav) (d : Nat) : Coverage.Near (s.settle d) := by
+    (hbig : 4 * s.mark + 1000 ≤ s.nav) (d : Nat) : Coverage.Near (s.settle d) := by
   rcases Coverage.settle_exact hn hm hbig d with e | e
   · rw [e]; exact hn
   · exact Nat.le_trans e (Nat.le_add_right _ _)
@@ -349,16 +383,17 @@ theorem Coverage.Near.settle {s : State} (hn : Coverage.Near s) (hm : 2 ≤ s.ma
 /-- The least the collateral can be worth at the current price. -/
 theorem Coverage.price_floor {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.Near s)
     (hbig : 1000 ≤ s.nav) :
-    27 * s.nav * s.rate
-      < 20 * (s.total + 1) * (s.mark + 1) + Coverage.slack s.mark s.nav * s.rate := by
+    460 * s.nav * s.rate
+      < 400 * (s.total + 1) * (s.mark + 1) + Coverage.slack s.mark s.nav * s.rate := by
   refine Coverage.price_arith (S := s.eusdShares) (N := s.eusdNav) hn ?_ (floor_mul_le _ _ _) ?_
   · have := lt_floor_mul (a := s.weusd) (b := s.eusdNav) hp
     rw [Nat.succ_mul]; exact this
-  · rcases Coverage.slack_cases s.mark s.nav with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> omega
+  · rcases Coverage.slack_cases s.mark s.nav with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;>
+      rw [e] <;> first | omega | exact Nat.mul_le_mul_right _ (by omega)
 
 /-- **Whoever trades first, sUSD is paid** for the whole rise but its last stroop. -/
 theorem Coverage.settle_pays {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.Near s)
-    (hm : 2 ≤ s.mark) (hbig : 3 * s.mark ≤ s.nav ∧ 1000 ≤ s.nav) (d : Nat) :
+    (hm : 2 ≤ s.mark) (hbig : 4 * s.mark + 1000 ≤ s.nav) (d : Nat) :
     s.rate ≤ (s.settle d).mark + 1 := by
   have hm0 : 0 < s.mark := by omega
   rcases Nat.lt_or_ge (s.mark + 1) s.rate with hlt | hle
@@ -370,7 +405,7 @@ theorem Coverage.settle_pays {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.
     rw [hk] at ho ho'
     have hopos : s.yieldTo s.rate ≠ 0 := fun e => by rw [e] at ho'; grind
     have hR : 20 * (s.total + s.usd d)
-        ≤ 27 * (mulDivFloor (s.total + s.usd d) bpsDenominator minCrBps - s.nav + s.nav) + 26 := by
+        ≤ 23 * (mulDivFloor (s.total + s.usd d) bpsDenominator minCrBps - s.nav + s.nav) + 22 := by
       simp only [mulDivFloor, bpsDenominator, minCrBps]; omega
     have key := Coverage.room_arith (j := j + 1) hm hbig (by omega) (T := s.total + s.usd d)
       (by
@@ -393,13 +428,13 @@ theorem Coverage.settle_pays {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.
       · simp only; omega
       · intro e
         rw [e, Nat.add_sub_cancel_left] at hy
-        have : 3 * s.nav * 1 ≤ 3 * s.nav * x := Nat.mul_le_mul_left _ (by omega)
+        have : 13 * s.nav * 1 ≤ 13 * s.nav * x := Nat.mul_le_mul_left _ (by omega)
         omega
   · have := settle_mark_le hm0 d; omega
 
-/-- A gain that is not paid in full did not fit under 135%. -/
+/-- A gain that is not paid in full did not fit under 115%. -/
 theorem Coverage.short {s : State} (h : (s.settle 0).mark ≠ s.rate) (howed : s.owed ≠ 0) :
-    20 * s.total < 27 * (s.nav + s.owed) := by
+    20 * s.total < 23 * (s.nav + s.owed) := by
   refine Nat.lt_of_not_le fun hle => h ?_
   have hR : s.nav + s.owed ≤ mulDivFloor s.total bpsDenominator minCrBps := by
     simp only [mulDivFloor, bpsDenominator, minCrBps]; omega
@@ -409,25 +444,24 @@ theorem Coverage.short {s : State} (h : (s.settle 0).mark ≠ s.rate) (howed : s
 
 /-- From the values before and after an exit to the cover after it. -/
 theorem Coverage.cross_arith {U W W' N S T T' a b n q σ σ' : Nat} (hN : 0 < N)
-    (h : 27 * n * U ≤ 20 * W * a + σ * U) (hT : W * N < (T + 1) * S) (hT' : T' * S ≤ W' * N)
+    (h : 460 * n * U ≤ 400 * W * a + σ * U) (hT : W * N < (T + 1) * S) (hT' : T' * S ≤ W' * N)
     (ha : 0 < a)
-    (hE : 27 * q * (T + 1) * a + σ * T' * b ≤ 27 * n * T' * b + σ' * (T + 1) * a) :
-    27 * q * U ≤ 20 * W' * b + σ' * U := by
+    (hE : 460 * q * (T + 1) * a + σ * T' * b ≤ 460 * n * T' * b + σ' * (T + 1) * a) :
+    460 * q * U ≤ 400 * W' * b + σ' * U := by
   refine Nat.le_of_not_lt fun hlt => ?_
   have hc : 0 < N * ((T + 1) * a) := Nat.mul_pos hN (Nat.mul_pos (Nat.succ_pos _) ha)
   have g1 := (Nat.mul_lt_mul_right hc).2 hlt
   have g2 := Nat.mul_le_mul_right (N * (T' * b)) h
-  have g3 := Nat.mul_le_mul_left (20 * a * T' * b) (Nat.le_of_lt hT)
-  have g4 := Nat.mul_le_mul_left (20 * b * (T + 1) * a) hT'
+  have g3 := Nat.mul_le_mul_left (400 * a * T' * b) (Nat.le_of_lt hT)
+  have g4 := Nat.mul_le_mul_left (400 * b * (T + 1) * a) hT'
   have g5 := Nat.mul_le_mul_left (U * N) hE
   grind
 
 /-- An xBASKET exit that passes its own check keeps sUSD covered up to `slack`. -/
 theorem Coverage.exit_near {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.Near s)
-    (hm : 2 ≤ s.mark) (hbig : 3 * (s.settle 0).mark ≤ s.nav ∧ 1000 ≤ s.nav) {W' : Nat}
-    (hW : W' ≤ s.weusd)
+    (hm : 2 ≤ s.mark) (hbig : 4 * (s.settle 0).mark + 1000 ≤ s.nav) {W' : Nat} (hW : W' ≤ s.weusd)
     (hcheck : ((s.settle 0).nav + (s.settle 0).owed) * minCrBps ≤ s.usd W' * bpsDenominator) :
-    27 * (s.settle 0).nav * weusdUnit ≤ 20 * W' * ((s.settle 0).mark + 1)
+    460 * (s.settle 0).nav * weusdUnit ≤ 400 * W' * ((s.settle 0).mark + 1)
       + Coverage.slack (s.settle 0).mark (s.settle 0).nav * weusdUnit := by
   have hm0 : 0 < s.mark := by omega
   have hmark := settle_mark_le hm0 0
@@ -440,7 +474,7 @@ theorem Coverage.exit_near {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.Ne
       have e : s.yieldTo s.rate = 0 := e
       have h1 := ho.2
       rw [e] at h1
-      have : 3 * s.nav * 1 ≤ 3 * s.nav * (s.rate - s.mark) := Nat.mul_le_mul_left _ (by omega)
+      have : 13 * s.nav * 1 ≤ 13 * s.nav * (s.rate - s.mark) := Nat.mul_le_mul_left _ (by omega)
       omega
     have hshort := Coverage.short (by omega) howed
     simp only [minCrBps, bpsDenominator] at hcheck
@@ -481,11 +515,12 @@ theorem Coverage.exit_near {s : State} (hp : 0 < s.eusdShares) (hn : Coverage.Ne
 
 /-! ## Whole runs -/
 
-/-- A smaller claim has no less slack. -/
+/-- A smaller claim has no less slack for its size. -/
 theorem Coverage.slack_mono {m n n' : Nat} (h : n' ≤ n) :
-    Coverage.slack m n ≤ Coverage.slack m n' := by
-  rcases Coverage.slack_cases m n with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;>
-    rcases Coverage.slack_cases m n' with ⟨_, e'⟩ | ⟨_, _, e'⟩ | ⟨_, _, e'⟩ <;> omega
+    Coverage.slack m n * n' ≤ Coverage.slack m n' * n := by
+  rcases Coverage.slack_cases m n with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;>
+    rcases Coverage.slack_cases m n' with ⟨_, e'⟩ | ⟨_, _, e'⟩ | ⟨_, _, e'⟩ | ⟨_, _, e'⟩ <;>
+    rw [e, e'] <;> first | omega | grind
 
 /-- A rise of one step already earns a stroop, so with nothing owed there is no rise. -/
 theorem Coverage.owed_pos {s : State} (hm : 0 < s.mark) (hbig : 3 * s.mark ≤ s.nav)
@@ -494,17 +529,17 @@ theorem Coverage.owed_pos {s : State} (hm : 0 < s.mark) (hbig : 3 * s.mark ≤ s
   have h1 := (Coverage.yield_bounds hm (Nat.le_of_lt hlt)).2
   have e : s.yieldTo s.rate = 0 := h
   rw [e] at h1
-  have : 3 * s.nav * 1 ≤ 3 * s.nav * (s.rate - s.mark) := Nat.mul_le_mul_left _ (by omega)
+  have : 13 * s.nav * 1 ≤ 13 * s.nav * (s.rate - s.mark) := Nat.mul_le_mul_left _ (by omega)
   omega
 
 /-- An exit that takes no more of the weUSD than of the claim keeps the cover. -/
-theorem Coverage.senior_exit {W W' m n n' U σ σ' : Nat} (hn : 0 < n) (hσ : σ ≤ σ') (hle : n' ≤ n)
-    (hr : W * n' ≤ W' * n) (h : 27 * n * U ≤ 20 * W * (m + 1) + σ * U) :
-    27 * n' * U ≤ 20 * W' * (m + 1) + σ' * U := by
+theorem Coverage.senior_exit {W W' m n n' U σ σ' : Nat} (hn : 0 < n) (hσ : σ * n' ≤ σ' * n)
+    (hr : W * n' ≤ W' * n) (h : 460 * n * U ≤ 400 * W * (m + 1) + σ * U) :
+    460 * n' * U ≤ 400 * W' * (m + 1) + σ' * U := by
   refine Nat.le_of_mul_le_mul_right (c := n) ?_ hn
   have g1 := Nat.mul_le_mul_right n' h
-  have g2 := Nat.mul_le_mul_left (20 * (m + 1)) hr
-  have g3 := Nat.mul_le_mul (Nat.mul_le_mul_right U hσ) hle
+  have g2 := Nat.mul_le_mul_left (400 * (m + 1)) hr
+  have g3 := Nat.mul_le_mul_left U hσ
   grind
 
 /-- An sUSD exit takes no more of the weUSD than of the claim. -/
@@ -533,14 +568,14 @@ theorem Coverage.senior_exit_weusd {t : State} (hS : 0 < t.shares) {k : Nat} :
 
 /-- **sUSD stays covered up to `slack`**, whatever the price does and whatever people trade. -/
 theorem Coverage.step_near {c : Config} (hc : c.Valid) {s s' : State} {op : Op} (h : Inv c s)
-    (hn : Coverage.Near s) (hlow : 2 ≤ s.mark) (hcheap : 3 * s'.mark ≤ s.nav ∧ 1000 ≤ s.nav)
+    (hn : Coverage.Near s) (hlow : 2 ≤ s.mark) (hcheap : 4 * s'.mark + 1000 ≤ s.nav)
     (hs : step c s op = some s') : Coverage.Near s' := by
   have hmark := (payouts_step_growth hc h hs).1
   have hm0 := h.mark_pos
-  have hbig : 3 * s.mark ≤ s.nav ∧ 1000 ≤ s.nav := by omega
+  have hbig : 4 * s.mark + 1000 ≤ s.nav := by omega
   have hset := fun d => Coverage.Near.settle hn hlow hbig d
   have more : ∀ (t : State) (x : Nat), Coverage.Near t →
-      27 * t.nav * weusdUnit ≤ 20 * (t.weusd + x) * (t.mark + 1)
+      460 * t.nav * weusdUnit ≤ 400 * (t.weusd + x) * (t.mark + 1)
         + Coverage.slack t.mark t.nav * weusdUnit := fun t x ht =>
     Nat.le_trans ht (Nat.add_le_add_right
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))) _)
@@ -567,7 +602,7 @@ theorem Coverage.step_near {c : Config} (hc : c.Valid) {s s' : State} {op : Op} 
       · exact ⟨hn, Nat.le_refl _⟩
       · exact ⟨hset 0, settle_nav_le hm0 0⟩
     generalize s.settleIfLive = t at *
-    exact Coverage.senior_exit (by omega) (Coverage.slack_mono (Nat.sub_le _ _)) (Nat.sub_le _ _)
+    exact Coverage.senior_exit (by omega) (Coverage.slack_mono (Nat.sub_le _ _))
       (Coverage.senior_exit_weusd hS) ht.1
   | mintJunior u x =>
     simp only [step, State.mintJunior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
@@ -626,18 +661,18 @@ theorem Coverage.near_of_covered {s : State} (h : Covered s) : Coverage.Near s :
   refine Nat.le_trans ?_ (Nat.le_add_right _ _)
   simp only [Covered, minCrBps, bpsDenominator] at h
   generalize weusdUnit = U at *
-  have : 500 * (27 * s.nav * U) ≤ 500 * (20 * s.weusd * (s.mark + 1)) := by grind
+  have : 25 * (460 * s.nav * U) ≤ 25 * (400 * s.weusd * (s.mark + 1)) := by grind
   omega
 
 /-- The same from launch, for the prices and redemptions of a whole run. -/
 theorem Coverage.near_from_launch {c : Config} {s₀ s : State} {before : List Op}
     (h : Initial c s₀) (hr : run c s₀ before = some s)
-    (hlow : 2 ≤ s₀.rate) (hcheap : 3 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
-    Coverage.Near s ∧ 2 ≤ s.mark ∧ 3 * s.mark ≤ s.nav ∧ 1000 ≤ s.nav := by
+    (hlow : 2 ≤ s₀.rate) (hcheap : 4 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
+    Coverage.Near s ∧ 2 ≤ s.mark ∧ 4 * s.mark + 1000 ≤ s.nav := by
   obtain ⟨hc, hi⟩ := h.inv
   have key := run_induct (ok := fun _ => True) (P := fun done t => run c s₀ done = some t ∧
       s₀.mark ≤ t.mark ∧
-      (3 * t.mark + redemptions done + 1000 ≤ s₀.nav → Coverage.Near t))
+      (4 * t.mark + redemptions done + 1000 ≤ s₀.nav → Coverage.Near t))
     (fun done t t' op _ ⟨hrun, hle, hp⟩ hs => by
       have hit := run_inv hi hrun
       have hmark := (payouts_step_growth hc hit hs).1
@@ -699,14 +734,14 @@ theorem Coverage.step_mark {c : Config} {s s' : State} {op : Op} (hm : 0 < s.mar
 Then any trade or epoch while eUSD is `Live` leaves sUSD paid up to the current price of one weUSD,
 but for at most its last stroop. (A rise that is gone by then is not paid.)
 
-One weUSD must have been worth at least two stroops at launch, and at most a third of the sUSD
+One weUSD must have been worth at least two stroops at launch, and at most a quarter of the sUSD
 seed's dollars where sUSD was last paid. `hcheap` also takes off a stroop for each redemption, which
 is what rounding can cost the seed, and $0.0001. -/
 theorem no_gain_is_held_back {c : Config} {s₀ s s' : State} {before : List Op} {op : Op}
     (h : Initial c s₀) (hr : run c s₀ before = some s) (hlive : s.live = true)
     (hop : op.settles = true) (hs : step c s op = some s') (hlow : 2 ≤ s₀.rate)
-    (hcheap : 3 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
-    s'.rate ≤ s'.mark + 1 ∧ 10 * s'.mark * s'.owed ≤ 6 * s'.nav := by
+    (hcheap : 4 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
+    s'.rate ≤ s'.mark + 1 ∧ 20 * s'.mark * s'.owed ≤ 13 * s'.nav := by
   obtain ⟨hnear, hm, hbig⟩ := Coverage.near_from_launch h hr hlow hcheap
   have hi := run_inv h.inv.2 hr
   have hint : op.isInternal = true := by cases op <;> simp_all [Op.settles, Op.isInternal]
@@ -724,9 +759,9 @@ theorem no_order_of_trades_holds_back_a_payout {c : Config} {s₀ s s' : State}
     {before ops : List Op} (h : Initial c s₀) (hr : run c s₀ before = some s)
     (hlive : s.live = true) (hops : ∀ op, op ∈ ops → op.isInternal = true)
     (hr' : run c s ops = some s') (hlow : 2 ≤ s₀.rate)
-    (hcheap : 3 * max s.mark s.rate + redemptions (before ++ ops) + 1000 ≤ s₀.nav) :
+    (hcheap : 4 * max s.mark s.rate + redemptions (before ++ ops) + 1000 ≤ s₀.nav) :
     ∃ s'', step c s' .syncEpoch = some s'' ∧ s.rate ≤ s''.mark + 1 ∧
-      s.claim * (10 * s''.mark / (6 * s.mark + 4 * s''.mark))
+      s.claim * (20 * s''.mark / (13 * s.mark + 7 * s''.mark))
         ≤ s''.claim + 2 * (ops.length + 1) * (s''.mark / s.mark) / c.lockedSenior := by
   obtain ⟨hc, hi₀⟩ := h.inv
   have hi := run_inv hi₀ hr
@@ -776,15 +811,15 @@ theorem Coverage.split_costs_nothing {s : State} (hm : 0 < s.mark) (d : Nat) :
     rw [hk] at ho ho'
     rw [Nat.add_sub_cancel_left] at hy ho'
     rw [show s.mark + j + k - s.mark = j + k by omega] at ho
-    have h1 : 5 * s.mark * o' ≤ 3 * s.nav * k := by
+    have h1 : 20 * s.mark * o' ≤ 13 * s.nav * k := by
       refine Nat.le_of_mul_le_mul_right (c := s.mark + j) ?_ (by omega)
       have g1 := Nat.mul_le_mul_left s.mark ho'
       have g2 : s.mark * y ≤ s.nav * j := by
-        have : 5 * (s.mark * y) ≤ 3 * (s.nav * j) := by grind
+        have : 20 * (s.mark * y) ≤ 13 * (s.nav * j) := by grind
         omega
-      have g3 := Nat.mul_le_mul_right (3 * k) g2
+      have g3 := Nat.mul_le_mul_right (13 * k) g2
       grind
-    have h2 : 5 * s.mark * (y + o') < 5 * s.mark * (o + 1) := by grind
+    have h2 : 20 * s.mark * (y + o') < 20 * s.mark * (o + 1) := by grind
     have := Nat.lt_of_mul_lt_mul_left h2
     omega
 
@@ -855,7 +890,7 @@ theorem an_xbasket_round_trip_costs_only_rounding {c : Config} {s₀ s s₁ s₂
     {before : List Op} {u x : Nat} (h : Initial c s₀) (hr : run c s₀ before = some s)
     (hbuy : step c s (.mintJunior u x) = some s₁)
     (hsell : step c s₁ (.redeemJunior u (s₁.xbasket u - s.xbasket u) u) = some s₂)
-    (hlow : 2 ≤ s₀.rate) (hcheap : 3 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
+    (hlow : 2 ≤ s₀.rate) (hcheap : 4 * s.mark + redemptions before + 1000 ≤ s₀.nav) :
     s₁.rate ≤ s₁.mark + 1 ∧
     (x : Rat) * s.weusdPrice ≤ ((s₂.wallet u : Rat) - s₁.wallet u) * s.weusdPrice
       + (s₁.xbasket u - s.xbasket u : Rat) * s₁.owed / s₁.supply
@@ -871,32 +906,36 @@ theorem an_xbasket_round_trip_costs_only_rounding {c : Config} {s₀ s s₁ s₂
 An xBASKET exit checks the claim and the unpaid gain in whole stroops, so it can leave a fraction of
 a stroop less than `Covered` asks for. -/
 
-/-- A launch with a $50 sUSD seed and one weUSD at just under $15.0000005. -/
+/-- A launch with a $50 sUSD seed, 115% collateral and one weUSD at just under $10.8333336. -/
 def Coverage.launch : State where
-  weusd := 44999999766667
-  eusdNav := 15000000499999999999999
-  eusdShares := 10 ^ 27
+  weusd := 53076921955030
+  eusdNav := 108333335999999999999
+  eusdShares := 10 ^ 25
   live := true
-  nav := 500000014
-  shares := 500000014000000
-  mark := 150000004
+  nav := 500000000
+  shares := 500000000000000
+  mark := 108333335
   susd := fun _ => 0
-  supply := 175000005000000
+  supply := 75000002000000
   xbasket := fun _ => 0
   wallet := fun _ => 0
 
 /-- Its accounts and locked seeds. -/
-def Coverage.config : Config := ⟨1, 500000014000000, 175000005000000⟩
+def Coverage.config : Config := ⟨1, 500000000000000, 75000002000000⟩
 
-/-- xBASKET is bought in a dip and sold after it, and then the price rises by two stroops. -/
+/-- xBASKET is bought in a dip. After it a little sUSD is minted, a little weUSD is donated, and
+xBASKET is sold down to 115%. In a second dip some of the sUSD leaves. Then the price rises to two
+stroops above where it began. -/
 def Coverage.ops : List Op :=
-  [.reprice 450000015 40000000000000 true, .wrap 0 16666666577778, .mintJunior 0 16666666577778,
-    .reprice 15000000499999999999999 (10 ^ 27) true, .redeemJunior 0 3191176643366785 0,
-    .reprice 675000024999999999999 44999999766668000000000000 true]
+  [.wrap 0 53076921955030, .reprice 510000000 53076921955030 true, .mintJunior 0 26538460977515,
+    .reprice 108333335999999999999 (10 ^ 25) true, .mintSenior 0 1846154, .donate 0 92307,
+    .redeemJunior 0 1576293133571938 0, .reprice 458333352 53076923893492 true,
+    .redeemSenior 0 12000000 0,
+    .reprice 575000016999999999999 53076922619646000000000000 true]
 
 /-- `Coverage.launch` is a state that `initialize` can leave behind. -/
 theorem Coverage.launch_initial : Initial Coverage.config Coverage.launch where
-  seeded := ⟨0, 33333333155556, 11666666611111, by decide +kernel⟩
+  seeded := ⟨0, 46153845017752, 6923076937278, by decide +kernel⟩
   priced := by decide +kernel
   live := rfl
   seed_size := by decide +kernel
@@ -912,11 +951,11 @@ theorem Coverage.launch_initial : Initial Coverage.config Coverage.launch where
 
 /-- One more xBASKET exit then leaves sUSD paid up to a mark at which it is not `Covered`. -/
 theorem Coverage.an_exit_can_miss_covered : ∃ s s', run Coverage.config Coverage.launch
-      Coverage.ops = some s ∧ step Coverage.config s (.redeemJunior 0 25529413 0) = some s' ∧
-      s.nav = 500000014 ∧ s.mark = 150000004 ∧ s'.mark = 150000005 ∧ Covered s ∧ ¬ Covered s' := by
+      Coverage.ops = some s ∧ step Coverage.config s (.redeemJunior 0 10965518 0) = some s' ∧
+      s.nav = 500000008 ∧ s.mark = 108333335 ∧ s'.mark = 108333336 ∧ Covered s ∧ ¬ Covered s' := by
   have h1 : (run Coverage.config Coverage.launch Coverage.ops).any (fun s =>
-      (step Coverage.config s (.redeemJunior 0 25529413 0)).any fun s' =>
-        decide (s.nav = 500000014 ∧ s.mark = 150000004 ∧ s'.mark = 150000005 ∧
+      (step Coverage.config s (.redeemJunior 0 10965518 0)).any fun s' =>
+        decide (s.nav = 500000008 ∧ s.mark = 108333335 ∧ s'.mark = 108333336 ∧
           s.nav * minCrBps * weusdUnit ≤ s.weusd * (s.mark + 1) * bpsDenominator ∧
           ¬ s'.nav * minCrBps * weusdUnit ≤ s'.weusd * (s'.mark + 1) * bpsDenominator)) = true := by
     decide +kernel

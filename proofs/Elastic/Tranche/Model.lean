@@ -28,8 +28,8 @@ namespace Elastic.Tranche
 
 def bpsDenominator : Nat := 10000
 /-- `MIN_CR_BPS`, `SENIOR_YIELD_SHARE_BPS`. -/
-def minCrBps : Nat := 13500
-def yieldShareBps : Nat := 6000
+def minCrBps : Nat := 11500
+def yieldShareBps : Nat := 6500
 /-- `WEUSD_UNIT`: one whole weUSD. -/
 def weusdUnit : Nat := 10000000000000
 /-- `MIN_SEED_SENIOR_USD`: $50 in stroops of $0.0000001. -/
@@ -108,7 +108,7 @@ def State.yieldTo (s : State) (rate : Nat) : Nat :=
 /-- sUSD's unpaid gain: its part of the rise from the mark to the current price. -/
 def State.owed (s : State) : Nat := s.yieldTo s.rate
 
-/-- `Pool::payable_senior_yield`: how much of that leaves sUSD 135% covered by `backing`, and the
+/-- `Pool::payable_senior_yield`: how much of that leaves sUSD 115% covered by `backing`, and the
 mark once it is paid. `room` is zero here where it is zero or negative in the contract. -/
 def State.payable (s : State) (rate backing : Nat) : Nat × Nat :=
   let owed := s.yieldTo rate

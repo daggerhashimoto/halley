@@ -4,8 +4,8 @@ import Elastic.Tranche.Books
 
 A gain is safe once it is paid. Until then a fall in price cancels it: see
 `Limits.a_gain_nobody_collects_is_lost_in_a_fall`. While eUSD is `Live` and one weUSD costs less
-than a third of the sUSD seed, trades can keep no more than the last step of a rise from being paid:
-see `Elastic.Tranche.Coverage`, which also excludes a launch at a price below two stroops.
+than a quarter of the sUSD seed, trades can keep no more than the last step of a rise from being
+paid: see `Elastic.Tranche.Coverage`, which also excludes a launch at a price below two stroops.
 -/
 namespace Elastic.Tranche
 
@@ -119,19 +119,19 @@ theorem settle_pays_for_the_mark {s : State} (hm : 0 < s.mark) (d : Nat) :
 
 /-- Paying for a rise in two steps, from `a` to `h` and from `h` to `x`. -/
 theorem payouts_two_rises {a h x : Rat} (ha : 0 < a) (h1 : a ≤ h) (h2 : h ≤ x) :
-    10 * x / (6 * a + 4 * x) ≤ 10 * h / (6 * a + 4 * h) * ((4 * h + 6 * x) / (10 * h)) := by
+    20 * x / (13 * a + 7 * x) ≤ 20 * h / (13 * a + 7 * h) * ((7 * h + 13 * x) / (20 * h)) := by
   have hh : 0 < h := by grind
   have hx : 0 < x := by grind
-  have e : 10 * h / (6 * a + 4 * h) * ((4 * h + 6 * x) / (10 * h))
-      = (4 * h + 6 * x) / (6 * a + 4 * h) := by
-    have : 6 * a + 4 * h ≠ 0 := by grind
+  have e : 20 * h / (13 * a + 7 * h) * ((7 * h + 13 * x) / (20 * h))
+      = (7 * h + 13 * x) / (13 * a + 7 * h) := by
+    have : 13 * a + 7 * h ≠ 0 := by grind
     grind
   rw [e, frac_le_frac (by grind) (by grind)]
   have := Rat.mul_nonneg (a := x - h) (b := x - a) (by grind) (by grind)
   grind
 
 theorem payouts_growth_le {h x : Rat} (hh : 0 < h) (h2 : h ≤ x) :
-    (4 * h + 6 * x) / (10 * h) ≤ x / h := by
+    (7 * h + 13 * x) / (20 * h) ≤ x / h := by
   rw [frac_le_frac (by grind) hh]
   have := Rat.mul_nonneg (a := x - h) (b := h) (by grind) (by grind)
   grind
@@ -139,17 +139,17 @@ theorem payouts_growth_le {h x : Rat} (hh : 0 < h) (h2 : h ≤ x) :
 /-- One more call: `c₀` is the first claim, `c` and `c'` the claims before and after the call. -/
 theorem payouts_absorb {a h x c₀ c c' n L : Rat} (ha : 0 < a) (h1 : a ≤ h) (h2 : h ≤ x)
     (hc₀ : 0 ≤ c₀) (hn : 0 ≤ n) (hL : 0 < L)
-    (hp : c₀ * (10 * h / (6 * a + 4 * h)) ≤ c + 2 * n * (h / a) / L)
-    (hq : c * ((4 * h + 6 * x) / (10 * h)) ≤ c' + 2 / L) :
-    c₀ * (10 * x / (6 * a + 4 * x)) ≤ c' + 2 * (n + 1) * (x / a) / L := by
+    (hp : c₀ * (20 * h / (13 * a + 7 * h)) ≤ c + 2 * n * (h / a) / L)
+    (hq : c * ((7 * h + 13 * x) / (20 * h)) ≤ c' + 2 / L) :
+    c₀ * (20 * x / (13 * a + 7 * x)) ≤ c' + 2 * (n + 1) * (x / a) / L := by
   have hh : 0 < h := by grind
   have f1 := payouts_two_rises ha h1 h2
   have f2 := payouts_growth_le hh h2
   have f3 : 1 ≤ x / a := by rw [le_frac ha]; grind
-  have hm : 0 ≤ (4 * h + 6 * x) / (10 * h) := frac_nonneg (by grind) (by grind)
-  generalize (4 * h + 6 * x) / (10 * h) = m at *
-  generalize 10 * x / (6 * a + 4 * x) = φ' at *
-  generalize 10 * h / (6 * a + 4 * h) = φ at *
+  have hm : 0 ≤ (7 * h + 13 * x) / (20 * h) := frac_nonneg (by grind) (by grind)
+  generalize (7 * h + 13 * x) / (20 * h) = m at *
+  generalize 20 * x / (13 * a + 7 * x) = φ' at *
+  generalize 20 * h / (13 * a + 7 * h) = φ at *
   have g1 := Rat.mul_le_mul_of_nonneg_left f1 hc₀
   have g2 := Rat.mul_le_mul_of_nonneg_right hp hm
   have he : 0 ≤ 2 * n * (h / a) / L :=
@@ -166,14 +166,14 @@ theorem payouts_absorb {a h x c₀ c c' n L : Rat} (ha : 0 < a) (h1 : a ≤ h) (
 /-- What sUSD is paid for a rise to `x` is worth the rise, less one rounding. -/
 theorem payouts_yield_growth {c : Config} (hc : c.Valid) {s : State} (h : Inv c s) {x : Nat}
     (hx : s.mark ≤ x) :
-    s.claim * ((4 * s.mark + 6 * x) / (10 * s.mark))
+    s.claim * ((7 * s.mark + 13 * x) / (20 * s.mark))
       ≤ ((s.nav + s.yieldTo x : Nat) : Rat) / s.shares + 1 / c.lockedSenior := by
   have hm := cast_pos h.mark_pos
   have hS := cast_pos (h.shares_pos hc)
   have hle : 1 / (s.shares : Rat) ≤ 1 / c.lockedSenior :=
     payouts_share_le hc.lockedSenior_pos (by have := h.shares_sum; omega)
   refine Rat.le_trans ?_ (Rat.add_le_add_left.2 hle)
-  have hfl : (s.nav : Rat) * (x - s.mark) * 6000
+  have hfl : (s.nav : Rat) * (x - s.mark) * 6500
       ≤ s.yieldTo x * (s.mark * 10000) + s.mark * 10000 := by
     rcases Nat.eq_or_lt_of_le hx with e | hlt
     · rw [← e, yieldTo_mark]; grind
@@ -181,8 +181,8 @@ theorem payouts_yield_growth {c : Config} (hc : c.Valid) {s : State} (h : Inv c 
       have := lt_floor_mul (a := s.nav * (x - s.mark)) (b := yieldShareBps)
         (Nat.mul_pos h.mark_pos (by decide : 0 < bpsDenominator))
       exact_mod_cast Nat.le_of_lt this
-  have e1 : (s.nav : Rat) / s.shares * ((4 * s.mark + 6 * x) / (10 * s.mark))
-      = (s.nav * (4 * s.mark + 6 * x)) / (s.shares * (10 * s.mark)) := by grind
+  have e1 : (s.nav : Rat) / s.shares * ((7 * s.mark + 13 * x) / (20 * s.mark))
+      = (s.nav * (7 * s.mark + 13 * x)) / (s.shares * (20 * s.mark)) := by grind
   have e2 : ((s.nav + s.yieldTo x : Nat) : Rat) / s.shares + 1 / s.shares
       = (s.nav + s.yieldTo x + 1) / s.shares := by grind
   rw [State.claim, e1, e2, frac_le_frac (Rat.mul_pos hS (by grind)) hS]
@@ -190,7 +190,7 @@ theorem payouts_yield_growth {c : Config} (hc : c.Valid) {s : State} (h : Inv c 
   grind
 
 theorem payouts_settle_growth {c : Config} (hc : c.Valid) {s : State} (h : Inv c s) (d : Nat) :
-    s.claim * ((4 * s.mark + 6 * (s.settle d).mark) / (10 * s.mark))
+    s.claim * ((7 * s.mark + 13 * (s.settle d).mark) / (20 * s.mark))
       ≤ (s.settle d).claim + 1 / c.lockedSenior := by
   have := payouts_yield_growth hc h (settle_mark_le h.mark_pos d)
   rwa [← (settle_pays_for_the_mark h.mark_pos d).1] at this
@@ -218,22 +218,22 @@ the payment's are the two in `2 / c.lockedSenior`. -/
 theorem payouts_step_growth {c : Config} (hc : c.Valid) {s s' : State} {op : Op} (h : Inv c s)
     (hs : step c s op = some s') :
     s.mark ≤ s'.mark ∧
-      s.claim * ((4 * s.mark + 6 * s'.mark) / (10 * s.mark)) ≤ s'.claim + 2 / c.lockedSenior := by
+      s.claim * ((7 * s.mark + 13 * s'.mark) / (20 * s.mark)) ≤ s'.claim + 2 / c.lockedSenior := by
   have hLp := cast_pos hc.lockedSenior_pos
   have hL : 0 ≤ 1 / (c.lockedSenior : Rat) := frac_nonneg (by decide) hLp
   have e2 : 2 / (c.lockedSenior : Rat) = 1 / c.lockedSenior + 1 / c.lockedSenior := by grind
   have settled : ∀ (d : Nat) (s'' : State), s''.mark = (s.settle d).mark →
       (s.settle d).claim ≤ s''.claim + 1 / c.lockedSenior → s.mark ≤ s''.mark ∧
-      s.claim * ((4 * s.mark + 6 * s''.mark) / (10 * s.mark)) ≤ s''.claim + 2 / c.lockedSenior :=
+      s.claim * ((7 * s.mark + 13 * s''.mark) / (20 * s.mark)) ≤ s''.claim + 2 / c.lockedSenior :=
     fun d s'' hm hcl => by
       have := payouts_settle_growth hc h d
       rw [hm]
       exact ⟨settle_mark_le h.mark_pos d, by grind⟩
   have same : s'.mark = s.mark → s'.claim = s.claim → s.mark ≤ s'.mark ∧
-      s.claim * ((4 * s.mark + 6 * s'.mark) / (10 * s.mark)) ≤ s'.claim + 2 / c.lockedSenior :=
+      s.claim * ((7 * s.mark + 13 * s'.mark) / (20 * s.mark)) ≤ s'.claim + 2 / c.lockedSenior :=
     fun hm hcl => by
       have := cast_pos h.mark_pos
-      have e1 : (4 * (s.mark : Rat) + 6 * s.mark) / (10 * s.mark) = 1 := by grind
+      have e1 : (7 * (s.mark : Rat) + 13 * s.mark) / (20 * s.mark) = 1 := by grind
       rw [hm, hcl, e1]
       exact ⟨Nat.le_refl _, by grind⟩
   cases op with
@@ -263,7 +263,7 @@ theorem payouts_step_growth {c : Config} (hc : c.Valid) {s s' : State} {op : Op}
     rcases settleIfLive_cases s with e | e <;> rw [e] at key hle ⊢
     · refine ⟨Nat.le_refl _, ?_⟩
       have hm := cast_pos h.mark_pos
-      have e1 : (4 * (s.mark : Rat) + 6 * s.mark) / (10 * s.mark) = 1 := by grind
+      have e1 : (7 * (s.mark : Rat) + 13 * s.mark) / (20 * s.mark) = 1 := by grind
       simp only [State.claim] at *
       rw [e1]; grind
     · refine settled 0 _ rfl ?_
@@ -323,12 +323,12 @@ theorem payouts_internal_step {c : Config} {s s' : State} {op : Op} (h : Inv c s
 
 theorem payouts_mark_run {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
-    s.mark ≤ s'.mark ∧ s.claim * (10 * s'.mark / (6 * s.mark + 4 * s'.mark))
+    s.mark ≤ s'.mark ∧ s.claim * (20 * s'.mark / (13 * s.mark + 7 * s'.mark))
       ≤ s'.claim + 2 * ops.length * (s'.mark / s.mark) / c.lockedSenior := by
   have hm := cast_pos h.mark_pos
   have hcl : 0 ≤ s.claim := frac_nonneg (cast_nonneg _) (cast_pos (h.shares_pos hc))
   refine (run_induct (ok := fun _ => True) (P := fun done t => Inv c t ∧ s.mark ≤ t.mark ∧
-    s.claim * (10 * t.mark / (6 * s.mark + 4 * t.mark))
+    s.claim * (20 * t.mark / (13 * s.mark + 7 * t.mark))
       ≤ t.claim + 2 * done.length * (t.mark / s.mark) / c.lockedSenior)
     ?_ ops [] s s' (fun _ _ => trivial) ⟨h, Nat.le_refl _, ?_⟩ hr).2
   · intro done t t' op _ ⟨hi, hle, hp⟩ hs
@@ -337,22 +337,22 @@ theorem payouts_mark_run {c : Config} (hc : c.Valid) {s s' : State} {ops : List 
     have := payouts_absorb hm (by exact_mod_cast hle) (by exact_mod_cast hle') hcl
       (cast_nonneg _) (cast_pos hc.lockedSenior_pos) hp hq
     simpa using this
-  · have e : 10 * (s.mark : Rat) / (6 * s.mark + 4 * s.mark) = 1 := by grind
+  · have e : 20 * (s.mark : Rat) / (13 * s.mark + 7 * s.mark) = 1 := by grind
     rw [e]; simp only [List.length_nil]; grind
 
 /-- **Splitting a payout costs sUSD little, for ordinary rises.** Once the mark has risen from `m`
-to `m'`, sUSD's claim has grown by at least a factor `10 m' / (6 m + 4 m')`, however many payments
-it took. Paid at once it would be `(4 m + 6 m') / (10 m)`. That is at least 5.77% against 6% for a
-10% rise, but 43% against 60% when the price doubles. The last term is rounding: at most two stroops
-on the locked seed per call of any kind, times the rise. -/
+to `m'`, sUSD's claim has grown by at least a factor `20 m' / (13 m + 7 m')`, however many payments
+it took. Paid at once it would be `(7 m + 13 m') / (20 m)`. That is at least 6.28% against 6.5% for
+a 10% rise, but 48% against 65% when the price doubles. The last term is rounding: at most two
+stroops on the locked seed per call of any kind, times the rise. -/
 theorem mark_never_outruns_payment {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
-    s.claim * (10 * s'.mark / (6 * s.mark + 4 * s'.mark))
+    s.claim * (20 * s'.mark / (13 * s.mark + 7 * s'.mark))
       ≤ s'.claim + 2 * ops.length * (s'.mark / s.mark) / c.lockedSenior := by
   exact (payouts_mark_run hc h hr).2
 
 /-- **While eUSD is `Live`, anyone can collect a gain for sUSD** as soon as the collateral covers it
-at 135%. -/
+at 115%. -/
 theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s.live = true)
     (howed : s.owed ≠ 0) (hroom : (s.nav + s.owed) * minCrBps ≤ s.total * bpsDenominator) :
     step c s .syncEpoch = some { s with nav := s.nav + s.owed, mark := s.rate } := by
@@ -366,9 +366,9 @@ theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s
 
 /-- **While the price stays the same, trades can delay a payout and shave a little off it, but not
 cancel it** for the sUSD that stays. Let anyone trade in any way while eUSD is `Live`. Once the
-collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
+collateral covers sUSD's claim and unpaid gain at 115%, one `sync_epoch` brings the claim
 to at least what `mark_never_outruns_payment` says for the whole rise. If one weUSD cost at least
-two stroops at launch and costs less than about a third of the sUSD seed,
+two stroops at launch and costs less than about a quarter of the sUSD seed,
 `no_order_of_trades_holds_back_a_payout` says so for all but the last step of the rise, with no
 condition on the collateral. -/
 theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : State}
@@ -376,7 +376,7 @@ theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : 
     (hops : ∀ op, op ∈ ops → op.isInternal = true) (hr : run c s ops = some s')
     (hroom : (s'.nav + s'.owed) * minCrBps ≤ s'.total * bpsDenominator) :
     ∃ s'', step c s' .syncEpoch = some s'' ∧
-      s.claim * (10 * s.rate / (6 * s.mark + 4 * s.rate))
+      s.claim * (20 * s.rate / (13 * s.mark + 7 * s.rate))
         ≤ s''.claim + 2 * (ops.length + 1) * (s.rate / s.mark) / c.lockedSenior := by
   have hi := run_inv h hr
   obtain ⟨hrate, hl, hle⟩ : s'.rate = s.rate ∧ s'.live = s.live ∧ s'.mark ≤ s.rate :=

@@ -124,13 +124,13 @@ theorem Coalition.owedExact_nonneg {s : State} (hm : 0 < s.mark) : 0 ≤ s.owedE
 
 /-- Paying sUSD at `x` for a rise from `h` to `r` gives it no more than paying at `r`. -/
 theorem Coalition.pay_midway {S S' h x r : Rat} (hh : 0 < h) (h1 : h ≤ x) (h2 : x ≤ r) (hS : 0 ≤ S)
-    (hpaid : S' * (10 * h) ≤ S * (4 * h + 6 * x)) :
-    S' + S' * (r - x) / x * (6 / 10) ≤ S + S * (r - h) / h * (6 / 10) := by
+    (hpaid : S' * (20 * h) ≤ S * (7 * h + 13 * x)) :
+    S' + S' * (r - x) / x * (13 / 20) ≤ S + S * (r - h) / h * (13 / 20) := by
   have hx : 0 < x := by grind
-  have e1 : S' + S' * (r - x) / x * (6 / 10) = S' * (4 * x + 6 * r) / (10 * x) := by grind
-  have e2 : S + S * (r - h) / h * (6 / 10) = S * (4 * h + 6 * r) / (10 * h) := by grind
+  have e1 : S' + S' * (r - x) / x * (13 / 20) = S' * (7 * x + 13 * r) / (20 * x) := by grind
+  have e2 : S + S * (r - h) / h * (13 / 20) = S * (7 * h + 13 * r) / (20 * h) := by grind
   rw [e1, e2, frac_le_frac (by grind) (by grind)]
-  have g1 := Rat.mul_le_mul_of_nonneg_right hpaid (c := 4 * x + 6 * r) (by grind)
+  have g1 := Rat.mul_le_mul_of_nonneg_right hpaid (c := 7 * x + 13 * r) (by grind)
   have g2 := Rat.mul_nonneg hS (Rat.mul_nonneg (a := x - h) (b := r - x) (by grind) (by grind))
   grind
 
@@ -138,7 +138,8 @@ theorem Coalition.settle_owed {s : State} (hm : 0 < s.mark) (d : Nat) :
     ((s.settle d).nav : Rat) + (s.settle d).owedExact ≤ s.nav + s.owedExact := by
   rcases settle_spec hm d with e | ⟨_, h1, h2, h3, _⟩
   · rw [e]; exact Rat.le_refl
-  have hpaid : (s.settle d).nav * (10 * s.mark) ≤ s.nav * (4 * s.mark + 6 * (s.settle d).mark) := by
+  have hpaid : (s.settle d).nav * (20 * s.mark)
+      ≤ s.nav * (7 * s.mark + 13 * (s.settle d).mark) := by
     rw [yieldTo_of_lt hm h1] at h3
     have := Nat.div_mul_le_self (s.nav * ((s.settle d).mark - s.mark) * yieldShareBps)
       (s.mark * bpsDenominator)
@@ -151,10 +152,10 @@ theorem Coalition.settle_owed {s : State} (hm : 0 < s.mark) (d : Nat) :
     (x := (s.settle d).mark) (r := s.rate) (cast_pos hm)
     (by exact_mod_cast Nat.le_of_lt h1) (by exact_mod_cast h2) (cast_nonneg _)
     (by exact_mod_cast hpaid)
-  have e1 : s.owedExact = s.nav * (s.rate - s.mark) / s.mark * (6 / 10) := by
+  have e1 : s.owedExact = s.nav * (s.rate - s.mark) / s.mark * (13 / 20) := by
     rw [State.owedExact, ite_eq_right (by omega)]
   have e2 : (s.settle d).owedExact
-      = (s.settle d).nav * (s.rate - (s.settle d).mark) / (s.settle d).mark * (6 / 10) := by
+      = (s.settle d).nav * (s.rate - (s.settle d).mark) / (s.settle d).mark * (13 / 20) := by
     rw [State.owedExact, settle_rate]
     split
     · have : s.rate = (s.settle d).mark := by omega
@@ -288,8 +289,8 @@ theorem Coalition.no_hidden_gain {c : Config} (hc : c.Valid) {s : State} {n : Na
     rw [e, frac_le hS]
     exact_mod_cast (Nat.mul_comm s.nav s.shares ▸ Nat.mul_le_mul_right s.nav hLS)
   have hn := cast_nonneg n
-  have hnav : s.rate * 10000 ≤ s.nav * 6000 := by
-    have : (s.rate : Rat) * 10000 ≤ s.nav * 6000 := by grind
+  have hnav : s.rate * 10000 ≤ s.nav * 6500 := by
+    have : (s.rate : Rat) * 10000 ≤ s.nav * 6500 := by grind
     exact_mod_cast this
   have hnav' := settle_nav_le h.mark_pos 0
   have hm' := (h.settle 0).mark_pos
@@ -388,7 +389,7 @@ theorem Coalition.step_potential {c : Config} (hc : c.Valid) {s s' : State} {op 
       split
       · grind
       · rename_i hr
-        have hκ : 0 ≤ ((t.rate : Rat) - t.mark) / t.mark * (6 / 10) := by
+        have hκ : 0 ≤ ((t.rate : Rat) - t.mark) / t.mark * (13 / 20) := by
           have hr : t.mark ≤ t.rate := by omega
           have : (t.mark : Rat) ≤ t.rate := by exact_mod_cast hr
           exact Rat.mul_nonneg (frac_nonneg (by grind) hm) (by grind)
@@ -510,12 +511,12 @@ theorem Coalition.run_potential {c : Config} (hc : c.Valid) {A : Nat → Bool} {
     rw [hcount, Rat.natCast_add]
     split at h1 <;> simp_all <;> grind
 
-/-- **`OrdinaryPrice` holds in practice.** From launch it is enough that the price and 0.6 stroops
-per sUSD redemption, past and to come, stay below $30 together: a price of $29 leaves room for 16
-million redemptions. -/
+/-- **`OrdinaryPrice` holds in practice.** From launch it is enough that the price and 0.65 stroops
+per sUSD redemption, past and to come, stay below $32.50 together: a price of $31 leaves room for
+23 million redemptions. -/
 theorem ordinary_price_from_launch {c : Config} {s₀ s : State} {before : List Op} {exits : Nat}
     (h : Initial c s₀) (hr : run c s₀ before = some s)
-    (hcheap : s.rate * 10000 + (redemptions before + exits) * 6000 ≤ minSeedUsd * 6000) :
+    (hcheap : s.rate * 10000 + (redemptions before + exits) * 6500 ≤ minSeedUsd * 6500) :
     OrdinaryPrice c s exits := by
   right
   obtain ⟨hc, hi⟩ := h.inv
@@ -530,7 +531,7 @@ theorem ordinary_price_from_launch {c : Config} {s₀ s : State} {before : List 
     grind
   rw [hseed, hlost] at h1
   have h2 : (minSeedUsd : Rat) ≤ s₀.nav := by exact_mod_cast h.seed_size
-  have h3 : (s.rate : Rat) * 10000 + (redemptions before + exits) * 6000 ≤ minSeedUsd * 6000 := by
+  have h3 : (s.rate : Rat) * 10000 + (redemptions before + exits) * 6500 ≤ minSeedUsd * 6500 := by
     exact_mod_cast hcheap
   grind
 

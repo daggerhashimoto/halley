@@ -27,8 +27,9 @@ theorem exitPays_le_settled {c : Config} {s : State} (h : Inv c s) (k : Nat) :
 
 /-- **sUSD can always be redeemed.** At any price, in any shortfall and whatever eUSD's status, a
 holder can redeem any shares they own. Nothing is asked of the collateral ratio. The only condition
-is that the shares are worth at least one raw unit of weUSD. Gains that are paid first can only
-raise what the holder gets. -/
+is that this pays at least one raw unit of weUSD, for which a displayed balance of a stroop is
+enough (`a_stroop_is_enough`). Gains that are paid first can only raise what the holder gets.
+`exit_never_overflows` shows that the contract's own arithmetic does not stop it either. -/
 theorem exit_is_always_open {c : Config} {s : State} (h : Inv c s) {u k to : Nat}
     (hu : u < c.users) (hto : to < c.users) (hk : 0 < k) (hown : k ≤ s.susd u)
     (hsome : s.exitPays k ≠ 0) :
@@ -90,11 +91,10 @@ theorem exit_bounds {s : State} (hp : 0 < s.eusdShares) {k : Nat} (hk : k ≤ s.
 
 /-- **A redemption pays what is displayed**: never more than a stroop above it, nor more than the
 value of one raw unit of weUSD below it. -/
-theorem exit_pays_what_is_shown {c : Config} {s : State} (hc : c.Valid) (h : Inv c s) {k : Nat}
+theorem exit_pays_what_is_shown {c : Config} {s : State} (h : Inv c s) {k : Nat}
     (hk : k ≤ s.shares) :
     (s.exitPays k : Rat) * s.weusdPrice ≤ s.shown k + 1 ∧
       (s.shown k : Rat) - s.weusdPrice ≤ s.exitPays k * s.weusdPrice := by
-  have _ := hc
   obtain ⟨h1, h2⟩ := exit_bounds h.price_pos hk
   have hT := cast_pos h.price_pos
   have h1' : (s.exitPays k : Rat) * s.eusdNav ≤ (s.shown k + 1) * s.eusdShares := by
@@ -139,6 +139,30 @@ theorem debit_le_owned {c : Config} {s : State} (hc : c.Valid) (h : Inv c s) {ow
   cases hd
   rw [ceil_le_iff (by omega)]
   exact (le_floor_iff (h.shares_pos hc)).1 (Nat.le_of_not_lt hle)
+
+/-- Any other amount takes as few shares as it can: one fewer would display less than the amount. -/
+theorem debit_is_tight {s : State} {owned amount k : Nat} (hd : s.debit owned amount = some k)
+    (hpart : amount ≠ s.shown owned) : amount ≤ s.shown k ∧ s.shown (k - 1) < amount := by
+  simp only [State.debit] at hd
+  split at hd
+  · cases hd
+  rename_i h0
+  split at hd
+  · cases hd
+  rename_i hle
+  cases hd
+  have hW : 0 < s.worth := by omega
+  have hS : 0 < s.shares := by
+    refine Nat.pos_of_ne_zero fun h => ?_
+    simp [State.shown, mulDivFloor, h] at hle
+    omega
+  have h1 := le_ceil_mul (a := amount) (b := s.shares) hW
+  have h2 := ceil_mul_lt (a := amount) (b := s.shares) hW
+  refine ⟨(le_floor_iff hS).2 h1, Nat.lt_of_not_le fun h => ?_⟩
+  have h3 := (le_floor_iff hS).1 h
+  have h4 : 0 < amount * s.shares := Nat.mul_pos (by omega) hS
+  rw [Nat.sub_mul] at h3
+  omega
 
 /-- The full displayed balance takes every share, leaving no dust. -/
 theorem full_amount_takes_every_share {s : State} {owned : Nat} (h : s.shown owned ≠ 0) :
@@ -311,10 +335,11 @@ theorem trySettle_eq {s : State} (hm : 0 < s.mark) (hnav : s.nav < i128Limit)
   · have : s.nav + s.yieldTo (s.mark + rise) < i128Limit := by omega
     exact ⟨this, by rw [fit_eq this]; rfl⟩
 
-/-- **No price can make a redemption overflow.** If the numbers stored by the contracts fit in an
-`i128`, and so does what sUSD is owed scaled by the rise in price, then every number
-`redeem_senior` computes fits too, and it computes what the model says. The three conditions on
-eUSD hold because weUSD is backed one for one by eUSD shares, of which at least 10^15 are locked. -/
+/-- **No realistic price can make a redemption overflow.** If the numbers stored by the contracts
+fit in an `i128`, then every number `redeem_senior` computes fits too, and it computes what the
+model says. `hgrown` limits the price: with a trillion dollars of sUSD, a rise of 10^19 times is
+still fine. `hbacked` and `hunit` come from V1: weUSD is backed one for one by eUSD shares, of which
+at least 10^15 are locked. -/
 theorem exit_never_overflows {c : Config} {s : State} (hc : c.Valid) (h : Inv c s) {k received : Nat}
     (hk : k ≤ s.shares) (hexit : s.settleIfLive.worth ≠ 0)
     (hnav : s.nav < i128Limit) (hshares : s.shares < i128Limit) (hmark : s.mark < i128Limit)

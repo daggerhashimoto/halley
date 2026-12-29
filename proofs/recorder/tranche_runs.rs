@@ -1,4 +1,5 @@
-//! Records random executions of the real V2 contracts as Lean data, refused calls included.
+//! Records executions of the real V2 contracts as Lean data, refused calls included. Each run
+//! opens with calls chosen to reach a situation and goes on with random ones.
 //! Writes the files named by LEAN_TRANCHE_OUT and LEAN_LAUNCH_OUT; does nothing when unset.
 use super::{common::*, scripted::ScriptedWorld};
 use crate::{EpochOutcome, TrancheVaultClient, ValuationStatus};

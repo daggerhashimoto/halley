@@ -1,13 +1,18 @@
 import Elastic.Tranche.Books
-/-! # xBASKET takes losses first -/
+/-!
+# xBASKET takes losses first
+
+sUSD's claim is `nav`: its deposits and the gains it has been paid. An unpaid gain (`owed`) is not
+part of it, and is lost if the price falls back first.
+-/
 namespace Elastic.Tranche
 
 /-- The two tokens split the collateral between them, to the stroop. -/
 theorem worth_add_juniorNav (s : State) : s.worth + s.juniorNav = s.total := by
   simp only [State.worth, State.juniorNav]; omega
 
-/-- **xBASKET loses first.** If prices fall and the collateral still covers what sUSD is owed,
-every sUSD balance stays exactly the same and xBASKET takes the whole loss. -/
+/-- **xBASKET loses first.** If prices fall and the collateral still covers sUSD's claim, every sUSD
+balance stays exactly the same and xBASKET takes the whole loss. -/
 theorem losses_hit_xbasket_first {c : Config} {s s' : State} {n t : Nat} {l : Bool}
     (hs : step c s (.reprice n t l) = some s') (hfall : s'.total ≤ s.total)
     (hcover : s.nav ≤ s'.total) :
@@ -19,7 +24,7 @@ theorem losses_hit_xbasket_first {c : Config} {s s' : State} {n t : Nat} {l : Bo
   refine ⟨fun k => by rw [State.shown, State.shown, hworth, hshares], ?_⟩
   simp only [State.juniorNav]; omega
 
-/-- **sUSD is worth all it is owed as long as xBASKET is worth anything**, before a crash and on
+/-- **sUSD is worth its whole claim as long as xBASKET is worth anything**, before a crash and on
 the way back from one. -/
 theorem susd_is_whole_while_xbasket_has_value {s : State} (h : s.juniorNav ≠ 0) :
     s.worth = s.nav := by
@@ -94,7 +99,7 @@ theorem senior_mint_leaves_130_percent {c : Config} {s s' : State} {u x : Nat} (
   obtain ⟨⟨_, _, _, _, _, _, _, _, hcr, _⟩, rfl⟩ := hs
   exact Nat.le_trans hcr (Nat.mul_le_mul_right _ (Losses.usd_add_le (h.settle 0).price_pos _ x))
 
-/-- **xBASKET leaving always leaves at least 130%** of what sUSD is owed, unpaid gains included. -/
+/-- **xBASKET leaving always leaves at least 130%** of sUSD's claim and its unpaid gain together. -/
 theorem junior_exit_leaves_130_percent {c : Config} {s s' : State} {u k to : Nat}
     (hs : step c s (.redeemJunior u k to) = some s') :
     (s'.nav + s'.owed) * minCrBps ≤ s'.total * bpsDenominator := by

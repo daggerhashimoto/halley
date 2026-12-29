@@ -1,7 +1,12 @@
 import Elastic.Tranche.Accounts
 import Elastic.Tranche.Trades
 import Elastic.Tranche.Payouts
-/-! # Nobody can trade value out of V2 at a given price -/
+/-!
+# Nobody can trade value out of V2 while the price stays the same
+
+Not covered: trading ahead of a price that eUSD has yet to accept, which does pay
+(`Elastic.Tranche.Limits`), trades by others in between, and markets outside V2.
+-/
 namespace Elastic.Tranche
 
 /-! ## Who holds what -/
@@ -505,43 +510,66 @@ theorem Coalition.run_potential {c : Config} (hc : c.Valid) {A : Nat → Bool} {
     rw [hcount, Rat.natCast_add]
     split at h1 <;> simp_all <;> grind
 
-/-- **No coalition profits.** Take any group of accounts, and let them do anything they like in V2,
-in any order and at any size, while the price stays the same. Everything they hold is worth no more
-at the end than at the start, plus their own part of any gain sUSD was already owed. Rounding can
-add one stroop, and one more per sUSD redemption. -/
+/-- **`OrdinaryPrice` holds in practice.** From launch it is enough that the price and 0.6 stroops
+per sUSD redemption, past and to come, stay below $30 together: a price of $29 leaves room for 16
+million redemptions. -/
+theorem ordinary_price_from_launch {c : Config} {s₀ s : State} {before : List Op} {exits : Nat}
+    (h : Initial c s₀) (hr : run c s₀ before = some s)
+    (hcheap : s.rate * 10000 + (redemptions before + exits) * 6000 ≤ minSeedUsd * 6000) :
+    OrdinaryPrice c s exits := by
+  right
+  obtain ⟨hc, hi⟩ := h.inv
+  have hL := cast_pos hc.lockedSenior_pos
+  have h1 := Rat.mul_le_mul_of_nonneg_left (claim_never_falls hc hi hr) (Rat.le_of_lt hL)
+  have hseed : (c.lockedSenior : Rat) * s₀.claim = s₀.nav := by
+    have := Rat.ne_of_gt hL
+    rw [State.claim, ← h.lockedSenior]; grind
+  have hlost : (c.lockedSenior : Rat) * (s.claim + redemptions before / c.lockedSenior)
+      = c.lockedSenior * s.claim + redemptions before := by
+    have := Rat.ne_of_gt hL
+    grind
+  rw [hseed, hlost] at h1
+  have h2 : (minSeedUsd : Rat) ≤ s₀.nav := by exact_mod_cast h.seed_size
+  have h3 : (s.rate : Rat) * 10000 + (redemptions before + exits) * 6000 ≤ minSeedUsd * 6000 := by
+    exact_mod_cast hcheap
+  grind
+
+/-- **No coalition profits while the price stays the same.** Take any group of accounts, and let
+them do anything they like in V2, in any order and at any size, with nobody else trading in between.
+Everything they hold, unpaid gains on their sUSD included, is worth no more at the end than at the
+start. Rounding can add one stroop, and one more per sUSD redemption: ten million redemptions to
+move a dollar. The price must be ordinary (`ordinary_price_from_launch`). xBASKET is counted at
+`xbasketPrice`, before deducting sUSD's unpaid gain. -/
 theorem no_coalition_profits {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     {A : Nat → Bool} (h : Inv c s) (hprice : OrdinaryPrice c s (redemptions ops))
     (hops : ∀ op, op ∈ ops → op.isInternal = true ∧ op.signedBy A)
     (hr : run c s ops = some s') :
-    holdings c A s' ≤ holdings c A s + among c A s.susd * s.owedExact / s.shares
-      + redemptions ops + 1 := by
+    holdings c A s' + unpaid c A s' ≤ holdings c A s + unpaid c A s + redemptions ops + 1 := by
   have h1 := Coalition.run_potential hc ops s h hprice hops hr
   have hi := run_inv h hr
-  have h2 : 0 ≤ (among c A s'.susd : Rat) * (s'.owedExact / s'.shares) :=
-    Rat.mul_nonneg (cast_nonneg _)
-      (frac_nonneg (Coalition.owedExact_nonneg hi.mark_pos) (cast_pos (hi.shares_pos hc)))
   have exact_value : ∀ t : State, (t.weusd : Rat) * t.weusdPrice
       = (t.weusd * t.eusdNav : Rat) / t.eusdShares := fun t => by
     rw [State.weusdPrice]; grind
-  have h3 : (s'.total : Rat) ≤ s'.weusd * s'.weusdPrice := by
+  have h2 : (s'.total : Rat) ≤ s'.weusd * s'.weusdPrice := by
     rw [exact_value]; exact floor_le_frac hi.price_pos
-  have h4 : (s.weusd : Rat) * s.weusdPrice < s.total + 1 := by
+  have h3 : (s.weusd : Rat) * s.weusdPrice < s.total + 1 := by
     rw [exact_value]; exact frac_lt_floor h.price_pos
-  have e : (among c A s.susd : Rat) * s.owedExact / s.shares
-      = among c A s.susd * (s.owedExact / s.shares) := by grind
-  rw [e]
+  have e : ∀ t : State, unpaid c A t = among c A t.susd * (t.owedExact / t.shares) := fun t => by
+    rw [unpaid]; grind
+  rw [e, e]
   grind
 
-/-- **Late money earns nothing from an earlier gain.** Whoever holds no sUSD when the price has
-already risen cannot take any of what is owed for the rise. -/
+/-- **Late money earns nothing from an earlier gain.** The same for a group that holds no sUSD when
+the price has already risen: it cannot take any of the unpaid gain. -/
 theorem late_money_earns_nothing {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     {A : Nat → Bool} (h : Inv c s) (hprice : OrdinaryPrice c s (redemptions ops))
     (hnone : among c A s.susd = 0) (hops : ∀ op, op ∈ ops → op.isInternal = true ∧ op.signedBy A)
     (hr : run c s ops = some s') :
-    holdings c A s' ≤ holdings c A s + redemptions ops + 1 := by
+    holdings c A s' + unpaid c A s' ≤ holdings c A s + redemptions ops + 1 := by
   have h1 := no_coalition_profits hc h hprice hops hr
-  have e : ((0 : Nat) : Rat) * s.owedExact / s.shares = 0 := by grind
-  rw [hnone, e, Rat.add_zero] at h1
+  have e : unpaid c A s = 0 := by
+    rw [unpaid, hnone]; grind
+  rw [e, Rat.add_zero] at h1
   exact h1
 
 end Elastic.Tranche

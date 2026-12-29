@@ -1,8 +1,10 @@
 import Elastic.Tranche.Books
 /-!
-# Trades are fair to both sides
+# Trades are fair at the last accepted price
 
-Each compares the pool right after gains are paid (`settle`) with the pool after the trade.
+Each compares the pool right after gains are paid (`settle`) with the pool after the trade. A trade
+made before eUSD accepts a price move that is already known is another matter: see
+`Elastic.Tranche.Limits`.
 -/
 namespace Elastic.Tranche
 
@@ -46,6 +48,55 @@ theorem Trades.total_after_payout {s : State} (hp : 0 < s.eusdShares) {v : Nat}
     _ ≤ (q * (v + r)) * N := Nat.mul_le_mul_right _ h3
     _ = q * N * (v + r) := by grind
 
+/-- An sUSD redemption takes no more from the collateral than from sUSD's claim. -/
+theorem Trades.senior_payout {s : State} (hp : 0 < s.eusdShares) (hS : 0 < s.shares) {k : Nat}
+    (hk : k ≤ s.shares) :
+    s.total ≤ s.usd (s.weusd - s.exitPays k) + s.shown k ∧
+      s.shown k ≤ mulDivCeil s.nav k s.shares ∧ mulDivCeil s.nav k s.shares ≤ s.nav := by
+  have hwn : s.worth ≤ s.nav := Nat.min_le_left _ _
+  have hwt : s.worth ≤ s.total := Nat.min_le_right _ _
+  have hshown : s.shown k ≤ s.worth := by
+    unfold State.shown mulDivFloor
+    rw [Nat.mul_comm]; exact floor_le_self hk
+  refine ⟨Trades.total_after_payout hp (Nat.le_trans hshown hwt), ?_, ?_⟩
+  · refine Nat.le_trans ?_ (floor_le_ceil _ _ _)
+    unfold State.shown mulDivFloor
+    rw [Nat.mul_comm]; exact floor_mono _ hwn (Nat.le_refl k)
+  · rw [ceil_le_iff hS]; exact Nat.mul_le_mul_left _ hk
+
+/-- Taking `v`, at most `k` parts of a pot of `G` split in `J`, leaves each other part no less. -/
+theorem Trades.parts_left {G G' v k J : Nat} (hk : k ≤ J) (hv : v * J ≤ G * k) (h : G ≤ G' + v) :
+    G * (J - k) ≤ G' * J := by
+  have h1 := Nat.mul_le_mul_right J h
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hk
+  rw [Nat.add_sub_cancel_left]
+  grind
+
+/-- The less sUSD's claim, the smaller its part of a rise. -/
+theorem Trades.yieldTo_mono {s t : State} (hm : 0 < s.mark) (hmark : t.mark = s.mark)
+    (hnav : t.nav ≤ s.nav) (r : Nat) : t.yieldTo r ≤ s.yieldTo r := by
+  unfold State.yieldTo
+  rw [hmark]
+  split
+  · exact Nat.le_refl _
+  · rw [mulBpsDivFloor_eq hm, mulBpsDivFloor_eq hm]
+    exact Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hnav))
+
+/-- What xBASKET is worth is at most what it can be redeemed for plus its share of the unpaid
+gain. -/
+theorem Trades.price_le_exit_add_owed {s : State} (hJ : 0 < s.supply) {m : Rat} (hm : 0 ≤ m) :
+    m * s.xbasketPrice ≤ m * s.xbasketExitPrice + m * s.owed / s.supply := by
+  have hJ' := cast_pos hJ
+  have h : s.total - s.nav ≤ s.total - (s.nav + s.owed) + s.owed := by omega
+  have h : ((s.total - s.nav : Nat) : Rat) ≤ (s.total - (s.nav + s.owed) : Nat) + s.owed := by
+    exact_mod_cast h
+  have e : ∀ a b : Rat, a / s.supply + b / s.supply = (a + b) / s.supply := fun a b => by grind
+  have h1 : s.xbasketPrice ≤ s.xbasketExitPrice + s.owed / s.supply := by
+    rw [State.xbasketPrice, State.juniorNav, State.xbasketExitPrice, e, frac_le_frac hJ' hJ']
+    exact Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hJ')
+  have := Rat.mul_le_mul_of_nonneg_left h1 hm
+  grind
+
 /-- A deposit of `v` into a pot of `S` split in `n` parts is worth `v`, less at most one part. -/
 theorem Trades.deposit_is_fair {S n v out W : Nat} (hS : 0 < S) (hn : 0 < n)
     (hout : out = mulDivFloor v n S) (hW : S + v ≤ W) :
@@ -72,11 +123,11 @@ theorem Trades.junior_holder_le {c : Config} {s : State} (h : Inv c s) {u : Nat}
 
 /-! ## Fairness -/
 
-/-- **Leaving first is no advantage.** An sUSD redemption costs everyone who stays less than one
-stroop in total, even in a shortfall. -/
+/-- **At the accepted price, leaving first is no advantage.** An sUSD redemption costs the sUSD that
+stays less than one stroop in total, even in a shortfall. -/
 theorem exits_do_not_hurt_those_who_stay {c : Config} (hc : c.Valid) {s s' : State}
     (h : Inv c s) {u k to : Nat} (hs : step c s (.redeemSenior u k to) = some s') :
-    s'.shares * s.settleIfLive.susdPrice ≤ s'.shares * s'.susdPrice + 1 := by
+    s'.shares * s.settleIfLive.susdPrice < s'.shares * s'.susdPrice + 1 := by
   simp only [step, State.redeemSenior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
   obtain ⟨⟨hu, _, _, hk, _⟩, rfl⟩ := hs
   have hle := h.settleIfLive.holder_le hu
@@ -92,7 +143,7 @@ theorem exits_do_not_hurt_those_who_stay {c : Config} (hc : c.Valid) {s s' : Sta
   have htot := Trades.total_after_payout hp (Nat.le_trans hshown (Nat.min_le_right _ _))
   have hceil := ceil_mul_lt (a := t.nav) (b := k) hS
   have key : t.worth * (t.shares - k)
-      ≤ (min (t.nav - mulDivCeil t.nav k t.shares) (t.usd (t.weusd - t.exitPays k)) + 1)
+      < (min (t.nav - mulDivCeil t.nav k t.shares) (t.usd (t.weusd - t.exitPays k)) + 1)
         * t.shares := by
     have hwn : t.worth ≤ t.nav := Nat.min_le_left _ _
     have hwt : t.worth ≤ t.total := Nat.min_le_right _ _
@@ -106,11 +157,11 @@ theorem exits_do_not_hurt_those_who_stay {c : Config} (hc : c.Valid) {s s' : Sta
     obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le hks
     rw [hr] at hv hceil
     rw [hr, Nat.add_sub_cancel_left]
-    have hnav : W * r ≤ (S - q + 1) * (k + r) := by
+    have hnav : W * r < (S - q + 1) * (k + r) := by
       have h1 : S * (k + r) ≤ (S - q + q) * (k + r) := Nat.mul_le_mul_right _ (by omega)
       have h2 : W * r ≤ S * r := Nat.mul_le_mul_right _ hwn
       grind
-    have hcol : W * r ≤ (A' + 1) * (k + r) := by
+    have hcol : W * r < (A' + 1) * (k + r) := by
       have h1 : W * (k + r) ≤ (A' + v) * (k + r) := Nat.mul_le_mul_right _ (by omega)
       grind
     rcases Nat.le_total (S - q) A' with hm | hm
@@ -120,7 +171,7 @@ theorem exits_do_not_hurt_those_who_stay {c : Config} (hc : c.Valid) {s s' : Sta
   have hpos : 0 < t.shares - k := by omega
   have hS' := cast_pos hS
   have hpos' := cast_pos hpos
-  change ((t.shares - k : Nat) : Rat) * ((t.worth : Rat) / t.shares) ≤ ((t.shares - k : Nat) : Rat)
+  change ((t.shares - k : Nat) : Rat) * ((t.worth : Rat) / t.shares) < ((t.shares - k : Nat) : Rat)
     * (((min (t.nav - mulDivCeil t.nav k t.shares) (t.usd (t.weusd - t.exitPays k)) : Nat) : Rat)
       / ((t.shares - k : Nat) : Rat)) + 1
   generalize min (t.nav - mulDivCeil t.nav k t.shares) (t.usd (t.weusd - t.exitPays k)) = W' at *
@@ -129,7 +180,7 @@ theorem exits_do_not_hurt_those_who_stay {c : Config} (hc : c.Valid) {s s' : Sta
   have e2 : (m : Rat) * ((W' : Rat) / m) = W' := by
     have := Rat.ne_of_gt hpos'
     grind
-  rw [e1, e2, frac_le hS']
+  rw [e1, e2, Rat.div_lt_iff hS']
   exact_mod_cast key
 
 /-- **No trade lowers what an xBASKET is worth** once sUSD has been paid. -/
@@ -157,21 +208,9 @@ theorem trades_never_lower_xbasket {c : Config} (hc : c.Valid) {s s' : State} (h
     have hS := h.settleIfLive.shares_pos hc
     have hp := h.settleIfLive.price_pos
     generalize s.settleIfLive = t at *
-    have hwn : t.worth ≤ t.nav := Nat.min_le_left _ _
-    have hwt : t.worth ≤ t.total := Nat.min_le_right _ _
-    have hshown : t.shown k ≤ t.worth := by
-      unfold State.shown mulDivFloor
-      rw [Nat.mul_comm]; exact floor_le_self hk
-    have hceil : t.shown k ≤ mulDivCeil t.nav k t.shares := by
-      refine Nat.le_trans ?_ (floor_le_ceil _ _ _)
-      unfold State.shown mulDivFloor
-      rw [Nat.mul_comm]; exact floor_mono _ hwn (Nat.le_refl k)
-    have hq : mulDivCeil t.nav k t.shares ≤ t.nav := by
-      rw [ceil_le_iff hS]; exact Nat.mul_le_mul_left _ hk
-    have h1 := Trades.total_after_payout hp (Nat.le_trans hshown hwt)
+    obtain ⟨h1, hceil, hq⟩ := Trades.senior_payout hp hS hk
     have h2 : t.total - t.nav
-        ≤ t.usd (t.weusd - t.exitPays k) - (t.nav - mulDivCeil t.nav k t.shares) := by
-      unfold State.exitPays; omega
+        ≤ t.usd (t.weusd - t.exitPays k) - (t.nav - mulDivCeil t.nav k t.shares) := by omega
     change ((t.total - t.nav : Nat) : Rat) / t.supply
       ≤ ((t.usd (t.weusd - t.exitPays k) - (t.nav - mulDivCeil t.nav k t.shares) : Nat) : Rat)
         / t.supply
@@ -214,15 +253,10 @@ theorem trades_never_lower_xbasket {c : Config} (hc : c.Valid) {s s' : State} (h
     have h3 : (t.total - (t.nav + t.owed)) * k ≤ (t.total - t.nav) * k :=
       Nat.mul_le_mul_right _ (by omega)
     have h4 : t.total - t.nav ≤ A' - t.nav + v := by omega
-    have h5 := Nat.mul_le_mul_right t.supply h4
-    have : (t.total - t.nav) * (t.supply - k) ≤ (A' - t.nav) * t.supply := by
-      obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le hkJ
-      rw [hr, Nat.add_sub_cancel_left]
-      rw [hr] at h2 h5
-      grind
-    exact_mod_cast this
+    exact_mod_cast Trades.parts_left hkJ (Nat.le_trans h2 h3) h4
 
-/-- **An sUSD deposit buys what it pays for**, less at most the value of one raw share. -/
+/-- **An sUSD deposit buys what it pays for**, less at most the value of one raw share. `usd` rounds
+the deposit's own value down to a stroop first, here and below. -/
 theorem senior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s) {u x : Nat}
     (hs : step c s (.mintSenior u x) = some s') :
     (s.usd x : Rat) ≤ (s'.susd u - s.susd u : Rat) * s'.susdPrice + (s.settle 0).susdPrice := by
@@ -244,7 +278,8 @@ theorem senior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : I
   rw [e]
   exact hfair
 
-/-- **So does an xBASKET deposit**, less at most the value of one raw xBASKET. -/
+/-- **So does an xBASKET deposit, before deducting sUSD's unpaid gain**, less at most the value of
+one raw xBASKET. `junior_deposit_shares_unpaid_gains` says what it can be redeemed for. -/
 theorem junior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s) {u x : Nat}
     (hs : step c s (.mintJunior u x) = some s') :
     (s.usd x : Rat)
@@ -266,8 +301,29 @@ theorem junior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : I
   rw [e]
   exact hfair
 
-/-- **xBASKET leaves at its value net of what sUSD is still owed**: `k` of them are paid that much,
-less at most a stroop and the value of one raw weUSD. -/
+/-- **An xBASKET deposit takes on its share of sUSD's unpaid gain**, although the gain is older than
+the deposit. What it buys can be redeemed for less than was paid, by that share and at most the
+value of one raw xBASKET. `Limits.an_xbasket_buyer_pays_for_an_older_gain` puts a
+number on it. -/
+theorem junior_deposit_shares_unpaid_gains {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s)
+    {u x : Nat} (hs : step c s (.mintJunior u x) = some s') :
+    let minted : Rat := s'.xbasket u - s.xbasket u
+    (s.usd x : Rat)
+      ≤ minted * s'.xbasketExitPrice + minted * s'.owed / s'.supply + (s.settle x).xbasketPrice := by
+  intro minted
+  have h1 := junior_deposit_is_fair hc h hs
+  have hminted : 0 ≤ minted := by
+    simp only [step, State.mintJunior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨_, rfl⟩ := hs
+    simp only [minted, upd_same, settle_xbasket, Rat.natCast_add]
+    have := cast_nonneg
+      (mulDivFloor ((s.settle x).usd x) (s.settle x).supply (s.settle x).juniorNav)
+    grind
+  exact Rat.le_trans h1
+    (Rat.add_le_add_right.2 (Trades.price_le_exit_add_owed ((step_inv h hs).supply_pos hc) hminted))
+
+/-- **xBASKET leaves at its value after deducting sUSD's unpaid gain**: `k` of them are paid that
+much, less at most a stroop and the value of one raw weUSD. -/
 theorem junior_exit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s) {u k to : Nat}
     (hs : step c s (.redeemJunior u k to) = some s') :
     let t := s.settle 0
@@ -317,5 +373,89 @@ theorem junior_exit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : Inv 
     rw [e, le_frac (cast_pos hp)]
     exact_mod_cast h4
   grind
+
+/-- **Nobody's exit lowers what an xBASKET can be redeemed for.** -/
+theorem exits_never_lower_the_xbasket_exit_price {c : Config} (hc : c.Valid) {s s' : State}
+    (h : Inv c s) :
+    (∀ u k to, step c s (.redeemSenior u k to) = some s' →
+      s.settleIfLive.xbasketExitPrice ≤ s'.xbasketExitPrice) ∧
+    (∀ u k to, step c s (.redeemJunior u k to) = some s' →
+      (s.settle 0).xbasketExitPrice ≤ s'.xbasketExitPrice) := by
+  refine ⟨fun u k to hs => ?_, fun u k to hs => ?_⟩
+  · simp only [step, State.redeemSenior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨⟨_, _, _, _, hk, _⟩, hs⟩ := hs
+    have ht := h.settleIfLive
+    have hJ := cast_pos (ht.supply_pos hc)
+    generalize s.settleIfLive = t at *
+    obtain ⟨h1, hceil, hq⟩ := Trades.senior_payout ht.price_pos (ht.shares_pos hc) hk
+    have hnav : s'.nav = t.nav - mulDivCeil t.nav k t.shares := by rw [← hs]
+    have hrate : s'.rate = t.rate := by rw [← hs]; rfl
+    have howed : s'.owed ≤ t.owed := by
+      rw [State.owed, hrate]
+      exact Trades.yieldTo_mono ht.mark_pos (by rw [← hs]) (by omega) t.rate
+    have htotal : s'.total = t.usd (t.weusd - t.exitPays k) := by rw [← hs]; rfl
+    have hsupply : s'.supply = t.supply := by rw [← hs]
+    have h2 : t.total - (t.nav + t.owed) ≤ s'.total - (s'.nav + s'.owed) := by omega
+    rw [State.xbasketExitPrice, State.xbasketExitPrice, hsupply, frac_le_frac hJ hJ]
+    exact_mod_cast Nat.mul_le_mul_right _ h2
+  · simp only [step, State.redeemJunior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨⟨_, hu, _, _, hk, hkJ, _⟩, rfl⟩ := hs
+    have ht := h.settle 0
+    have hJ := ht.supply_pos hc
+    have hlt := Trades.junior_holder_le ht hu
+    have hL := hc.lockedJunior_pos
+    generalize s.settle 0 = t at *
+    have hv : mulDivFloor (t.total - (t.nav + t.owed)) k t.supply ≤ t.total - (t.nav + t.owed) :=
+      floor_le_self hkJ
+    have h1 := Trades.total_after_payout ht.price_pos (Nat.le_trans hv (Nat.sub_le _ _))
+    have h2 := floor_mul_le (t.total - (t.nav + t.owed)) k t.supply
+    change ((t.total - (t.nav + t.owed) : Nat) : Rat) / t.supply
+      ≤ ((t.usd (t.weusd - t.weusdFor (mulDivFloor (t.total - (t.nav + t.owed)) k t.supply))
+        - (t.nav + t.owed) : Nat) : Rat) / ((t.supply - k : Nat) : Rat)
+    rw [frac_le_frac (cast_pos hJ) (cast_pos (by omega))]
+    exact_mod_cast Trades.parts_left hkJ h2 (by omega)
+
+/-- **An sUSD exit never lowers the collateral ratio**, the collateral over sUSD's claim, not even
+by rounding or in a shortfall. -/
+theorem senior_exit_never_lowers_the_ratio {c : Config} {s s' : State} (h : Inv c s) {u k to : Nat}
+    (hs : step c s (.redeemSenior u k to) = some s') :
+    s.settleIfLive.total * s'.nav ≤ s'.total * s.settleIfLive.nav := by
+  simp only [step, State.redeemSenior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+  obtain ⟨⟨_, _, hk0, _, hk, _⟩, rfl⟩ := hs
+  have hp := h.settleIfLive.price_pos
+  generalize s.settleIfLive = t at *
+  have hS : 0 < t.shares := by omega
+  obtain ⟨h1, _, hq⟩ := Trades.senior_payout hp hS hk
+  have h2 : t.shown k * t.shares ≤ k * t.worth := floor_mul_le _ _ _
+  have h3 : t.worth ≤ t.total := Nat.min_le_right _ _
+  have h4 : t.nav * k ≤ mulDivCeil t.nav k t.shares * t.shares := le_ceil_mul hS
+  change t.total * (t.nav - mulDivCeil t.nav k t.shares)
+    ≤ t.usd (t.weusd - t.exitPays k) * t.nav
+  generalize t.usd (t.weusd - t.exitPays k) = A' at *
+  generalize mulDivCeil t.nav k t.shares = q at *
+  generalize t.shown k = v at *
+  generalize t.total = A at *
+  generalize t.nav = S at *
+  have h5 : v * S ≤ A * q := by
+    refine Nat.le_of_mul_le_mul_right (c := t.shares) ?_ hS
+    calc v * S * t.shares = v * t.shares * S := by grind
+      _ ≤ k * A * S :=
+        Nat.mul_le_mul_right _ (Nat.le_trans h2 (Nat.mul_le_mul_left _ h3))
+      _ = A * (S * k) := by grind
+      _ ≤ A * (q * t.shares) := Nat.mul_le_mul_left _ h4
+      _ = A * q * t.shares := by grind
+  have h6 := Nat.mul_le_mul_right S h1
+  rw [Nat.add_mul] at h6
+  rw [Nat.mul_sub]
+  omega
+
+/-- **An xBASKET deposit only adds collateral.** Apart from gains it makes payable, sUSD's claim
+stays the same. -/
+theorem junior_deposit_only_adds_collateral {c : Config} {s s' : State} {u x : Nat}
+    (hs : step c s (.mintJunior u x) = some s') :
+    s'.nav = (s.settle x).nav ∧ s.total + s.usd x ≤ s'.total := by
+  simp only [step, State.mintJunior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+  obtain ⟨_, rfl⟩ := hs
+  exact ⟨rfl, Trades.usd_add_le s s.weusd x⟩
 
 end Elastic.Tranche

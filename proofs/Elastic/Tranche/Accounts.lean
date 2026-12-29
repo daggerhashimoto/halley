@@ -150,7 +150,8 @@ theorem Accounts.step_bystander {c : Config} {s s' : State} {op : Op} {u : Nat}
     obtain ⟨_, rfl⟩ := hs
     exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
 
-/-- **An account that signs nothing loses nothing**: no sUSD shares, no xBASKET, no weUSD. -/
+/-- **An account that signs nothing and has approved nobody loses no tokens**: no sUSD shares, no
+xBASKET, no weUSD. -/
 theorem bystander_loses_nothing {c : Config} {s s' : State} {ops : List Op} {u : Nat}
     (hops : ∀ op, op ∈ ops → op.actor ≠ some u) (hr : run c s ops = some s') :
     s.susd u ≤ s'.susd u ∧ s.xbasket u ≤ s'.xbasket u ∧ s.wallet u ≤ s'.wallet u := by

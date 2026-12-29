@@ -1,6 +1,7 @@
 #!/bin/bash
 # Re-records executions of the Rust contracts, V1's into Elastic/Recorded and V2's into
-# Elastic/Tranche/Recorded, and reruns the counterexamples of Elastic/Limits.lean against them.
+# Elastic/Tranche/Recorded, and reruns counterexamples of Elastic/Limits.lean and
+# Elastic/Tranche/Limits.lean against them.
 # Works in a temporary copy, so the contracts are not touched. The first run compiles the workspace.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,14 +17,14 @@ src=$work/repo/contracts/elastic-vault/src
 cp "$here"/{vault_runs,breaker_runs,limits}.rs "$src/test/"
 printf '\nmod vault_runs;\nmod breaker_runs;\nmod limits;\n' >> "$src/test.rs"
 src=$work/repo/contracts/tranche-vault/src
-cp "$here/tranche_runs.rs" "$src/test/"
-printf '\nmod tranche_runs;\n' >> "$src/test.rs"
+cp "$here"/{tranche_runs,tranche_limits}.rs "$src/test/"
+printf '\nmod tranche_runs;\nmod tranche_limits;\n' >> "$src/test.rs"
 
 cd "$work/repo"
 LEAN_VAULT_OUT=$work/vault.txt LEAN_BREAKER_OUT=$work/breaker.txt \
   cargo test --locked -p elastic-vault -- --nocapture test::vault_runs test::breaker_runs test::limits
 python3 "$here/to_lean.py" "$work" "$here/.." Elastic
 LEAN_TRANCHE_OUT=$work/tranche.txt LEAN_LAUNCH_OUT=$work/launch.txt \
-  cargo test --locked -p tranche-vault -- --nocapture test::tranche_runs
+  cargo test --locked -p tranche-vault -- --nocapture test::tranche_runs test::tranche_limits
 python3 "$here/to_lean.py" "$work" "$here/.." Elastic.Tranche
 echo "Recorded. Now run ../check.sh"

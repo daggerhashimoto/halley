@@ -1,4 +1,5 @@
-import Elastic.Tranche.Books
+import Elastic.Tranche.Coalition
+import Elastic.Tranche.Exit
 /-!
 # What is *not* true of V2
 
@@ -89,6 +90,18 @@ theorem a_known_rise_can_be_bought :
       (fun s => (weusdOf eve s, xbasketOf bob s)) = some (1040000000, 528000000) := by
   decide +kernel
 
+/-- **A known fall can be avoided in sUSD.** While eUSD still shows $1, Eve puts $50 into sUSD. eUSD
+then accepts a 4% fall and she leaves with 52.083 weUSD, worth $50 (less a stroop), where keeping
+her 50 weUSD would have left $48. Bob's $50 of xBASKET becomes $45; without Eve it would be $46. -/
+theorem susd_can_be_bought_before_a_known_fall :
+    let outcome := fun ops => (run cfg launch (buysXbasket bob (50 * one) ++ ops)).map
+      fun s => (s.wallet eve, weusdOf eve s, xbasketOf bob s)
+    outcome (buysSusd eve (50 * one) ++ [priceIs 9600000, .redeemSenior eve (50 * one) eve])
+      = some (520833333333333, 50 * usd - 1, 45 * usd) ∧
+    outcome [.wrap eve (50 * one), priceIs 9600000, .syncEpoch]
+      = some (50 * one, 48 * usd, 46 * usd) := by
+  decide +kernel
+
 /-- Alice has $50 of sUSD and Bob $50 of xBASKET when the breaker trips at $1. Alice leaves before
 or after eUSD accepts the new price. -/
 def leavesBefore (rate : Nat) : List Op :=
@@ -111,12 +124,46 @@ theorem susd_leaving_a_tripped_breaker_takes_the_move :
 
 /-- **A fall in price cancels a gain that has not been paid.** On $165 of sUSD a 0.8% rise earns
 $0.792, but the collateral is only 131% of sUSD, so an epoch pays nothing. When the price is back
-at $1, nothing is owed any more, and sUSD is still owed the same $165 as before the rise. -/
+at $1, the unpaid gain is gone, and sUSD's claim is the same $165 as before the rise. -/
 theorem a_fall_cancels_an_unpaid_gain :
     let rise := buysSusd alice (65 * one) ++ [priceIs 10080000, .syncEpoch]
     (run cfg launch rise).map (fun s => (s.nav, s.owed)) = some (165 * usd, 7920000) ∧
     (run cfg launch (rise ++ [priceIs 10000000, .syncEpoch])).map (fun s => (s.nav, s.owed))
       = some (165 * usd, 0) := by
+  decide +kernel
+
+/-- **An xBASKET holder who leaves can hold up a payout, and a fall then cancels it.** With $165 of
+sUSD and $100 of xBASKET, Bob redeems his $50, which leaves collateral of 130.3% and is allowed. A
+3% rise then earns sUSD $2.97, but an epoch pays nothing, and back at $1 its claim is still $165.
+Had Bob stayed, the epoch would have paid all $2.97, and the claim would still be $167.97. -/
+theorem thin_collateral_withholds_a_payout :
+    let start := buysXbasket bob (50 * one) ++ buysSusd alice (65 * one)
+    let leaves : List Op := [.redeemJunior bob (50 * one) bob]
+    let rise := [priceIs 10300000, .syncEpoch]
+    let fall := [priceIs 10000000, .syncEpoch]
+    let books := fun ops => (run cfg launch (start ++ ops)).map fun s => (s.nav, s.owed)
+    (run cfg launch (start ++ leaves)).map (fun s => (s.nav, s.total, weusdOf bob s))
+      = some (165 * usd, 215 * usd, 50 * usd) ∧
+    books (leaves ++ rise) = some (165 * usd, 29700000) ∧
+    books (leaves ++ rise ++ fall) = some (165 * usd, 0) ∧
+    books rise = some (165 * usd + 29700000, 0) ∧
+    books (rise ++ fall) = some (165 * usd + 29700000, 0) := by
+  decide +kernel
+
+/-- **An xBASKET buyer pays for a gain older than her deposit.** After Bob's exit and the 3% rise
+above, $2.97 is unpaid. Eve puts one weUSD ($1.03) into xBASKET and redeems all of it at once, at
+the same price. She gets $0.9767796, 5.2% less: `mint_junior` values all xBASKET at $56.45, without
+deducting the unpaid gain, and `redeem_junior` deducts it. -/
+theorem an_xbasket_buyer_pays_for_an_older_gain :
+    let rise := buysXbasket bob (50 * one) ++ buysSusd alice (65 * one) ++
+      [.redeemJunior bob (50 * one) bob, priceIs 10300000, .syncEpoch]
+    let bought := 9123117803365
+    let eves := fun ops =>
+      (run cfg launch (rise ++ ops)).map fun s => (s.xbasket eve, weusdOf eve s)
+    (run cfg launch rise).map (fun s => (s.juniorNav, s.owed)) = some (564500000, 29700000) ∧
+    eves [.wrap eve one] = some (0, 10300000) ∧
+    eves (buysXbasket eve one) = some (bought, 0) ∧
+    eves (buysXbasket eve one ++ [.redeemJunior eve bought eve]) = some (0, 9767796) := by
   decide +kernel
 
 /-- **Splitting a payout costs sUSD a little.** On $100 of sUSD a rise from $1 to $1.10 earns $6.
@@ -171,8 +218,8 @@ theorem xbasket_can_be_locked_in :
     by decide +kernel⟩
 
 /-- **An sUSD exit can cost the others a stroop.** Alice redeems 1,999,999 raw shares, worth just
-under two stroops. She is paid one, but sUSD is owed two less, so each remaining share is owed a
-little less, and Bob's displayed $25 becomes $24.9999999. -/
+under two stroops. She is paid one, but sUSD's claim falls by two, so the claim of each remaining
+share falls a little, and Bob's displayed $25 becomes $24.9999999. -/
 theorem an_exit_can_cost_the_others_a_stroop :
     let before := buysSusd alice (50 * one) ++ [.transferSenior alice bob (25 * one)]
     let after := before ++ [.redeemSenior alice 1999999 alice]
@@ -217,9 +264,9 @@ def worthless : State := opened (1999 * 10 ^ 8) (10 ^ 24) (5 * 10 ^ 21) (15 * 10
 theorem worthless_initial : Initial (seeds worthless) worthless :=
   opened_initial (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
-/-- **An xBASKET deposit can be too large**, if one weUSD is worth only $0.0000002. sUSD is owed
-$59.97 and all xBASKET is worth $30.05. A $50 deposit releases nothing and is accepted; $100 would
-first release the gain, which leaves xBASKET worth nothing, so it is refused. -/
+/-- **An xBASKET deposit can be too large**, if one weUSD is worth only $0.0000002. sUSD's unpaid
+gain is $59.97 and all xBASKET is worth $30.05. A $50 deposit releases nothing and is accepted; $100
+would first release the gain, which leaves xBASKET worth nothing, so it is refused. -/
 theorem an_xbasket_deposit_can_be_too_large :
     let rise : List Op := [.wrap eve (5 * 10 ^ 21), .reprice (2 * 10 ^ 11) (10 ^ 24) true]
     let deposit := fun x => run (seeds worthless) worthless (rise ++ [.mintJunior eve x])
@@ -248,34 +295,32 @@ example :
       (List.range 12).all (fun kind => ops.any (·.ctorIdx == kind)) = true := by
   decide +kernel
 
-/-- `no_order_of_trades_cancels_a_payout`: $0.72 is owed on $150 of sUSD and held back at 134%.
-Alice's exit makes room, and the rest is still owed when the last epoch comes. -/
+/-- `no_order_of_trades_cancels_a_payout`: $0.72 is unpaid on $150 of sUSD and held back at 134%.
+Alice's exit makes room, and the rest is still unpaid when the last epoch comes. -/
 example :
-    ∃ s s' ops, cfg.Valid ∧ Inv cfg s ∧ s.live = true ∧ s.mark < s.rate ∧ s.owed = 7200000 ∧
-      (∀ op, op ∈ ops → op.isInternal = true) ∧ run cfg s ops = some s' ∧ s'.owed ≠ 0 ∧
-      (s'.nav + s'.owed) * rebaseCrBps ≤ s'.total * bpsDenominator := by
-  refine ⟨_, _, [.syncEpoch, .redeemSenior alice (10 * one) alice], launch_initial.inv.1,
-    run_inv (ops := buysSusd alice (50 * one) ++ [priceIs 10080000]) launch_initial.inv.2 rfl,
-    ?_, ?_, ?_, by simp [Op.isInternal], rfl, ?_, ?_⟩ <;> decide +kernel
+    ∃ s s' ops, s.mark < s.rate ∧ s.owed = 7200000 ∧ run cfg s ops = some s' ∧ s'.owed ≠ 0 ∧
+      ∃ s'', step cfg s' .syncEpoch = some s'' ∧
+        s.claim * (10 * s.rate / (6 * s.mark + 4 * s.rate))
+          ≤ s''.claim + 2 * (ops.length + 1) * (s.rate / s.mark) / cfg.lockedSenior := by
+  have h := run_inv (ops := buysSusd alice (50 * one) ++ [priceIs 10080000]) launch_initial.inv.2 rfl
+  refine ⟨_, _, [.syncEpoch, .redeemSenior alice (10 * one) alice], ?_, ?_, rfl, ?_,
+    no_order_of_trades_cancels_a_payout launch_initial.inv.1 h ?_ ?_ (by simp [Op.isInternal]) rfl
+      ?_⟩ <;> decide +kernel
 
-/-- `no_coalition_profits`, with a gain owed: Alice holds $50 of sUSD when the price rises 4%.
-She redeems some of it and buys xBASKET with the weUSD. -/
+/-- `no_coalition_profits`, with a gain unpaid: Alice holds $50 of sUSD when the price rises 4%.
+She redeems some of it and buys xBASKET with the weUSD. `ordinary_price_from_launch` applies. -/
 example :
     let A := fun u => u == alice
-    let ops : List Op := [.redeemSenior alice (20 * one) alice, .mintJunior alice (10 * one)]
-    ∃ s, cfg.Valid ∧ Inv cfg s ∧ ¬ s.rate ≤ s.mark ∧ s.owed ≠ 0 ∧ among cfg A s.susd ≠ 0 ∧
-      OrdinaryPrice cfg s (redemptions ops) ∧
-      (∀ op, op ∈ ops → op.isInternal = true ∧ op.signedBy A) ∧
-      (run cfg s ops).isSome = true := by
-  refine ⟨_, launch_initial.inv.1, run_inv (ops := buysXbasket bob (50 * one) ++
-    buysSusd alice (50 * one) ++ [priceIs 10400000]) launch_initial.inv.2 rfl,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · decide +kernel
-  · decide +kernel
-  · decide +kernel
-  · unfold OrdinaryPrice; decide +kernel
-  · simp [Op.isInternal, Op.signedBy, Op.actor]
-  · decide +kernel
+    ∃ s s' ops, run cfg s ops = some s' ∧ ops.length = 2 ∧ s.owed ≠ 0 ∧ among cfg A s.susd ≠ 0 ∧
+      holdings cfg A s' + unpaid cfg A s'
+        ≤ holdings cfg A s + unpaid cfg A s + redemptions ops + 1 := by
+  let before := buysXbasket bob (50 * one) ++ buysSusd alice (50 * one) ++ [priceIs 10400000]
+  have h := run_inv (ops := before) launch_initial.inv.2 rfl
+  have hprice := ordinary_price_from_launch (before := before) (exits := 1) launch_initial rfl
+    (by decide +kernel)
+  refine ⟨_, _, [.redeemSenior alice (20 * one) alice, .mintJunior alice (10 * one)], rfl, rfl, ?_, ?_,
+    no_coalition_profits launch_initial.inv.1 h hprice
+      (by simp [Op.isInternal, Op.signedBy, Op.actor]) rfl⟩ <;> decide +kernel
 
 /-- `exit_is_always_open`, in a shortfall: at half the price $150 of sUSD has $100 behind it, and
 Alice's $50, a third of the sUSD, is paid $33.3333333. -/
@@ -286,15 +331,16 @@ example :
       = some 333333333 := by
   decide +kernel
 
-/-- `exit_never_overflows`, with a gain owed: all of its conditions on sizes hold. -/
+/-- `exit_never_overflows`, with a gain unpaid. -/
 example :
-    ∃ s k received, cfg.Valid ∧ Inv cfg s ∧ s.owed ≠ 0 ∧ 0 < k ∧ k ≤ s.shares ∧
-      s.settleIfLive.worth ≠ 0 ∧ s.nav < i128Limit ∧ s.shares < i128Limit ∧ s.mark < i128Limit ∧
-      s.eusdNav < i128Limit ∧ s.eusdShares < i128Limit ∧ s.weusd ≤ s.eusdShares ∧
-      weusdUnit ≤ s.eusdShares ∧ received + s.weusd < i128Limit ∧
-      s.nav * s.rate < i128Limit * s.mark := by
-  refine ⟨_, 50 * one, 7 * one, launch_initial.inv.1, run_inv (ops := buysXbasket bob (50 * one) ++
-    buysSusd alice (50 * one) ++ [priceIs 10400000]) launch_initial.inv.2 rfl, ?_⟩
-  decide +kernel
+    ∃ (s : State) (k received : Nat),
+      s.owed ≠ 0 ∧ 0 < k ∧ (s.tryRedeem k received).isSome = true := by
+  have h := run_inv (ops := buysXbasket bob (50 * one) ++ buysSusd alice (50 * one) ++
+    [priceIs 10400000]) launch_initial.inv.2 rfl
+  have fits := exit_never_overflows (k := 50 * one) (received := 7 * one) launch_initial.inv.1 h
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  refine ⟨_, 50 * one, 7 * one, ?_, ?_, by rw [fits]; rfl⟩ <;> decide +kernel
 
 end Elastic.Tranche.Limits

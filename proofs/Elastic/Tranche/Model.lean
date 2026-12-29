@@ -3,16 +3,21 @@ import Elastic.Sum
 /-!
 # The V2 model
 
-This is the only V2 file to compare with the Rust: everything else is derived from it and
-checked by Lean. It is an executable transcription of `TrancheVault`
-(`contracts/tranche-vault/src/lib.rs`), with the xBASKET balances and supply of
-`contracts/xbasket-token/src/lib.rs`. sUSD is the senior token, xBASKET the junior one.
+An executable transcription of `TrancheVault` (`contracts/tranche-vault/src/lib.rs`), with the
+xBASKET balances and supply of `contracts/xbasket-token/src/lib.rs`. sUSD is the senior token,
+xBASKET the junior one. This file, and the overflow checks in `Elastic.Tranche.Exit` (`fit` to
+`tryRedeem`), are the V2 code to compare with the Rust: everything else is derived from them and
+checked by Lean.
 
 Accounts are numbered and do not include the vault. `step` returns `none` where the contract
 returns an error and leaves the state alone. Amounts are `Nat`, so a call that would overflow an
 `i128` fails in the contract but not here; `Elastic.Tranche.Exit` covers overflow for sUSD
 redemptions. The contract also refuses to divide by zero. `Inv` shows that `shares`, `supply`,
 `mark` and `eusdShares` are never zero, and every other divisor is guarded below.
+
+Left out: signatures and allowances, minimum-output limits, events and timestamps, storage expiry
+and resource limits. weUSD is assumed to move exactly the amount asked. It refuses to wrap or
+unwrap zero, which changes nothing here.
 
 Three operations come from outside. `reprice` stands for anything that happens to eUSD, with
 *arbitrary* results. `wrap` and `unwrap` are weUSD entering or leaving a user's wallet.
@@ -52,7 +57,7 @@ structure State where
   eusdShares : Nat
   /-- Whether eUSD's `valuation_status` is `Live`. -/
   live : Bool
-  /-- `Senior.nav`: what sUSD is owed, in stroops. -/
+  /-- `Senior.nav`: sUSD's claim in stroops, made of its deposits and the gains it has been paid. -/
   nav : Nat
   /-- `Senior.total_shares`, locked seed included. -/
   shares : Nat
@@ -101,7 +106,7 @@ def mulBpsDivFloor (a b bps d : Nat) : Nat :=
 def State.yieldTo (s : State) (rate : Nat) : Nat :=
   if rate ≤ s.mark then 0 else mulBpsDivFloor s.nav (rate - s.mark) yieldShareBps s.mark
 
-/-- The gain sUSD is owed at the current price. -/
+/-- sUSD's unpaid gain: its part of the rise from the mark to the current price. -/
 def State.owed (s : State) : Nat := s.yieldTo s.rate
 
 /-- `Pool::payable_senior_yield`: how much of that leaves sUSD 135% covered by `backing`, and the
@@ -150,7 +155,7 @@ inductive Op where
   /-- Any change to eUSD: prices, status, mints and redemptions. -/
   | reprice (nav shares : Nat) (live : Bool)
 
-/-- The account whose signature the operation needs. -/
+/-- The account whose balance is spent. It signs the call, or has approved the spender who does. -/
 def Op.actor : Op → Option Nat
   | .mintSenior u _ | .redeemSenior u _ _ | .mintJunior u _ | .redeemJunior u _ _
   | .transferSenior u _ _ | .transferJunior u _ _ | .send u _ _ | .donate u _ | .wrap u _

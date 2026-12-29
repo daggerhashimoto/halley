@@ -1,8 +1,9 @@
 import Elastic.Tranche.Books
 /-!
-# What sUSD is owed never shrinks, and its payouts cannot be cancelled
+# sUSD's claim never shrinks, and trades only delay its payouts
 
-Everything here holds under arbitrary prices, whoever trades.
+A gain is safe once it is paid. Until then a fall in price cancels it, and xBASKET holders can keep
+the collateral too thin to pay it: see `Limits.thin_collateral_withholds_a_payout`.
 -/
 namespace Elastic.Tranche
 
@@ -48,8 +49,9 @@ theorem payouts_share_le {L S : Nat} (hL : 0 < L) (h : L ≤ S) : 1 / (S : Rat) 
   have : (L : Rat) ≤ S := by exact_mod_cast h
   grind
 
-/-- **What a share is owed never falls**, through any prices and any trades, except by rounding:
-each sUSD redemption costs all remaining shares together less than one stroop. -/
+/-- **An sUSD share's claim never falls**, through any prices and any trades, except by rounding.
+Each redemption costs all remaining shares together less than a stroop (`step_claim`). This adds
+that up over a run, as if only the locked seed remained. -/
 theorem claim_never_falls {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
     s.claim ≤ s'.claim + redemptions ops / c.lockedSenior := by
@@ -66,7 +68,7 @@ theorem claim_never_falls {c : Config} (hc : c.Valid) {s s' : State} {ops : List
     split at h1 <;> simp_all <;> grind
   · simp only [redemptions, List.countP_nil]; grind
 
-/-- **For a holder who does nothing**, that is less than a stroop per redemption by others,
+/-- **For a holder who does nothing**, that is at most a stroop per redemption by others,
 however many shares they hold. -/
 theorem holder_claim_never_falls {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     {u : Nat} (hu : u < c.users) (h : Inv c s) (hops : ∀ op, op ∈ ops → op.actor ≠ some u)
@@ -92,7 +94,7 @@ theorem holder_claim_never_falls {c : Config} (hc : c.Valid) {s s' : State} {ops
     split at h1 <;> grind
   · simp only [redemptions, List.countP_nil]; grind
 
-/-- sUSD is still owed something after any run with fewer redemptions than the locked seed is owed
+/-- sUSD still has a claim after any run with fewer redemptions than the locked seed's claim in
 stroops: at least 500 million at launch. -/
 theorem claim_stays_positive {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') (hfew : redemptions ops < c.lockedSenior * s.claim) :
@@ -336,10 +338,11 @@ theorem payouts_mark_run {c : Config} (hc : c.Valid) {s s' : State} {ops : List 
   · have e : 10 * (s.mark : Rat) / (6 * s.mark + 4 * s.mark) = 1 := by grind
     rw [e]; simp only [List.length_nil]; grind
 
-/-- **However a payout is split up, sUSD gets it.** Once the mark has risen from `m` to `m'`,
-sUSD's claim has grown by at least a factor `10 m' / (6 m + 4 m')`. Paid at once it would be
-`(4 m + 6 m') / (10 m)`: for a 10% rise 5.77% against 6%. The last term is rounding, at most two
-roundings per call. -/
+/-- **Splitting a payout costs sUSD little, for ordinary rises.** Once the mark has risen from `m`
+to `m'`, sUSD's claim has grown by at least a factor `10 m' / (6 m + 4 m')`, however many payments
+it took. Paid at once it would be `(4 m + 6 m') / (10 m)`. That is 5.77% against 6% for a 10% rise,
+but 43% against 60% when the price doubles. The last term is rounding: at most two stroops on the
+locked seed per call of any kind, times the rise. -/
 theorem mark_never_outruns_payment {c : Config} (hc : c.Valid) {s s' : State} {ops : List Op}
     (h : Inv c s) (hr : run c s ops = some s') :
     s.claim * (10 * s'.mark / (6 * s.mark + 4 * s'.mark))
@@ -358,9 +361,10 @@ theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s
     rw [ite_eq_right (by omega), ite_eq_left (by omega)]
   simp only [step, hlive, ite_true, epoch_eq_settle hm, State.settle, usd_zero, Nat.add_zero, e]
 
-/-- **No order of trades cancels a payout.** At a price above the mark, let anyone trade in any
-way. As soon as the collateral covers what sUSD is owed at 135%, one `sync_epoch` brings its claim
-to at least what `mark_never_outruns_payment` says for the whole rise. -/
+/-- **While the price stays the same, trades can only delay a payout.** Let anyone trade in any way.
+Once the collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
+to at least what `mark_never_outruns_payment` says for the whole rise. Nothing makes that happen:
+xBASKET holders can keep the collateral thinner, and a fall in price cancels what is unpaid. -/
 theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : State}
     {ops : List Op} (h : Inv c s) (hlive : s.live = true) (hrise : s.mark ≤ s.rate)
     (hops : ∀ op, op ∈ ops → op.isInternal = true) (hr : run c s ops = some s')

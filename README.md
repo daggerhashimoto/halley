@@ -1,4 +1,4 @@
-# Elastic
+# Velorum
 
 A reserve on Stellar backed by a basket of tokenized assets. Deposit the basket to mint **eUSD**,
 and redeem eUSD for the basket at any time.
@@ -51,6 +51,6 @@ cd proofs && ./check.sh                             # Lean proofs
 
 - `contracts/`: the vault, wrapper, sUSD/xBASKET pool and Testnet mocks
 - `adapters/`: the Pyth price adapter, on its own SDK version
-- [`frontend/`](frontend/README.md): the Velorum web app
+- [`frontend/`](frontend/README.md): the web app
 - [`proofs/`](proofs/README.md): the Lean proofs
 - `scripts/`, `deployments/`: Testnet deployment and its addresses

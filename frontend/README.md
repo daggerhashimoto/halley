@@ -1,6 +1,6 @@
-# Velorum
+# Velorum web app
 
-The web app for Elastic on Stellar Testnet, live at [velorum.0ai.run](https://velorum.0ai.run).
+Runs on Stellar Testnet, live at [velorum.0ai.run](https://velorum.0ai.run).
 Next.js, deployed as a Cloudflare Worker.
 
 ## Run

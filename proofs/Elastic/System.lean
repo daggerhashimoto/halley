@@ -542,7 +542,8 @@ theorem pool_is_ready (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s 
 
 /-- **On the real eUSD, a V2 call overflows only if it is a deposit too large to store.** Any other
 call that the model of the whole system accepts goes through V2's checked arithmetic, and leaves
-what the model says. Nothing is assumed about how eUSD or its price got where they are. -/
+what the model says. `hf` is a limit on size: the stored numbers fit in an `i128`, and eUSD's NAV does
+five times over. Nothing else is assumed about how eUSD or its price got where they are. -/
 theorem v2_calls_do_not_overflow (hc : c.Valid) {v₀ : Vault} {before : List Act} {s₀ s s' : State}
     {calls : List Call} (h : Launch c v₀ before s₀) (hr : run c s₀ calls = some s)
     (hf : Tranche.Fits (s.view c)) {op : Tranche.Op} (hs : step c s (.pool op) = some s')

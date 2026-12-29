@@ -540,4 +540,19 @@ example :
     (by decide +kernel)
   exact ⟨_, hr, by decide +kernel, ready, by rw [h]; rfl⟩
 
+/-- `susd_deposits_never_overflow`: Alice puts $50 into sUSD after Bob has put $50 into xBASKET. -/
+example :
+    let before := buysXbasket bob (50 * one) ++ [.wrap alice (50 * one)]
+    ∃ s, run cfg launch before = some s ∧
+      (tryStep cfg s (.mintSenior alice (50 * one))).isSome = true := by
+  intro before
+  have hr := run_succeeds (c := cfg) (s := launch) (ops := before) (by decide +kernel)
+  have hs := step_succeeds (c := cfg) (s := (run cfg launch before).get (by decide +kernel))
+    (op := .mintSenior alice (50 * one)) (by decide +kernel)
+  have h := susd_deposits_never_overflow launch_initial hr (by decide +kernel)
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩ ⟨by decide +kernel, by decide +kernel⟩
+    (by decide +kernel) hs
+  exact ⟨_, hr, by rw [h]; rfl⟩
+
 end Elastic.Tranche.Limits

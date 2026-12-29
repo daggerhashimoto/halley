@@ -7,6 +7,7 @@ import "./workspaces.css";
 import "./holdings.css";
 import "./risk.css";
 import "./simulator.css";
+import "./vault-positions.css";
 
 export const metadata: Metadata = {
   title: "Velorum · Stellar Testnet",

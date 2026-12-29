@@ -121,6 +121,57 @@ try {
   await item(".asset").first().waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  assert.ok(await unit("USDC").isChecked());
+  assert.ok(await unit("eUSD").isChecked());
+  assert.equal(await page.getByLabel("Pay up to", { exact: true }).inputValue(), "50");
+  const positions = item(".zap-targets");
+  const lesson = item(".position-explanations [aria-hidden=false]");
+  await item(".zap-receive strong").filter({ hasText: /≈ .*eUSD/ }).waitFor();
+  await fit("default USDC mint");
+  for (const width of [320, 375, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    const option = positions.getByRole("radio");
+    assert.equal(await option.count(), 4);
+    const [first, second, third, last] = await option.evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().top));
+    assert.equal(first, second);
+    assert.equal(third, last);
+    assert.ok(third > first);
+  }
+  const budget = page.getByLabel("Pay up to", { exact: true });
+  await button("Request 1,000 USDC").click();
+  await modal.getByText(/Connect to review your request for 1,000 USDC/).waitFor();
+  await escape();
+  await item(".zap-form .primary").click();
+  await modal.getByText("Choose a wallet to use on Stellar Testnet.").waitFor();
+  await escape();
+  await unit("eUSD").press("ArrowRight");
+  assert.ok(await unit("weUSD").isChecked());
+  await unit("weUSD").press("ArrowLeft");
+  assert.ok(await unit("eUSD").isChecked());
+  await item("html").evaluate(el => { el.style.fontSize = "200%"; });
+  for (const width of [320, 491, 861, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fits = await item(".ticket").evaluate(async ticket => {
+      await new Promise(requestAnimationFrame);
+      const contents = ticket.querySelectorAll(".option-name, .option-purpose, .number-slot input, .position-explanations p");
+      return document.documentElement.scrollWidth <= innerWidth && Array.from(contents).every(el =>
+        el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
+    });
+    assert.ok(fits, "fit the USDC amount and position copy at 200% text and " + width + "px");
+  }
+  await item("html").evaluate(el => el.style.removeProperty("font-size"));
+  await budget.fill("24.50");
+  const buttonTop = () => item(".ticket .primary").evaluate(el => el.getBoundingClientRect().top + scrollY);
+  const submitTop = await buttonTop();
+  for (const [token, phrase] of [["weUSD", "price"], ["sUSD", "new highs"], ["xBASKET", "outpace the basket"], ["eUSD", "balance"]]) {
+    await unit(token).check();
+    assert.ok((await lesson.locator("em").innerText()).includes(phrase));
+    assert.equal(await budget.inputValue(), "24.50");
+    assert.equal(await buttonTop(), submitTop);
+  }
+  await budget.fill("50");
+  await unit("Basket tokens").check();
   await item(".ingredient:not(:disabled)").first().waitFor();
   assert.equal(await item(".asset").count(), 4);
   const logos = ["deJAAA", "deJTRSY", "CETES", "XAUM"].map(symbol => "/tokens/velorum/" + symbol + ".svg");
@@ -134,7 +185,7 @@ try {
   assert.equal(await basket.locator(".backing-copy").innerText(),
     "The basket tracks corporate loans, US Treasury bills, Mexican government bills and gold.");
   assert.deepEqual(await page.getByRole("tablist", { name: "Transaction type" }).getByRole("tab").allInnerTexts(),
-    ["Mint", "Zap", "Redeem", "Wrap"]);
+    ["Mint", "Redeem", "Wrap"]);
   assert.equal(await page.title(), "Vault · Velorum · Stellar Testnet");
   const originalRoute = page.url();
   const skip = page.getByRole("link", { name: "Skip to main content" });
@@ -194,24 +245,35 @@ try {
   }
   await item("html").evaluate(el => el.style.removeProperty("font-size"));
   await page.setViewportSize({ width: 1366, height: 800 });
-  assert.ok(await unit("eUSD").isChecked());
+  assert.ok(await unit("Basket tokens").isChecked());
+  assert.equal(await item(".amount-label .unit").innerText(), "eUSD");
+  assert.equal(await item(".conversion").innerText(), "≈\u00a0$50.00");
+  const explainShares = button("What are shares?");
+  await explainShares.hover();
+  await page.getByRole("tooltip").getByText(/share count stays the same/).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tooltip").waitFor({ state: "hidden" });
+  await page.mouse.move(0, 0);
+  await button("Mint by shares").focus();
+  await page.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
+  await page.getByRole("tooltip").waitFor();
+  await page.keyboard.press("Escape");
   assert.equal(await item(".ticket select").count(), 0);
   const deposits = await item(".ingredient b").allTextContents();
-  const exactShares = (await item(".conversion").getAttribute("title")).split(" ")[0].replaceAll(",", "");
-  await unit("eUSD").press("ArrowRight");
-  assert.ok(await unit("Shares").isChecked());
-  assert.equal(await amount.inputValue(), exactShares);
+  await button("Mint by shares").click();
+  assert.equal(await item(".amount-label .unit").innerText(), "Shares");
+  assert.ok(Number(await amount.inputValue()) > 0);
   assert.deepEqual(await item(".ingredient b").allTextContents(), deposits);
   await fit("mint by exact shares");
-  await unit("Shares").press("ArrowLeft");
+  await button("Mint by eUSD").click();
   assert.equal(await amount.inputValue(), "50");
-  await unit("Shares").check();
+  await button("Mint by shares").click();
   await amount.fill("1.2345678901234");
-  await unit("eUSD").check();
+  await button("Mint by eUSD").click();
   assert.notEqual(await amount.inputValue(), "50");
-  await unit("Shares").check();
+  await button("Mint by shares").click();
   assert.equal(await amount.inputValue(), "1.2345678901234");
-  await unit("eUSD").check();
+  await button("Mint by eUSD").click();
   await amount.fill("1.00000001");
   await item(".field-error").waitFor();
   assert.ok(await amount.evaluate(el => el.getAttribute("aria-describedby").split(" ").some(id =>
@@ -228,18 +290,43 @@ try {
   await button("Show rounded amounts").click();
   assert.equal(await deposit.innerText(), short);
   await escape();
-  await tab("Mint").press("ArrowRight");
-  assert.equal(await tab("Zap").getAttribute("aria-selected"), "true");
+  await unit("USDC").check();
+  assert.equal(await tab("Mint").getAttribute("aria-selected"), "true");
+  assert.equal(await amount.inputValue(), "50");
   await item(".zap-targets").waitFor();
   await item('.zap-form [data-token="USDC"] img[src="/tokens/velorum/USDC.svg"]').first().waitFor();
-  await item(".zap-receive strong").filter({ hasText: /eUSD/ }).waitFor();
-  await fit("zap");
+  await item(".zap-receive strong").filter({ hasText: /≈ .*eUSD/ }).waitFor();
+  await fit("mint with USDC");
   await item(".zap-details summary").click();
-  await fit("zap route and slippage");
+  await fit("USDC route and slippage");
   await item(".zap-details summary").click();
-  await tab("Zap").press("ArrowRight");
+  await tab("Mint").press("ArrowRight");
   assert.equal(await tab("Redeem").getAttribute("aria-selected"), "true");
-  await unit("Shares").check();
+  assert.ok(await unit("USDC").isChecked());
+  assert.ok(await unit("eUSD").isChecked());
+  assert.equal(await amount.inputValue(), "");
+  await amount.fill("7");
+  await unit("sUSD").check();
+  assert.equal(await amount.inputValue(), "");
+  assert.match(await lesson.innerText(), /sUSD shares/);
+  await unit("weUSD").check();
+  await amount.fill("1");
+  await item(".zap-receive strong").filter({ hasText: /≈ .*USDC/ }).waitFor();
+  await unit("eUSD").check();
+  assert.equal(await amount.inputValue(), "");
+  assert.doesNotMatch(await item(".zap-receive strong").innerText(), /≈/);
+  await amount.fill("10");
+  await item(".zap-receive strong").filter({ hasText: /≈ .*USDC/ }).waitFor();
+  await fit("redeem for USDC");
+  await tab("Mint").click();
+  assert.ok(await unit("USDC").isChecked());
+  assert.equal(await amount.inputValue(), "50");
+  await unit("Basket tokens").check();
+  assert.equal(await amount.inputValue(), "3.5");
+  await tab("Redeem").click();
+  assert.equal(await amount.inputValue(), "10");
+  await unit("Basket tokens").check();
+  await button("Redeem by shares").click();
   await amount.fill("123.1234567890123");
   await fit("redeem by exact shares");
   await page.setViewportSize({ width: 320, height: 640 });
@@ -251,11 +338,11 @@ try {
   await amount.focus();
   assert.equal(await amount.inputValue(), precise);
   await amount.fill("123.1234567890123");
-  await unit("Full balance").check();
+  await button("Full balance").click();
   assert.ok(!await amount.isEditable());
   assert.equal(await amount.getAttribute("placeholder"), "—");
   await item(".ticket").getByText("Connect your wallet to see your full balance.").waitFor();
-  await unit("Shares").check();
+  await button("Edit amount").click();
   assert.equal(await amount.inputValue(), "123.1234567890123");
   await amount.blur();
   const compactLabel = item(".number-slot .short-amount").first();
@@ -264,7 +351,7 @@ try {
   await amount.focus();
   await compactLabel.waitFor({ state: "hidden" });
   assert.equal(await amount.inputValue(), "123.1234567890123");
-  await unit("eUSD").check();
+  await button("Redeem by eUSD").click();
   assert.ok(await amount.isEditable());
   await tab("Redeem").press("End");
   assert.equal(await tab("Wrap").getAttribute("aria-selected"), "true");
@@ -273,15 +360,15 @@ try {
   await tab("Wrap").click();
   await amount.fill("1");
   const wrapped = await page.getByLabel("You receive", { exact: true }).inputValue();
-  await unit("Shares").check();
+  await button("Wrap by shares").click();
   assert.equal(await amount.inputValue(), wrapped);
-  await unit("eUSD").check();
+  await button("Wrap by eUSD").click();
   assert.equal(await amount.inputValue(), "1");
   await button("Switch to unwrap").click();
   assert.equal(await amount.inputValue(), "");
   await amount.fill("1.2345678901234");
   await tab("Redeem").click();
-  assert.ok(await unit("eUSD").isChecked());
+  assert.equal(await item(".amount-label .unit").innerText(), "eUSD");
   await tab("Wrap").click();
   assert.equal(await page.getByLabel("You unwrap", { exact: true }).inputValue(), "1.2345678901234");
   await fit("unwrap");

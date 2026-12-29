@@ -6,7 +6,7 @@ import { shortId } from "@/lib/units";
 import { WalletPanel } from "./wallet";
 import { Activity, ReceiptNotice, ReceiptPanel } from "./receipts";
 import { Review, currentOrder, type Order } from "./orders";
-import { Trade, type TradeTarget } from "./trade";
+import { Trade, defaultRoutes, starterRequests, type TradeTarget } from "./trade";
 import { ReserveNotice, AssetDetails, VaultDetails, About } from "./reserve";
 import { Portfolio } from "./portfolio";
 import { Simulator } from "./simulator";
@@ -21,13 +21,13 @@ import { Risk, type RiskTarget } from "./risk";
 
 type View = keyof typeof screens;
 const views = Object.keys(screens) as View[];
-type Modal = SymbolName | "wallet" | "starter" | "activity" | "vault" | "about" | "review" | "receipt" | null;
+type Modal = SymbolName | "wallet" | keyof typeof starterRequests | "activity" | "vault" | "about" | "review" | "receipt" | null;
 
 export function Dashboard({ initial }: { initial: Protocol | null }) {
   const app = useElastic(initial);
   const { vault, wallet, balances, connection, submit, busy, receipt, loadError } = app;
   const [view, setView] = useState<View>("Overview");
-  const [mode, setMode] = useState<TradeTarget>("Mint");
+  const [mode, setMode] = useState<TradeTarget>(defaultRoutes.Mint);
   const [modal, setModal] = useState<Modal>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [order, setOrder] = useState<Order>();
@@ -108,18 +108,18 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
     go("Risk");
   }
 
-  // Resume only the basket request opened from the Vault. A normal connection,
-  // navigating away or closing the dialog never starts a review.
+  // Only a faucet request that is still open can resume after connecting.
+  const starter = modal === "basket" || modal === "usdc" ? modal : undefined;
   useEffect(() => {
-    if (modal !== "starter" || !wallet || !vault || !balances || loadError || busy) return;
-    setOrder({ action: { method: "mint_basket_pack", multiplier: 1 }, label: "Get starter basket", wallet, vault, balances });
+    if (!starter || !wallet || !vault || !balances || loadError || busy) return;
+    setOrder({ ...starterRequests[starter], wallet, vault, balances });
     setModal("review");
-  }, [modal, wallet, vault, balances, loadError, busy]);
+  }, [starter, wallet, vault, balances, loadError, busy]);
 
   const review: TradeContext["review"] = (action, label, after, next) => {
     if (!wallet) {
       app.clearConnectError();
-      setModal(action.method === "mint_basket_pack" ? "starter" : "wallet");
+      setModal(action.method === "mint_basket_pack" ? "basket" : action.method === "faucet_usdc" ? "usdc" : "wallet");
       return;
     }
     if (busy || !vault || !balances || loadError) return;
@@ -152,7 +152,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
       receipt.outcome === "Applied" ? { label: "Go to Risk split", go: () => risk() } :
         { label: "Check price sync", go: () => go("Simulator", true) } :
     guided ? { label: "Continue in Risk split", go: close } :
-    receipt?.method === "faucet_usdc" ? { label: "Go to zap", go: () => trade("Zap") } :
+    receipt?.method === "faucet_usdc" ? { label: "Mint with USDC", go: () => trade("MintUSDC") } :
     zapRisk ? { label: "Go to Risk split", go: () => risk(zapRisk) } :
     receipt?.method === "mint_basket_pack" ? { label: "Go to mint", go: () => trade("Mint") } :
     receipt?.method === "mint_shares" ? { label: "Wrap eUSD", go: () => trade("Wrap",
@@ -224,7 +224,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
     <Footer refreshing={app.refreshing} stale={!!loadError} ledger={vault?.ledger} refresh={app.refresh} disabled={app.refreshing || busy} />
     {vault && modal && symbols.map(symbol => modal === symbol &&
       <AssetDetails key={symbol} symbol={symbol} vault={vault} close={close} simulate={simulate} />)}
-    {(modal === "wallet" || modal === "starter") && <WalletPanel app={app} starter={modal === "starter"}
+    {(modal === "wallet" || starter) && <WalletPanel app={app} starter={starter}
       portfolio={() => go("Portfolio")} close={() => setModal(m => m === modal ? null : m)} />}
     {modal === "activity" && <Activity app={app} close={close} showWallet={connect} returnTo={previous} show={record => {
       setPrevious(record); setModal("receipt");

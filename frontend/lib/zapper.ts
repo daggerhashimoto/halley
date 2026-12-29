@@ -53,7 +53,7 @@ export function targetScVal(target: ZapTarget) {
 }
 
 export async function previewZapIn(target: ZapTarget, sharesOut: bigint): Promise<RawZapInQuote> {
-  if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+  if (!zapper) throw new Error("Minting with USDC is unavailable in this vault.");
   const raw = await value<RawZapInQuote>(
     zapper.contract,
     "preview_zap_in",
@@ -65,13 +65,13 @@ export async function previewZapIn(target: ZapTarget, sharesOut: bigint): Promis
     typeof raw.target_out !== "bigint" || raw.target_out <= 0n ||
     !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== symbols.length
   ) {
-    throw new Error("Invalid zap quote. Refresh and try again.");
+    throw new Error("Invalid USDC quote. Refresh and try again.");
   }
   return raw;
 }
 
 export async function previewZapOut(source: ZapTarget, amountIn: bigint): Promise<RawZapOutQuote> {
-  if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+  if (!zapper) throw new Error("Redeeming for USDC is unavailable in this vault.");
   const raw = await value<RawZapOutQuote>(
     zapper.contract,
     "preview_zap_out",
@@ -83,7 +83,7 @@ export async function previewZapOut(source: ZapTarget, amountIn: bigint): Promis
     typeof raw.eusd_shares !== "bigint" || raw.eusd_shares <= 0n ||
     !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== symbols.length
   ) {
-    throw new Error("Invalid zap-out quote. Refresh and try again.");
+    throw new Error("Invalid USDC quote. Refresh and try again.");
   }
   return raw;
 }

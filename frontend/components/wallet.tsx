@@ -3,7 +3,7 @@ import { quantity as fmt, SHARES } from "@/lib/units";
 import { Details, ExplorerLink, Icon, Panel, Primary } from "./ui";
 import type { Elastic } from "./use-elastic";
 
-type WalletProps = { app: Elastic; close: () => void; portfolio: () => void; starter: boolean };
+type WalletProps = { app: Elastic; close: () => void; portfolio: () => void; starter?: "basket" | "usdc" };
 
 export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
   const { connection, connectNotice, connect, wallet, balances } = app;
@@ -14,7 +14,7 @@ export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
     const timer = setTimeout(() => setCopied(false), 2400);
     return () => clearTimeout(timer);
   }, [copied]);
-  if (starter && wallet) return <Panel title="Starter basket" close={close}>
+  if (starter && wallet) return <Panel title={starter === "usdc" ? "USDC request" : "Starter basket"} close={close}>
     {app.loadError ? <>
       <p role="alert" className="field-error">{app.loadError}</p>
       <button className="secondary large" disabled={app.refreshing} onClick={app.refresh}>Retry</button>
@@ -60,7 +60,8 @@ export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
   </Panel>;
 
   return <Panel title="Connect wallet" close={close}>
-    <p className="help intro">{starter ? "Connect to review your starter basket. You’ll see each token and amount before you sign." :
+    <p className="help intro">{starter === "usdc" ? "Connect to review your request for 1,000 USDC on Stellar Testnet." :
+      starter === "basket" ? "Connect to review your starter basket. You’ll see each token and amount before you sign." :
       "Choose a wallet to use on Stellar Testnet."}</p>
     <div className="wallet-options">
       <button disabled={!!connection} onClick={async () => { if (await connect("demo") && !starter) close(); }}>

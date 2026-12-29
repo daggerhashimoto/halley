@@ -11,7 +11,7 @@ try {
   page.setDefaultTimeout(18000);
   const faults = [];
   page.on("pageerror", e => faults.push(e.message));
-  const blocked = new Set(["preview_mint_shares"]);
+  const blocked = new Set(["preview_zap_in", "preview_mint_shares"]);
   let slowQuote;
   let delayPool = false;
   let releasePool;
@@ -48,6 +48,13 @@ try {
   const refresh = () => page.locator("footer button").click();
   const quote = page.locator(".assembly .pair b");
   await page.goto(base);
+  const usdcQuote = page.locator(".zap-receive strong");
+  await see(page.locator(".zap-form .field-error"));
+  assert.doesNotMatch(await usdcQuote.innerText(), /≈/);
+  blocked.delete("preview_zap_in");
+  await button("Retry").click();
+  await see(usdcQuote.filter({ hasText: /≈ .*eUSD/ }));
+  await page.getByRole("radio", { name: "Basket tokens" }).check();
   await see(page.getByText(/Couldn’t reach Stellar Testnet/));
   assert.ok(await button("Breakdown").isDisabled());
   assert.equal(await quote.innerText(), "—");

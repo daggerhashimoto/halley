@@ -29,9 +29,17 @@ const shot = async (page, label) => {
 };
 const btn = (root, name) => root.getByRole("button", { name, exact: typeof name === "string" }).first();
 const dialog = page => page.getByRole("dialog");
-const trade = (page, name) => page.getByRole("tab", { name, exact: true }).click();
+const selectBasket = page => page.getByRole("radio", { name: "Basket tokens" }).check();
+async function trade(page, name) {
+  await page.getByRole("tab", { name, exact: true }).click();
+  if (name === "Redeem") await selectBasket(page);
+}
 const amount = page => page.locator(".ticket input[inputmode=decimal]").first();
-const chooseUnit = (page, name) => page.getByRole("radio", { name, exact: true }).check();
+async function chooseUnit(page, name) {
+  if (name === "Full balance") return btn(page, name).click();
+  if (await page.locator(".ticket .amount-label .unit").first().innerText() === name) return;
+  await btn(page, name === "Shares" ? /by shares$/ : /by eUSD$/).click();
+}
 const nav = (page, key) => page.locator('[data-do="' + key + '"]').click();
 async function pickPosition(page, token) {
   if (await btn(page, "Change position").isVisible()) await btn(page, "Change position").click();
@@ -59,6 +67,7 @@ async function wallet(width, fromStarter = false) {
   await page.goto(base.href);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   if (fromStarter) {
+    await selectBasket(page);
     await btn(page, "Get starter basket").click();
     await dialog(page).getByText(/Connect to review your starter basket/).waitFor();
   } else if (width < 600) {
@@ -404,6 +413,7 @@ async function priceJourney() {
 async function reloadJourney() {
   const owner = await wallet(375);
   const { page } = owner;
+  await selectBasket(page);
   await btn(page, "Get starter basket").click();
   await confirm(owner, "mint_basket_pack", { reload: true, next: "Go to mint" });
   await btn(page, "Review mint").waitFor();

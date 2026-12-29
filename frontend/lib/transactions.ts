@@ -36,7 +36,7 @@ export function contractCall(user: string, action: Action): { id: string; method
       if (action.amount <= 0n) throw new Error("Enter a positive USDC amount.");
       return { id: zapper.usdc, method: "faucet_mint", args: [owner, integer(action.amount)] };
     case "zap_in":
-      if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+      if (!zapper) throw new Error("Minting with USDC is unavailable in this vault.");
       return {
         id: zapper.contract,
         args: [
@@ -50,7 +50,7 @@ export function contractCall(user: string, action: Action): { id: string; method
         ],
       };
     case "zap_out":
-      if (!zapper) throw new Error("Single-asset zap is unavailable on this deployment.");
+      if (!zapper) throw new Error("Redeeming for USDC is unavailable in this vault.");
       return {
         id: zapper.contract,
         args: [

@@ -75,7 +75,7 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
     return <p className="help">The shared price feed changed. Check the sync preview to see how this could affect balances.</p>;
   }
   if (method === "faucet_usdc") {
-    return <p className="help">You received 1,000 USDC from the faucet. Open Zap to turn it into eUSD, weUSD, sUSD or xBASKET.</p>;
+    return <p className="help">You received 1,000 USDC. You can now mint eUSD, weUSD, sUSD or xBASKET.</p>;
   }
   if ((method === "zap_in" || method === "zap_out") && item.zap) {
     const z = item.zap;
@@ -86,7 +86,7 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
       <Pair label={isIn ? "USDC spent" : "USDC received"}>{fmt(BigInt(z.usdc), USD)} USDC</Pair>
       {isIn && z.refunded && BigInt(z.refunded) > 0n && <Pair label="Unused USDC refunded">{fmt(BigInt(z.refunded), USD)} USDC</Pair>}
       {z.perLeg.length === symbols.length && <div className="result-basket">
-        <h3>{isIn ? "Swapped via direct pools" : "Proceeds by leg"}</h3>
+        <h3>{isIn ? "How your USDC was spent" : "Where your USDC came from"}</h3>
         {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
           {fmt(BigInt(z.perLeg[i]), USD)} USDC
         </Pair>)}

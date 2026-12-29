@@ -21,7 +21,7 @@ export type Order = {
 const names: Record<Action["method"], string> = {
   mint_shares: "mint", redeem_shares: "redemption", redeem_all: "redemption", redeem_amount: "redemption",
   wrap_amount: "wrap", wrap_shares: "wrap", unwrap: "unwrap", mint_basket_pack: "starter basket",
-  faucet_usdc: "USDC request", zap_in: "zap", zap_out: "zap out",
+  faucet_usdc: "USDC request", zap_in: "mint with USDC", zap_out: "redemption to USDC",
   transfer: "transfer", claim: "claim", sync_rebase: "price sync", sync_epoch: "epoch sync",
   move_asset: "price move", demo_reset: "reset",
   mint_senior: "sUSD mint", mint_junior: "xBASKET mint", redeem_senior: "sUSD redemption", redeem_junior: "xBASKET redemption",
@@ -79,7 +79,7 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
         <div className="order-hero"><Coin symbol="USDC" size={46} />
           <div>{fmt(action.amount, USD)} USDC<small>From the Stellar Testnet faucet</small></div>
         </div>
-        <p className="help">Use Zap to turn USDC into eUSD, weUSD, sUSD or xBASKET in one transaction.</p>
+        <p className="help">Use this USDC to mint eUSD, weUSD, sUSD or xBASKET.</p>
       </>;
     case "zap_in": {
       const unit = action.target === "sUSD" ? "sUSD shares" : action.target;
@@ -91,30 +91,33 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
           <div>≈ {outAmt} {unit}<small>Pay ≈ {fmt(action.quotedUsdcIn, USD)} USDC in 1 transaction</small></div>
         </div>
         <Pair label="Maximum USDC budget">{fmt(action.maxUsdcIn, USD)} USDC</Pair>
-        <Pair label="Minimum return">{action.target === "eUSD" ? fmt(action.minTargetOut, SHARES) + " eUSD shares" : fmt(action.minTargetOut, SHARES) + " " + unit}</Pair>
+        {action.target === "eUSD" ? exact && <Pair label="Vault shares to mint">{fmt(action.sharesOut, SHARES)}</Pair> :
+          <Pair label="Minimum return">{fmt(action.minTargetOut, SHARES)} {unit}</Pair>}
         <div className="result-basket">
-          <h3>Swap split</h3>
+          <h3>How your USDC is spent</h3>
           {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
             {fmt(action.quotedUsdcPerLeg[i], USD)} USDC
           </Pair>)}
         </div>
-        <p className="help">Swaps USDC across direct Sushi V3 and Aquarius pools for exact basket quantities, mints directly, and refunds unused USDC with zero reserve dust.{action.target === "xBASKET" ? " xBASKET takes losses first; you can lose your entire deposit." : action.target === "sUSD" ? " sUSD can lose value once xBASKET runs out." : ""}</p>
+        <p className="help">Any unused USDC returns to your wallet.{action.target === "xBASKET" ? " xBASKET absorbs losses first. You can lose your entire deposit." : action.target === "sUSD" ? " sUSD can lose value once xBASKET runs out." : action.target === "eUSD" ? " Your eUSD balance follows the basket’s value." : ""}</p>
       </>;
     }
     case "zap_out": {
-      const unit = action.source === "sUSD" ? "sUSD shares" : action.source === "eUSD" ? "eUSD shares" : action.source;
+      const unit = action.source === "sUSD" ? "sUSD shares" : action.source;
+      const amount = action.source === "eUSD" ? fmt(assetsFor(action.amountIn, vault), USD) : fmt(action.amountIn, SHARES);
       return <>
         <div className="order-hero"><Coin symbol="USDC" size={46} />
-          <div>≈ {fmt(action.quotedUsdcOut, USD)} USDC<small>Sell {fmt(action.amountIn, SHARES)} {unit}</small></div>
+          <div>≈ {fmt(action.quotedUsdcOut, USD)} USDC<small>Redeem {amount} {unit}</small></div>
         </div>
+        {exact && action.source === "eUSD" && <Pair label="Vault shares to redeem">{fmt(action.amountIn, SHARES)}</Pair>}
         <Pair label="Minimum USDC received">{fmt(action.minUsdcOut, USD)} USDC</Pair>
         <div className="result-basket">
-          <h3>Swap proceeds</h3>
+          <h3>Where your USDC comes from</h3>
           {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
             {fmt(action.quotedUsdcPerLeg[i], USD)} USDC
           </Pair>)}
         </div>
-        <p className="help">Unwinds your position, redeems the proportional basket, and swaps every leg back to USDC in one transaction. Reverts cleanly if any basket leg is blocked.</p>
+        <p className="help">The vault exchanges your share of the basket for USDC in one transaction. If any swap fails, you keep your tokens.</p>
       </>;
     }
     case "mint_basket_pack":

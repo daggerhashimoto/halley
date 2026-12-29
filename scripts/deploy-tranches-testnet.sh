@@ -88,7 +88,7 @@ wasm_sha256() {
 }
 
 echo "==> [1/6] Building optimized Soroban WASM contracts..."
-make -C "$ROOT_DIR" build-wasm-root
+make -C "$ROOT_DIR" build-wasm
 
 echo "==> [2/6] Checking the live eUSD deployment..."
 EUSD_ID="$(from_manifest .contracts.elasticVault)"

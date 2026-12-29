@@ -210,7 +210,7 @@ impl StubLatestOnlyUpstream {
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         if asset == Asset::Other(symbol_short!("NVDA")) {
             Some(PriceData {
-                price: 175_0000000, // 7 decimals, like pyth-price-adapter
+                price: 175_0000000, // 7 decimals
                 timestamp: env.ledger().timestamp() - 5,
             })
         } else {

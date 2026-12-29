@@ -89,4 +89,4 @@ Assumed:
 - For the overflow proofs, the size limits in note ².
 
 Not covered: signatures and allowances, minimum outputs, storage expiry, resource limits, the choice
-of oracle samples, the Pyth adapter, and overflow in the pool's `initialize`, views and previews.
+of oracle samples, and overflow in the pool's `initialize`, views and previews.

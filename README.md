@@ -53,7 +53,6 @@ cd proofs && ./check.sh                             # Lean proofs
 ```
 
 - `contracts/`: the vault, wrapper, sUSD/xBASKET pool, zapper and Testnet mocks
-- `adapters/`: the Pyth price adapter, on its own SDK version
 - [`frontend/`](frontend/README.md): the web app
 - [`proofs/`](proofs/README.md): the Lean proofs
 - `scripts/`, `deployments/`: Testnet deployment and its addresses

@@ -9,8 +9,6 @@ members = [
     "contracts/basket-zapper",
     "contracts/mock-dex-pools",
 ]
-# Standalone workspace: Pyth's SDK pins soroban-sdk 26, everything here is on 28.
-exclude = ["adapters/pyth-price-adapter"]
 
 [workspace.package]
 version = "0.1.0"

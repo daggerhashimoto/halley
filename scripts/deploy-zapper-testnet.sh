@@ -77,7 +77,7 @@ wasm_sha256() {
 }
 
 echo "==> [1/6] Ensuring optimized WASMs exist..."
-make -C "$ROOT_DIR" build-wasm-root >/dev/null
+make -C "$ROOT_DIR" build-wasm >/dev/null
 
 ADMIN="$(stellar keys address "$IDENTITY")"
 EUSD="$(from_manifest '.contracts.elasticVault')"

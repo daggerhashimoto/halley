@@ -65,7 +65,7 @@ without an All-Weather manifest. It needs a funded Testnet CLI identity. The see
 new contracts.
 
 ```sh
-make build-wasm-root
+make build-wasm
 node frontend/scripts/deploy-all-weather.mjs --deploy
 bash scripts/deploy-tranches-testnet.sh
 node frontend/scripts/deploy-all-weather.mjs --config   # save as frontend/lib/testnet.json

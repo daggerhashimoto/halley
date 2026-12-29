@@ -332,7 +332,7 @@ fn live_samples(env: &Env, feed: &Feed, records: u32) -> Option<Vec<PriceData>> 
     {
         history
     } else {
-        // Latest-only upstreams (e.g. pyth-price-adapter) have no `prices` method.
+        // Latest-only upstreams have no `prices` method.
         let latest = upstream.try_lastprice(&source.asset).ok()?.ok()??;
         Vec::from_array(env, [latest])
     };

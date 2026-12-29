@@ -59,12 +59,12 @@ fn scaling_by_bps_is_exact_at_any_size() {
 #[test]
 fn ratios_compare_exactly_at_any_size() {
     let env = &new_env();
-    assert_eq!(compare_bps(env, 130, 100, 13_000), Ok(Ordering::Equal));
+    assert_eq!(compare_bps(env, 135, 100, 13_500), Ok(Ordering::Equal));
     assert_eq!(
-        compare_bps(env, 1_299_999, 1_000_000, 13_000),
+        compare_bps(env, 1_349_999, 1_000_000, 13_500),
         Ok(Ordering::Less)
     );
-    assert_eq!(compare_bps(env, 1, 0, 13_000), Ok(Ordering::Greater));
+    assert_eq!(compare_bps(env, 1, 0, 13_500), Ok(Ordering::Greater));
     let half = i128::MAX / 2;
     assert_eq!(
         compare_bps(env, i128::MAX, half, 20_000),
@@ -190,14 +190,18 @@ fn collateral_worth_nothing_blocks_trades_but_not_share_transfers() {
 fn no_representable_price_stops_senior_from_leaving() {
     let world = ScriptedWorld::new(USD, DOLLAR);
     let vault = &world.vault;
-    world.weusd.faucet(&world.admin, &(66 * DOLLAR));
-    vault.initialize(&(50 * DOLLAR), &(16 * DOLLAR));
+    world.weusd.faucet(&world.admin, &(68 * DOLLAR));
+    vault.initialize(&(50 * DOLLAR), &(18 * DOLLAR));
     let user = world.funded_user(DOLLAR);
     vault.mint_senior(&user, &DOLLAR, &0);
-    for price in [10i128.pow(36), 25 * 10i128.pow(35)] {
+    let mut gain = BigInt::from(0);
+    for price in [10i128.pow(36), 24 * 10i128.pow(35)] {
         world.weusd.set_price(&price, &DOLLAR);
+        let state = vault.tranche_state();
+        gain = BigInt::from(state.senior_nav_usd) * (price - state.hwm_rate) * 6_000;
         vault.redeem_senior(&user, &(DOLLAR / 4), &user, &0);
         assert_eq!(vault.tranche_state().hwm_rate, price);
     }
+    assert!(gain > BigInt::from(1) << 256);
     vault.redeem_senior_all(&user, &user, &0);
 }

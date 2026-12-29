@@ -5,9 +5,10 @@ use elastic_vault::SyncOutcome;
 use soroban_sdk::{testutils::Events as _, Address, Event as _};
 
 use super::common::*;
-use crate::{events, EpochOutcome, Error, REBASE_CR_BPS};
+use super::scripted::{AtTheLimit, ScriptedWorld};
+use crate::{events, EpochOutcome, Error, SHARES_PER_STROOP};
 
-/// $100 of sUSD, $10 of it Alice's, and $150 of xBASKET, $120 of it Bob's.
+/// $100 of sUSD, $10 of it Alice's, and $150 of xBASKET, $118 of it Bob's.
 struct Pool {
     world: World,
     alice: Address,
@@ -15,8 +16,8 @@ struct Pool {
 }
 
 fn pool() -> Pool {
-    let world = World::seeded(90 * DOLLAR, 30 * DOLLAR);
-    let bob = world.junior_holder(120 * DOLLAR);
+    let world = World::seeded(90 * DOLLAR, 32 * DOLLAR);
+    let bob = world.junior_holder(118 * DOLLAR);
     let alice = world.senior_holder(10 * DOLLAR);
     Pool { world, alice, bob }
 }
@@ -25,13 +26,19 @@ fn is_about(value: i128, target: i128) -> bool {
     (value - target).abs() <= 3
 }
 
-/// Bob's xBASKET redemption that leaves the collateral at `bps` of sUSD.
-fn redeem_junior_down_to(world: &World, bob: &Address, bps: u32) {
-    let state = world.vault.tranche_state();
-    let surplus = state.total_nav_usd - state.senior_nav_usd * i128::from(bps) / 10_000 - 10;
-    let xbasket = surplus * state.total_junior_shares / state.junior_nav_usd;
-    let xbasket = xbasket.min(world.xbasket.balance(bob));
-    world.vault.redeem_junior(bob, &xbasket, bob, &0);
+/// Bob sells xBASKET until sUSD, once paid its gains, is 135% covered.
+fn redeem_junior_down_to_the_limit(world: &World, bob: &Address) {
+    let vault = &world.vault;
+    let state = vault.tranche_state();
+    let claim = vault.preview_sync_epoch().senior_nav_usd;
+    let room = state.total_nav_usd - (claim * 135 + 99) / 100;
+    let price = state.total_nav_usd - claim;
+    let most = room * state.total_junior_shares / price;
+    vault.redeem_junior(bob, &most, bob, &0);
+    assert_eq!(
+        vault.try_redeem_junior(bob, &(2 * SHARES_PER_STROOP), bob, &0),
+        Err(Ok(Error::CollateralRatioTooLow))
+    );
 }
 
 #[test]
@@ -58,127 +65,174 @@ fn late_senior_money_earns_nothing_from_a_past_gain() {
 fn junior_cannot_cancel_a_rebase_by_leaving_after_the_gain() {
     let Pool { world, alice, bob } = pool();
     world.move_equities(1_000);
-    redeem_junior_down_to(&world, &bob, REBASE_CR_BPS);
-    world.vault.sync_epoch();
-    let back = world.weusd.balance(&bob);
-    world.vault.mint_junior(&bob, &back, &0);
+    redeem_junior_down_to_the_limit(&world, &bob);
+    assert_eq!(world.vault.sync_epoch(), EpochOutcome::Buffered);
+    world.move_equities(-1_000);
     assert!(is_about(world.vault.balance(&alice), 10_2400000));
 }
 
 /// The same, but Bob leaves just before eUSD accepts a price he already knows, so
-/// that there is nothing to settle and the gain lands on a thin buffer.
+/// that there is nothing to settle and the gain finds as little collateral as
+/// trades can leave.
 #[test]
 fn junior_cannot_cancel_a_rebase_by_leaving_before_the_gain() {
-    // From 131%, a 4% gain leaves room for part of the rebase. From 130%, a 3%
-    // gain leaves room for none of it.
-    for (ratio_bps, equity_bps, due) in [(13_100, 1_000, 10_2400000), (13_000, 750, 10_1800000)] {
+    for (equity_bps, due) in [(1, 10_0002400), (750, 10_1800000), (1_000, 10_2400000)] {
         let Pool { world, alice, bob } = pool();
+        let vault = &world.vault;
         world.shock_equities(equity_bps);
-        redeem_junior_down_to(&world, &bob, ratio_bps);
-        assert_eq!(world.eusd.sync_rebase(), SyncOutcome::Applied);
-        world.vault.sync_epoch();
-        let held_back = world.vault.balance(&alice);
-        assert!(held_back < due - USD / 20, "{held_back}");
-        let back = world.weusd.balance(&bob);
-        world.vault.mint_junior(&bob, &back, &0);
+        redeem_junior_down_to_the_limit(&world, &bob);
+        let thin = vault.tranche_state();
+        assert_eq!(thin.total_nav_usd * 100, thin.senior_nav_usd * 135);
 
-        // Paid in two parts, which compound a little less than one.
-        let paid = world.vault.balance(&alice);
-        assert!((due - USD / 1_000..=due).contains(&paid), "{paid}");
+        assert_eq!(world.eusd.sync_rebase(), SyncOutcome::Applied);
+        assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+        let state = vault.tranche_state();
+        assert_eq!(state.hwm_rate, state.current_weusd_rate);
+        assert_eq!(vault.balance(&alice), due);
+        world.move_equities(-1_000);
+        assert_eq!(vault.balance(&alice), due);
     }
 }
 
-/// $165 of sUSD and $50 of xBASKET, with a gain that a 131% ratio holds back.
-fn pool_owing_yield() -> (World, Address, Address) {
-    let world = World::seeded(100 * DOLLAR, 45 * DOLLAR);
-    let bob = world.junior_holder(5 * DOLLAR);
-    let alice = world.senior_holder(65 * DOLLAR);
-    world.move_equities(200);
-    assert_eq!(world.vault.sync_epoch(), EpochOutcome::Buffered);
-    assert!(world.vault.tranche_state().cr_bps > 13_100);
-    (world, alice, bob)
+/// xBASKET pays its part of a gain, whether it leaves before or after an epoch.
+#[test]
+fn junior_leaves_net_of_the_gain_senior_is_due() {
+    let run = |epoch_first: bool| {
+        let Pool { world, bob, .. } = pool();
+        let vault = &world.vault;
+        world.move_equities(1_000);
+        if epoch_first {
+            assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+        }
+        let expected = vault.preview_redeem_junior(&(50 * DOLLAR));
+        assert_eq!(
+            vault.redeem_junior(&bob, &(50 * DOLLAR), &bob, &0),
+            expected
+        );
+        assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+        // A third of what $260 leaves after sUSD's $102.40.
+        assert!(is_about(world.weusd_value(&bob), 157_6000000 / 3));
+        (expected, vault.total_supply(), world.junior_value(&bob))
+    };
+    assert_eq!(run(true), run(false));
+}
+
+/// The floor counts a gain that is yet to be paid.
+#[test]
+fn junior_leaves_135_percent_behind_the_whole_senior_claim() {
+    let Pool { world, bob, .. } = pool();
+    let vault = &world.vault;
+    world.move_equities(1_000);
+    let state = vault.tranche_state();
+    let claim = 102_4000000;
+    let room = state.total_nav_usd - claim * 135 / 100;
+    let price = state.total_nav_usd - claim;
+    let most = room * state.total_junior_shares / price;
+    assert!(0 < most && most < world.xbasket.balance(&bob));
+    assert_eq!(
+        vault.try_redeem_junior(&bob, &(most + 2 * SHARES_PER_STROOP), &bob, &0),
+        Err(Ok(Error::CollateralRatioTooLow))
+    );
+    vault.redeem_junior(&bob, &most, &bob, &0);
+}
+
+#[test]
+fn buying_xbasket_after_a_gain_and_selling_it_back_costs_only_rounding() {
+    for weusd in [DOLLAR / 100, DOLLAR, 100 * DOLLAR] {
+        let Pool { world, bob, .. } = pool();
+        let vault = &world.vault;
+        redeem_junior_down_to_the_limit(&world, &bob);
+        let eve = world.funded_user(weusd);
+        world.move_equities(750);
+        let before = world.weusd_value(&eve);
+        let xbasket = vault.mint_junior(&eve, &weusd, &0);
+        vault.redeem_junior(&eve, &xbasket, &eve, &0);
+        let cost = before - world.weusd_value(&eve);
+        assert!((0..=3).contains(&cost), "{cost}");
+    }
+}
+
+/// A cent of weUSD, small enough for the collateral ratio to allow either guarded
+/// trade if the step that sUSD is owed did not count.
+fn cent_that_would_fit(world: &ScriptedWorld) -> i128 {
+    let state = world.vault.tranche_state();
+    let (nav, senior, cent) = (state.total_nav_usd, state.senior_nav_usd, USD / 100);
+    assert!((nav + cent) * 100 > (senior + cent) * 135);
+    assert!((nav - cent) * 100 > senior * 135);
+    DOLLAR / 100
 }
 
 #[test]
 fn new_senior_money_waits_while_a_gain_is_owed() {
-    let (world, alice, _) = pool_owing_yield();
+    let AtTheLimit { world, alice, .. } = AtTheLimit::owing_a_step();
     let vault = &world.vault;
     let eve = world.funded_user(DOLLAR);
-    let part = DOLLAR / 10;
+    let cent = cent_that_would_fit(&world);
     let owed = Err(Ok(Error::SeniorYieldOwed));
-    assert_eq!(vault.try_mint_senior(&eve, &part, &0), owed);
-    assert_eq!(vault.try_preview_mint_senior(&part), owed);
+    assert_eq!(vault.try_mint_senior(&eve, &cent, &0), owed);
+    assert_eq!(vault.try_preview_mint_senior(&cent), owed);
     assert!(!vault.tranche_state().mint_senior_allowed);
 
     // sUSD is still free to leave, and once the price falls back nothing is owed.
-    vault.redeem_senior(&alice, &DOLLAR, &alice, &0);
-    world.move_equities(-200);
+    vault.redeem_senior(&alice, &(DOLLAR / 10), &alice, &0);
+    assert!(is_about(world.value_of(&alice), USD / 10));
+    assert_eq!(vault.try_mint_senior(&eve, &cent, &0), owed);
+    world.set_tenths_above_a_dollar(9);
     assert!(vault.tranche_state().mint_senior_allowed);
-    vault.mint_senior(&eve, &part, &0);
+    vault.mint_senior(&eve, &cent, &0);
 }
 
-/// xBASKET is never locked in by an unpaid gain, but leaves its part of it behind.
+/// Everyone who holds sUSD can leave at once, with a gain owed or not.
 #[test]
-fn junior_leaves_net_of_the_yield_senior_is_owed() {
-    let run = |bob_leaves_first: bool| {
-        let (world, _, bob) = pool_owing_yield();
-        let vault = &world.vault;
-        let held = world.xbasket.balance(&bob) / 5;
-        let leave = || {
-            assert!(vault.tranche_state().redeem_junior_allowed);
-            let expected = vault.preview_redeem_junior(&held);
-            assert_eq!(vault.redeem_junior(&bob, &held, &bob, &0), expected);
-        };
-        if bob_leaves_first {
-            leave();
-        }
-        world.junior_holder(30 * DOLLAR);
-        assert_eq!(vault.total_supply(), 165_7920000);
-        if !bob_leaves_first {
-            leave();
-        }
-        (world.weusd_value(&bob), world.junior_value(&bob))
-    };
-    let (paid_first, kept_first) = run(true);
-    let (paid_last, kept_last) = run(false);
-    assert!(is_about(paid_first, paid_last), "{paid_first} {paid_last}");
-    assert!(is_about(kept_first, kept_last), "{kept_first} {kept_last}");
-}
-
-/// The floor counts the unpaid gain: leaving cannot make it unpayable.
-#[test]
-fn junior_leaves_130_percent_behind_the_whole_senior_claim() {
-    let (world, _, bob) = pool_owing_yield();
+fn senior_leaves_while_a_gain_is_owed() {
+    let AtTheLimit { world, alice, .. } = AtTheLimit::owing_a_step();
     let vault = &world.vault;
-    let xbasket = world.xbasket.balance(&bob);
+    let balance = vault.balance(&alice);
+    let expected = vault.preview_redeem_senior(&vault.shares_of(&alice));
+    assert_eq!(vault.redeem_senior_all(&alice, &alice, &0), expected);
+    assert!(is_about(world.value_of(&alice), balance));
+
+    // That leaves room to pay the step to those who stayed.
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
     let state = vault.tranche_state();
-    let claim = 165_7920000;
-    let room = state.total_nav_usd - claim * 13 / 10;
-    let price = state.total_nav_usd - claim;
-    let most = room * state.total_junior_shares / price;
-    assert!(0 < most && most < xbasket);
-    assert_eq!(
-        vault.try_redeem_junior(&bob, &(most * 1_001 / 1_000), &bob, &0),
-        Err(Ok(Error::CollateralRatioTooLow))
-    );
-    vault.redeem_junior(&bob, &(most * 999 / 1_000), &bob, &0);
+    assert_eq!(state.hwm_rate, state.current_weusd_rate);
+}
+
+#[test]
+fn junior_waits_while_a_gain_is_owed() {
+    let AtTheLimit { world, bob, .. } = AtTheLimit::owing_a_step();
+    let vault = &world.vault;
+    let cent = cent_that_would_fit(&world);
+    let too_low = Err(Ok(Error::CollateralRatioTooLow));
+    assert_eq!(vault.try_redeem_junior(&bob, &cent, &bob, &0), too_low);
+    assert_eq!(vault.try_preview_redeem_junior(&cent), too_low);
+    assert!(!vault.tranche_state().redeem_junior_allowed);
+
+    // One dollar more of xBASKET pays sUSD, and lets some of it leave.
+    let carol = world.funded_user(DOLLAR);
+    vault.mint_junior(&carol, &DOLLAR, &0);
+    assert!(vault.tranche_state().redeem_junior_allowed);
+    vault.redeem_junior(&bob, &cent, &bob, &0);
 }
 
 #[test]
 fn a_deposit_that_releases_yield_does_not_pay_for_it() {
-    let (world, _, bob) = pool_owing_yield();
-    let bob_before = world.junior_value(&bob);
-    let carol = world.funded_user(30 * DOLLAR);
-    let deposit = world.weusd_value(&carol);
-    let expected = world.vault.preview_mint_junior(&(30 * DOLLAR));
-    let minted = world.vault.mint_junior(&carol, &(30 * DOLLAR), &0);
-    assert_eq!(minted, expected);
+    let AtTheLimit { world, bob, .. } = AtTheLimit::owing_a_step();
+    let vault = &world.vault;
+    let before = (vault.total_supply(), world.junior_value(&bob));
+    let weusd = 50_000 * DOLLAR;
+    let carol = world.funded_user(weusd);
+    let deposit = world.value_of(&carol);
+    let expected = vault.preview_mint_junior(&weusd);
+    assert_eq!(vault.mint_junior(&carol, &weusd, &0), expected);
 
-    // 60% of 0.8% on $165 came out of the $50 that was there for the gain.
-    assert_eq!(world.vault.total_supply(), 165_7920000);
+    // The step came out of the $350k that was there for the gain, $50k of it Bob's.
+    assert_eq!(vault.total_supply(), before.0 + 600_000);
+    let state = vault.tranche_state();
+    assert_eq!(state.hwm_rate, state.current_weusd_rate);
     assert!(is_about(world.junior_value(&carol), deposit));
-    let bob_paid = bob_before - world.junior_value(&bob);
-    assert!(is_about(bob_paid, 7920000 * 5 / 50), "{bob_paid}");
+    let bob_paid = before.1 - world.junior_value(&bob);
+    assert!(is_about(bob_paid, 600_000 * 50 / 350), "{bob_paid}");
 }
 
 #[test]

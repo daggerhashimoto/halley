@@ -15,7 +15,7 @@ NETWORK="${STELLAR_NETWORK:-testnet}"
 # 7-decimal USD: $100 of senior and $50 of junior, a 150% collateral ratio.
 SENIOR_SEED_USD=1000000000
 JUNIOR_SEED_USD=500000000
-MIN_CR_BPS=13000
+MIN_CR_BPS=13500
 
 die() {
   echo "ERROR: $*" >&2

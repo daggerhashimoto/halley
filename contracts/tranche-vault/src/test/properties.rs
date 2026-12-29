@@ -11,9 +11,11 @@ use std::vec::Vec as StdVec;
 
 use super::common::*;
 use super::scripted::ScriptedWorld;
-use crate::EpochOutcome;
+use crate::{EpochOutcome, TrancheState, ValuationStatus};
 
 const USERS: usize = 3;
+/// The collateral, in percent of sUSD's claim, that trades and payments must leave.
+const LIMIT_PERCENT: i128 = 135;
 
 fn floor_div(a: i128, b: i128, denominator: i128) -> i128 {
     i128::try_from(BigInt::from(a) * b / denominator).unwrap()
@@ -87,7 +89,7 @@ impl Model {
     }
 
     fn is_covered(nav: i128, senior: i128) -> bool {
-        BigInt::from(nav) * 100 >= BigInt::from(senior) * 130
+        BigInt::from(nav) * 100 >= BigInt::from(senior) * LIMIT_PERCENT
     }
 
     fn mint_senior(&mut self, user: usize, weusd: i128) -> Option<i128> {
@@ -144,11 +146,11 @@ impl Model {
         i128::try_from(gain / (BigInt::from(self.high_water) * 100)).unwrap()
     }
 
-    /// Pays sUSD as much as leaves it 135% covered once `incoming` USD arrives.
+    /// Pays sUSD as much as leaves it covered once `incoming` USD arrives.
     fn pay_senior(&mut self, incoming: i128) -> bool {
         let rate = self.usd(DOLLAR);
         let owed = self.owed_to_senior(rate);
-        let room = floor_div(self.total_nav() + incoming, 100, 135) - self.senior_nav;
+        let room = floor_div(self.total_nav() + incoming, 100, LIMIT_PERCENT) - self.senior_nav;
         if owed == 0 || room <= 0 {
             return false;
         }
@@ -333,7 +335,8 @@ impl Harness {
     }
 
     /// Runs `op` on both sides and requires the same output, or the same refusal.
-    fn apply(&mut self, op: &Op) {
+    /// Returns whether it was one that pays sUSD its gains: an epoch or a trade.
+    fn apply(&mut self, op: &Op) -> bool {
         let Self {
             world,
             users,
@@ -351,27 +354,30 @@ impl Harness {
                 if expected.is_some() {
                     assert!(Model::is_covered(model.total_nav(), model.senior_nav));
                 }
+                expected.is_some()
             }
             Op::RedeemSenior { user, permille } => {
                 let Some(shares) = positive(portion(model.senior[user], permille)) else {
-                    return;
+                    return false;
                 };
                 let expected = model.trade(0, |model| model.redeem_senior(user, shares));
                 let actual = vault.try_redeem_senior(&users[user], &shares, &users[user], &0);
                 assert_eq!(actual.ok().map(Result::unwrap), expected);
+                expected.is_some()
             }
             Op::RedeemSeniorAmount { user, permille } => {
                 // Of the balance once gains are paid, which may exceed the one shown.
                 let settled = model.settled(0);
                 let displayed = settled.displayed(settled.senior[user]);
                 let Some(amount) = positive(portion(displayed, permille)) else {
-                    return;
+                    return false;
                 };
                 let shares = settled.shares_for(user, amount);
                 let expected = model.trade(0, |model| model.redeem_senior(user, shares));
                 let actual =
                     vault.try_redeem_senior_amount(&users[user], &amount, &users[user], &0);
                 assert_eq!(actual.ok().map(Result::unwrap), expected);
+                expected.is_some()
             }
             Op::MintJunior { user, weusd } => {
                 let expected = model.positive_wallet(user, weusd).and_then(|weusd| {
@@ -379,10 +385,11 @@ impl Harness {
                 });
                 let actual = vault.try_mint_junior(&users[user], &weusd, &0);
                 assert_eq!(actual.ok().map(Result::unwrap), expected);
+                expected.is_some()
             }
             Op::RedeemJunior { user, permille } => {
                 let Some(xbasket) = positive(portion(model.junior[user], permille)) else {
-                    return;
+                    return false;
                 };
                 let expected = model.trade(0, |model| model.redeem_junior(user, xbasket));
                 let actual = vault.try_redeem_junior(&users[user], &xbasket, &users[user], &0);
@@ -390,48 +397,54 @@ impl Harness {
                 if expected.is_some() {
                     assert!(Model::is_covered(model.total_nav(), model.senior_nav));
                 }
+                expected.is_some()
             }
             Op::TransferSenior { from, to, permille } => {
                 let displayed = model.displayed(model.senior[from]);
                 let Some(amount) = positive(portion(displayed, permille)) else {
-                    return;
+                    return false;
                 };
                 let shares = model.shares_for(from, amount);
                 vault.transfer(&users[from], &users[to], &amount);
                 model.senior[from] -= shares;
                 model.senior[to] += shares;
+                false
             }
             Op::TransferSeniorShares { from, to, permille } => {
                 let Some(shares) = positive(portion(model.senior[from], permille)) else {
-                    return;
+                    return false;
                 };
                 vault.transfer_shares(&users[from], &users[to], &shares);
                 model.senior[from] -= shares;
                 model.senior[to] += shares;
+                false
             }
             Op::TransferJunior { from, to, permille } => {
                 let Some(xbasket) = positive(portion(model.junior[from], permille)) else {
-                    return;
+                    return false;
                 };
                 world.xbasket.transfer(&users[from], &users[to], &xbasket);
                 model.junior[from] -= xbasket;
                 model.junior[to] += xbasket;
+                false
             }
             Op::Donate { user, weusd } => {
                 let Some(weusd) = model.positive_wallet(user, weusd) else {
-                    return;
+                    return false;
                 };
                 world.weusd.transfer(&users[user], &vault.address, &weusd);
                 model.deposit(user, weusd);
+                false
             }
             Op::MoveEquities { bps } => {
                 let factor = self.equity_factor * (10_000 + i128::from(bps)) / 10_000;
                 if !(100..=1_000_000).contains(&factor) {
-                    return;
+                    return false;
                 }
                 self.equity_factor = factor;
                 world.move_equities(bps);
                 model.eusd = (world.eusd.total_supply(), world.eusd.total_shares());
+                false
             }
             Op::SyncEpoch => {
                 let preview = vault.preview_sync_epoch();
@@ -440,12 +453,13 @@ impl Harness {
                 assert_eq!(preview.outcome, outcome);
                 assert_eq!(preview.senior_nav_usd, model.senior_nav);
                 assert_eq!(preview.hwm_rate, model.high_water);
+                true
             }
         }
     }
 
     /// Every ledger matches the model, and nothing was created or lost.
-    fn check(&self) {
+    fn check(&self) -> TrancheState {
         let Self {
             world,
             users,
@@ -463,6 +477,18 @@ impl Harness {
         assert_eq!(state.total_junior_shares, model.junior_supply());
         assert_eq!(state.hwm_rate, model.high_water);
         assert_eq!(state.current_weusd_rate, model.usd(DOLLAR));
+
+        // Guarded trades have room above the limit, counting what sUSD is yet to be paid.
+        let claim = model.senior_nav + model.owed_to_senior(state.current_weusd_rate);
+        let has_room =
+            BigInt::from(state.total_nav_usd) * 100 > BigInt::from(claim) * LIMIT_PERCENT;
+        assert_eq!(state.underlying_status, ValuationStatus::Live);
+        assert_eq!(state.redeem_junior_allowed, has_room);
+        assert_eq!(state.mint_senior_allowed, has_room && model.senior_nav > 0);
+        if has_room && claim > model.senior_nav {
+            // All of it can be paid at once, so it never holds up a mint.
+            assert_eq!(vault.preview_sync_epoch().senior_nav_usd, claim);
+        }
 
         assert_eq!(
             state.eff_senior_nav_usd + state.junior_nav_usd,
@@ -486,6 +512,7 @@ impl Harness {
         }
         let holders = USERS as i128 + 1;
         assert!((0..holders).contains(&(state.eff_senior_nav_usd - displayed)));
+        state
     }
 }
 
@@ -522,8 +549,12 @@ proptest! {
         let mut harness = Harness::new();
         harness.check();
         for op in &ops {
-            harness.apply(op);
-            harness.check();
+            let pays_senior = harness.apply(op);
+            let state = harness.check();
+            if pays_senior {
+                // Rounding holds back at most the last step of the rate.
+                prop_assert!(state.current_weusd_rate <= state.hwm_rate + 1, "{state:?}");
+            }
         }
         // Whatever happened, every sUSD holder can still leave, in full.
         for (user, address) in harness.users.iter().enumerate() {

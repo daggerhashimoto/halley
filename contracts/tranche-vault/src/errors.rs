@@ -17,7 +17,7 @@ pub enum Error {
 
     /// eUSD is not `Live`: its valuation is partial or its breaker has tripped.
     UnderlyingValuationNotLive = 20,
-    /// The operation would leave less than 130% collateral behind sUSD.
+    /// The operation would leave less than 135% collateral behind sUSD.
     CollateralRatioTooLow = 21,
     /// Collateral no longer covers sUSD, so new sUSD cannot be issued at par.
     SeniorInsolvent = 22,

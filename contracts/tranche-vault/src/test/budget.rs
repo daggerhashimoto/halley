@@ -178,10 +178,10 @@ fn every_operation_fits_in_one_transaction() {
     let outcome = bench.measure("sync_epoch, buffered", |world| world.vault.sync_epoch());
     assert_eq!(outcome, EpochOutcome::Buffered);
     bench.measure("tranche_state (view)", |world| world.vault.tranche_state());
-    // Thin the buffer to about 130%, so that a crash leaves sUSD short.
+    // Thin the buffer to 135.2%, so that a crash leaves sUSD short.
     let vault = &bench.world.vault;
     vault.redeem_junior(&bob, &(35 * DOLLAR), &bob, &1);
-    vault.mint_senior(&alice, &(40 * DOLLAR), &1);
+    vault.mint_senior(&alice, &(35 * DOLLAR), &1);
     bench.world.move_equities(-9_800);
     bench.measure("redeem_senior, insolvent", |world| {
         world.vault.redeem_senior(&alice, &DOLLAR, &alice, &1)

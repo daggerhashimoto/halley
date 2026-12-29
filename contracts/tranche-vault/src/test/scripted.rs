@@ -1,13 +1,14 @@
 //! A stand-in for weUSD and eUSD at once, for collateral the real ones cannot
-//! produce: skimmed transfers, a worthless basket, astronomically large values.
+//! produce on demand: skimmed transfers, a worthless basket, astronomically large
+//! values, a price that moves by a fraction of a stroop.
 
 use soroban_sdk::{
     contract, contractimpl, contracttype, testutils::Address as _, Address, Env, MuxedAddress,
 };
 use stellar_tokens::fungible::Base;
-use xbasket_token::XBasketToken;
+use xbasket_token::{XBasketToken, XBasketTokenClient};
 
-use super::common::new_env;
+use super::common::{junior_value, new_env, DOLLAR, USD};
 use crate::{math, TrancheVault, TrancheVaultClient, ValuationStatus};
 
 #[contracttype]
@@ -69,6 +70,7 @@ pub struct ScriptedWorld {
     pub env: Env,
     pub admin: Address,
     pub weusd: ScriptedWeusdClient<'static>,
+    pub xbasket: XBasketTokenClient<'static>,
     pub vault: TrancheVaultClient<'static>,
 }
 
@@ -82,6 +84,7 @@ impl ScriptedWorld {
         env.register_at(&vault, TrancheVault, (&admin, &weusd, &xbasket));
         let world = Self {
             weusd: ScriptedWeusdClient::new(&env, &weusd),
+            xbasket: XBasketTokenClient::new(&env, &xbasket),
             vault: TrancheVaultClient::new(&env, &vault),
             env,
             admin,
@@ -94,5 +97,61 @@ impl ScriptedWorld {
         let user = Address::generate(&self.env);
         self.weusd.faucet(&user, &weusd);
         user
+    }
+
+    pub fn junior_value(&self, user: &Address) -> i128 {
+        junior_value(&self.vault, &self.xbasket, user)
+    }
+
+    /// USD value of a weUSD balance.
+    pub fn value_of(&self, user: &Address) -> i128 {
+        self.weusd.convert_to_assets(&self.weusd.balance(user))
+    }
+
+    /// Prices one weUSD at $1 plus `tenths` of a stroop. Its rate drops the fraction,
+    /// which the value of a whole pool does not.
+    pub fn set_tenths_above_a_dollar(&self, tenths: i128) {
+        self.weusd.set_price(&(10 * USD + tenths), &(10 * DOLLAR));
+    }
+}
+
+/// $1m of sUSD, $600k of it Alice's, and $350k of xBASKET, $50k of it Bob's: 135%
+/// to the stroop.
+///
+/// weUSD is worth $1 and nine tenths of a stroop, so sUSD's mark is $1. The next
+/// tenth takes the rate up a whole step. sUSD is then owed 60% of a stroop per weUSD
+/// behind it, while the collateral gained a tenth of one: room for 100,000 of the
+/// 600,000 stroops owed.
+pub struct AtTheLimit {
+    pub world: ScriptedWorld,
+    pub alice: Address,
+    pub bob: Address,
+}
+
+impl AtTheLimit {
+    pub fn new() -> Self {
+        let world = ScriptedWorld::new(1, 1);
+        world.set_tenths_above_a_dollar(9);
+        let thousand = 1_000 * DOLLAR;
+        world.weusd.faucet(&world.admin, &(700 * thousand));
+        world.vault.initialize(&(400 * thousand), &(300 * thousand));
+        let bob = world.funded_user(50 * thousand);
+        world.vault.mint_junior(&bob, &(50 * thousand), &0);
+        let alice = world.funded_user(600 * thousand);
+        world.vault.mint_senior(&alice, &(600 * thousand), &0);
+        let state = world.vault.tranche_state();
+        assert_eq!(state.senior_nav_usd, 10_000_000_900_000);
+        assert_eq!(state.total_nav_usd * 100, state.senior_nav_usd * 135);
+        assert_eq!(state.hwm_rate, 10_000_000);
+        Self { world, alice, bob }
+    }
+
+    /// The same after the rate goes up one step, which there is no room to pay yet.
+    pub fn owing_a_step() -> Self {
+        let pool = Self::new();
+        pool.world.set_tenths_above_a_dollar(10);
+        let state = pool.world.vault.tranche_state();
+        assert_eq!(state.current_weusd_rate, state.hwm_rate + 1);
+        pool
     }
 }

@@ -45,10 +45,12 @@ pub use interfaces::ValuationStatus;
 use interfaces::{EusdClient, WeusdClient, XBasketClient};
 use storage::{Config, Senior};
 
-/// Collateral ratio that senior mints and junior redemptions must leave behind.
-pub const MIN_CR_BPS: u32 = 13_000;
-/// Collateral ratio that a positive senior rebase must leave behind.
-pub const REBASE_CR_BPS: u32 = 13_500;
+/// Collateral ratio that senior mints, junior redemptions and positive senior
+/// rebases must leave behind.
+///
+/// It has to be one number. Were trades allowed to leave less than a rebase needs,
+/// they could keep sUSD's gains from being paid until a fall in price cancels them.
+pub const MIN_CR_BPS: u32 = 13_500;
 /// Senior's part of the new gains earned on its own slice of the collateral.
 pub const SENIOR_YIELD_SHARE_BPS: u32 = 6_000;
 /// $50 in 7-decimal USD.
@@ -108,9 +110,8 @@ pub struct TrancheState {
     /// vault does not enforce an age limit.
     pub underlying_min_obs_ts: u64,
     /// True while eUSD is `Live` and the collateral ratio, counting gains owed to
-    /// sUSD, is above 130%, which leaves room to mint (or redeem) some amount.
-    /// Minting also needs the ratio to be high enough to pay those gains. Previews
-    /// give exact limits.
+    /// sUSD, is above 135%, which leaves room to pay those gains and then mint (or
+    /// redeem) some amount. Previews give exact limits.
     pub mint_senior_allowed: bool,
     pub redeem_junior_allowed: bool,
 }
@@ -139,7 +140,7 @@ impl TrancheVault {
     ///
     /// The seed keeps both share supplies above zero, which is what makes
     /// first-depositor inflation attacks and empty-tranche branches moot. The
-    /// 130% check also guarantees a non-empty junior tranche. Returns the
+    /// 135% check also guarantees a non-empty junior tranche. Returns the
     /// locked `(senior, junior)` shares.
     pub fn initialize(
         env: Env,
@@ -329,7 +330,7 @@ impl TrancheVault {
     }
 
     /// Burns xBASKET for its share of junior NAV, paid in weUSD, as long as that
-    /// leaves sUSD at least 130% collateralized. Gains still owed to sUSD count as
+    /// leaves sUSD at least 135% collateralized. Gains still owed to sUSD count as
     /// already paid in both. Returns the weUSD paid.
     pub fn redeem_junior(
         env: Env,
@@ -503,9 +504,8 @@ impl TrancheVault {
         let junior_nav_usd = pool.junior_nav();
         let rate = pool.weusd_rate(&env);
         let owed = pool.senior_yield(&env, rate)?;
-        let (payable, _) = pool.payable_senior_yield(&env, rate, pool.total_nav)?;
         let senior_claim = math::add(pool.senior.nav, owed)?;
-        // Both operations lower the ratio, so sitting exactly at 130% leaves no room.
+        // Both operations lower the ratio, so sitting exactly at 135% leaves no room.
         let has_room = underlying_status == ValuationStatus::Live
             && math::compare_bps(&env, pool.total_nav, senior_claim, MIN_CR_BPS)?.is_gt();
         Ok(TrancheState {
@@ -523,7 +523,7 @@ impl TrancheVault {
             last_epoch_ts: pool.senior.last_epoch_ts,
             underlying_status,
             underlying_min_obs_ts: eusd.snapshot_min_obs_ts(),
-            mint_senior_allowed: has_room && pool.senior.nav > 0 && owed == payable,
+            mint_senior_allowed: has_room && pool.senior.nav > 0,
             redeem_junior_allowed: has_room,
         })
     }
@@ -879,9 +879,10 @@ impl Pool {
     /// once it is paid.
     ///
     /// The mark is the rate up to which sUSD has been paid. It only passes the
-    /// part of a rise that is paid for, so the rest stays owed until the ratio
-    /// allows it or the price falls back. Were it to jump to `rate`, junior could
-    /// cancel a rebase by thinning the buffer just before a rise is accepted.
+    /// part of a rise that is paid for, so the rest stays owed. At ordinary prices
+    /// that is at most the last step of the rate, held back by rounding: trades
+    /// leave sUSD as well covered as a rebase must, and a rise brings more new
+    /// collateral than sUSD is owed for it.
     fn payable_senior_yield(
         &self,
         env: &Env,
@@ -890,8 +891,7 @@ impl Pool {
     ) -> Result<(i128, i128), Error> {
         let Senior { nav, hwm_rate, .. } = self.senior;
         let owed = self.senior_yield(env, rate)?;
-        let ceiling =
-            math::mul_div_floor(env, backing, math::BPS_DENOMINATOR, REBASE_CR_BPS.into())?;
+        let ceiling = math::mul_div_floor(env, backing, math::BPS_DENOMINATOR, MIN_CR_BPS.into())?;
         let room = math::sub(ceiling, nav)?;
         if owed == 0 || room <= 0 {
             return Ok((0, hwm_rate));

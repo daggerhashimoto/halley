@@ -96,14 +96,15 @@ fn initialize_rejects_bad_seeds() {
         attempt(min_seed - SHARES_PER_STROOP, 50 * DOLLAR),
         Err(Ok(Error::SeedTooSmall))
     );
-    // Just under 130%, then exactly 130%.
+    // Just under 135%, then exactly 135%: $17.50 behind $50.
+    let junior = 35 * DOLLAR / 2;
     assert_eq!(
-        attempt(min_seed, 15 * DOLLAR - SHARES_PER_STROOP),
+        attempt(min_seed, junior - SHARES_PER_STROOP),
         Err(Ok(Error::CollateralRatioTooLow))
     );
     assert_eq!(world.weusd.balance(&world.admin), 1_000 * DOLLAR);
-    attempt(min_seed, 15 * DOLLAR).unwrap().unwrap();
-    assert_eq!(world.vault.tranche_state().cr_bps, 13_000);
+    attempt(min_seed, junior).unwrap().unwrap();
+    assert_eq!(world.vault.tranche_state().cr_bps, 13_500);
 }
 
 #[test]

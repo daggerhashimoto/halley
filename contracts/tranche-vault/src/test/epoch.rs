@@ -3,7 +3,10 @@
 use soroban_sdk::{testutils::Events as _, Event as _};
 
 use super::common::*;
-use crate::{events, EpochOutcome, EpochPreview, Error, ValuationStatus, REBASE_CR_BPS};
+use super::scripted::AtTheLimit;
+use crate::{
+    events, EpochOutcome, EpochPreview, Error, ValuationStatus, MIN_CR_BPS, SHARES_PER_STROOP,
+};
 
 /// $100 / $50 of seed plus Alice's $10 of sUSD and Bob's $5 of xBASKET: 150%.
 struct Demo {
@@ -113,52 +116,81 @@ fn oscillating_below_the_high_water_mark_never_bleeds_junior() {
     );
 }
 
+/// Minting sUSD down to the limit leaves enough behind it for any rise to come.
+#[test]
+fn a_rise_is_paid_in_full_at_the_limit() {
+    // One basis point of equities is the oracle's smallest move, and 0.004% of weUSD.
+    for (equity_bps, rate) in [(1, 10_000_400), (200, 10_080_000), (2_000, 10_800_000)] {
+        let world = World::new();
+        let vault = &world.vault;
+        let user = world.funded_user(100 * DOLLAR);
+        // x more sUSD leaves (150 + x) / (100 + x) = 135% at x = $42.86.
+        let room = 428_571_428 * SHARES_PER_STROOP;
+        vault.mint_senior(&user, &room, &0);
+        assert_eq!(
+            vault.try_mint_senior(&user, &(2 * SHARES_PER_STROOP), &0),
+            Err(Ok(Error::CollateralRatioTooLow))
+        );
+        let before = vault.tranche_state();
+
+        world.move_equities(equity_bps);
+        assert_eq!(vault.tranche_state().current_weusd_rate, rate);
+        assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+        let after = vault.tranche_state();
+        assert_eq!(after.hwm_rate, rate);
+        assert_eq!(
+            after.senior_nav_usd - before.senior_nav_usd,
+            before.senior_nav_usd * (rate - USD) * 6_000 / (USD * 10_000)
+        );
+        assert!(after.cr_bps >= MIN_CR_BPS);
+    }
+}
+
+/// Two steps of the rate are owed, and there is room for one and five sixths.
 #[test]
 fn a_rebase_never_takes_the_ratio_below_135_percent() {
-    let world = World::new();
-    let user = world.funded_user(70 * DOLLAR);
+    let AtTheLimit { world, .. } = AtTheLimit::new();
     let vault = &world.vault;
-    vault.mint_senior(&user, &(61 * DOLLAR), &0);
-    assert_eq!(vault.tranche_state().cr_bps, 13_105);
-    world.move_equities(1_000);
+    world.set_tenths_above_a_dollar(20);
     let before = vault.tranche_state();
-    let uncapped = before.senior_nav_usd * 24 / 1_000;
-
+    assert_eq!(before.current_weusd_rate, before.hwm_rate + 2);
+    let step = 600_000;
+    let expected = EpochPreview {
+        outcome: EpochOutcome::PositiveRebase,
+        senior_nav_usd: before.senior_nav_usd + step,
+        hwm_rate: before.hwm_rate + 1,
+    };
+    assert_eq!(vault.preview_sync_epoch(), expected);
     assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
-    let after = vault.tranche_state();
-    let applied = after.senior_nav_usd - before.senior_nav_usd;
-    assert!(applied > 0 && applied < uncapped);
-    // Paid to within one step of the rate, which is worth about 97 stroops here.
-    let limit = i128::from(REBASE_CR_BPS);
-    assert!(after.total_nav_usd * 10_000 >= after.senior_nav_usd * limit);
-    assert!(after.total_nav_usd * 10_000 < (after.senior_nav_usd + 100) * limit);
 
-    // The mark only covers what was paid. A thicker buffer releases the rest,
-    // less a little because the two parts do not compound.
-    assert!((10_000_001..10_400_000).contains(&after.hwm_rate));
+    // The mark only covers what was paid, and the other step would not fit.
+    let after = vault.tranche_state();
+    assert_eq!(after.senior_nav_usd, expected.senior_nav_usd);
+    assert_eq!(after.hwm_rate, expected.hwm_rate);
+    let limit = i128::from(MIN_CR_BPS);
+    assert!(after.total_nav_usd * 10_000 >= after.senior_nav_usd * limit);
+    assert!(after.total_nav_usd * 10_000 < (after.senior_nav_usd + step) * limit);
     assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
-    world.junior_holder(30 * DOLLAR);
-    let paid = vault.total_supply() - before.senior_nav_usd;
-    assert!((uncapped - USD / 50..=uncapped).contains(&paid), "{paid}");
-    assert_eq!(vault.tranche_state().hwm_rate, 10_400_000);
+    assert_eq!(vault.total_supply(), after.senior_nav_usd);
 }
 
 #[test]
-fn a_thin_buffer_defers_the_rebase_without_losing_it() {
-    let world = World::new();
+fn a_step_held_back_by_rounding_is_paid_once_there_is_room() {
+    let AtTheLimit { world, .. } = AtTheLimit::owing_a_step();
     let vault = &world.vault;
-    let user = world.funded_user(70 * DOLLAR);
-    vault.mint_senior(&user, &(65 * DOLLAR), &0);
-    world.move_equities(200);
-    let state = vault.tranche_state();
-    assert!(state.cr_bps < 13_500 && state.current_weusd_rate > state.hwm_rate);
+    let before = vault.tranche_state();
     assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
-    assert_eq!(vault.tranche_state().hwm_rate, state.hwm_rate);
+    let after = vault.tranche_state();
+    assert_eq!(after.senior_nav_usd, before.senior_nav_usd);
+    assert_eq!(after.hwm_rate, before.hwm_rate);
 
-    // 60% of 0.8% on $165, paid as soon as a deposit makes room for it.
-    world.junior_holder(30 * DOLLAR);
-    assert_eq!(vault.total_supply(), 165_7920000);
-    assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
+    // Half a step more does not move the rate, but brings exactly enough.
+    world.set_tenths_above_a_dollar(15);
+    assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+    let after = vault.tranche_state();
+    assert_eq!(after.senior_nav_usd, before.senior_nav_usd + 600_000);
+    assert_eq!(after.hwm_rate, after.current_weusd_rate);
+    assert_eq!(after.total_nav_usd * 100, after.senior_nav_usd * 135);
 }
 
 #[test]
@@ -255,7 +287,7 @@ fn an_insolvent_pool_refuses_new_money() {
 #[test]
 fn a_recovery_makes_senior_whole_first_whether_or_not_epochs_ran() {
     let run = |epochs_during_the_crash: bool| {
-        let world = World::seeded(100 * DOLLAR, 40 * DOLLAR);
+        let world = World::seeded(100 * DOLLAR, 45 * DOLLAR);
         let vault = &world.vault;
         let alice = world.senior_holder(10 * DOLLAR);
         let dave = world.senior_holder(10 * DOLLAR);
@@ -290,7 +322,7 @@ fn a_recovery_makes_senior_whole_first_whether_or_not_epochs_ran() {
     };
     let left_alone = run(false);
     assert_eq!(left_alone.0, 10 * USD);
-    assert!(left_alone.3 > 40 * USD);
+    assert!(left_alone.3 > 45 * USD);
     assert_eq!(run(true), left_alone);
 }
 

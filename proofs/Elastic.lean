@@ -8,6 +8,7 @@ import Elastic.Tranche.Losses
 import Elastic.Tranche.Payouts
 import Elastic.Tranche.Exit
 import Elastic.Tranche.Trades
+import Elastic.Tranche.Coverage
 import Elastic.Tranche.Coalition
 import Elastic.Tranche.Limits
 import Elastic.Tranche.Recorded

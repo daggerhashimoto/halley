@@ -27,9 +27,8 @@ namespace Elastic.Tranche
 /-! ## Constants -/
 
 def bpsDenominator : Nat := 10000
-/-- `MIN_CR_BPS`, `REBASE_CR_BPS`, `SENIOR_YIELD_SHARE_BPS`. -/
-def minCrBps : Nat := 13000
-def rebaseCrBps : Nat := 13500
+/-- `MIN_CR_BPS`, `SENIOR_YIELD_SHARE_BPS`. -/
+def minCrBps : Nat := 13500
 def yieldShareBps : Nat := 6000
 /-- `WEUSD_UNIT`: one whole weUSD. -/
 def weusdUnit : Nat := 10000000000000
@@ -113,7 +112,7 @@ def State.owed (s : State) : Nat := s.yieldTo s.rate
 mark once it is paid. `room` is zero here where it is zero or negative in the contract. -/
 def State.payable (s : State) (rate backing : Nat) : Nat × Nat :=
   let owed := s.yieldTo rate
-  let room := mulDivFloor backing bpsDenominator rebaseCrBps - s.nav
+  let room := mulDivFloor backing bpsDenominator minCrBps - s.nav
   if owed = 0 ∨ room = 0 then (0, s.mark)
   else if owed ≤ room then (owed, rate)
   else

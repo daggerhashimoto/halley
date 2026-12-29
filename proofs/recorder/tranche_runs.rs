@@ -20,10 +20,23 @@ const REQUIRED: &[&str] = &[
     "still short after a recovery",
     "whole again after a recovery",
     "collateral worth nothing",
+    "mint_senior: the most that leaves 135%",
+    "redeem_junior: the most that leaves 135%",
+    "mint_senior: refused one unit past 135%",
+    "redeem_junior: refused one unit past 135%",
+    "mint_senior: refused between 130% and 135%",
+    "redeem_junior: refused between 130% and 135%",
     "gain paid in full by a trade",
+    "gain paid in full by an epoch",
+    "rise at exactly 135% paid by a trade",
+    "rise at exactly 135% paid by an epoch",
+    "last step of a rise left unpaid by a trade",
+    "last step of a rise left unpaid by an epoch",
+    "mint_senior: refused for the last step of a rise",
     "gain cut to the buffer by a trade",
     "gain cut to the buffer by an epoch",
     "gain released by a deposit",
+    "gain kept through an outage",
     "cut gain that rounds to nothing",
     "xBASKET left net of an owed gain",
     "sUSD left in a shortfall",
@@ -61,15 +74,18 @@ const REQUIRED: &[&str] = &[
     "redeem_senior: InsufficientShares",
     "transfer_shares: InsufficientShares",
     "transfer_shares: InvalidAmount",
+    "transfer_all_shares: InvalidAmount",
     "redeem_senior_amount: InsufficientBalance",
     "transfer: InsufficientBalance",
     "transfer_from: InsufficientBalance",
     "redeem_senior: InvalidRecipient",
+    "redeem_senior_amount: InvalidRecipient",
     "redeem_junior: InvalidRecipient",
     "transfer: InvalidRecipient",
     "xbasket.transfer: InvalidRecipient",
     "xbasket.transfer: InsufficientBalance",
     "weusd.transfer: InsufficientBalance",
+    "unwrap: InsufficientBalance",
     "mint_senior: InsufficientBalance",
     "mint_junior: InsufficientBalance",
     "redeem_junior: InsufficientBalance",
@@ -164,11 +180,34 @@ impl Obs {
     fn short(&self) -> bool {
         self.total < self.nav
     }
-    /// Whether sUSD is owed a gain, in whole stroops.
+    /// sUSD's unpaid gain, in whole stroops.
+    fn unpaid(&self) -> BigInt {
+        BigInt::from(self.nav) * (self.rate - self.mark).max(0) * 6_000 / (self.mark * 10_000)
+    }
     fn owed(&self) -> bool {
-        self.rate > self.mark
-            && BigInt::from(self.nav) * (self.rate - self.mark) * 6_000
-                >= BigInt::from(self.mark) * 10_000
+        self.unpaid() > BigInt::from(0)
+    }
+    /// Whether the collateral is 135% of sUSD's claim, to the stroop.
+    fn at_135(&self) -> bool {
+        let spare = BigInt::from(self.total) * 20 - BigInt::from(self.nav) * 27;
+        spare >= BigInt::from(0) && spare < BigInt::from(20)
+    }
+    /// Whether just the last step of a rise is unpaid. A price of a few steps does not count.
+    fn owes_last_step(&self) -> bool {
+        self.mark >= 1_000 && self.rate == self.mark + 1 && self.owed()
+    }
+    /// Whether part of the gain can be paid, but that part is less than a stroop.
+    fn rounds_to_nothing(&self) -> bool {
+        let (unpaid, rise) = (self.unpaid(), BigInt::from(self.rate - self.mark));
+        let room = BigInt::from(self.total) * 20 / 27 - self.nav;
+        if room <= BigInt::from(0) || unpaid <= room {
+            return false;
+        }
+        let part = rise * room / unpaid;
+        part > BigInt::from(0) && part * self.nav * 6_000 < BigInt::from(self.mark) * 10_000
+    }
+    fn usd(&self, weusd: i128) -> BigInt {
+        BigInt::from(weusd) * self.eusd.0 / self.eusd.1
     }
 }
 
@@ -246,6 +285,12 @@ struct Run<'a> {
     lost_feed: Option<AssetConfig>,
     rng: Rng,
     now: Obs,
+    /// sUSD's claim and the price of one weUSD at launch.
+    opening: (i128, i128),
+    /// The vault's collateral and sUSD's claim, if the price last rose from a ratio of 135%.
+    rose_at_135: Option<(i128, i128)>,
+    /// Whether a gain has been waiting for eUSD to be `Live`.
+    waited: bool,
     launch: String,
     calls: V<String>,
     tally: &'a mut Tally,
@@ -301,7 +346,10 @@ impl<'a> Run<'a> {
             who,
             lost_feed: None,
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+            opening: (now.nav, now.rate),
             now,
+            rose_at_135: None,
+            waited: false,
             launch,
             calls: V::new(),
             tally,
@@ -398,23 +446,94 @@ impl<'a> Run<'a> {
             return false;
         }
         let now = self.now.clone();
+        if name.starts_with("transfer") {
+            return true;
+        }
+        let by = if name == "sync_epoch" { "an epoch" } else { "a trade" };
         if now.mark != before.mark {
-            let by = if name == "sync_epoch" { "an epoch" } else { "a trade" };
-            self.count(if now.owed() {
-                format!("gain cut to the buffer by {by}")
+            if now.owed() {
+                self.count(format!("gain cut to the buffer by {by}"));
             } else {
-                format!("gain paid in full by {by}")
-            });
+                self.count(format!("gain paid in full by {by}"));
+                if self.rose_at_135 == Some((before.weusd, before.nav)) {
+                    self.count(format!("rise at exactly 135% paid by {by}"));
+                }
+            }
+            if self.waited {
+                self.count("gain kept through an outage");
+            }
+        }
+        self.waited = !now.live && now.owed();
+        if now.live {
+            if now.owes_last_step() {
+                self.count(format!("last step of a rise left unpaid by {by}"));
+            }
+            // At the prices of `no_gain_is_held_back`, sUSD is owed at most the last step.
+            let (nav, price) = self.opening;
+            if price >= 2 && now.rate.max(before.mark) <= (nav - CALLS as i128) / 3 {
+                assert!(now.rate <= now.mark + 1, "{name} held back a gain");
+                self.count("paid up to the last step");
+            }
         }
         true
+    }
+
+    /// The vault as it is once it has paid sUSD what it can.
+    fn settled(&self) -> Obs {
+        let mut settled = self.now.clone();
+        if let Ok(next) = flat(self.vault.try_preview_sync_epoch()) {
+            (settled.nav, settled.mark) = (next.senior_nav_usd, next.hwm_rate);
+        }
+        settled
+    }
+
+    /// Notes a refusal for the ratio, and returns whether `amount` is the most it allows. `left` is
+    /// the collateral and sUSD's claim that the call would leave.
+    fn note_the_limit(
+        &mut self,
+        name: &str,
+        amount: i128,
+        preview: impl Fn(&Self, i128) -> Result<i128, Failure>,
+        left: impl Fn(&Obs) -> (BigInt, BigInt),
+    ) -> bool {
+        let too_low = |result| result == Err(Failure::Code(21));
+        if preview(self, amount).is_ok() {
+            return too_low(preview(self, amount.saturating_add(1)));
+        }
+        if too_low(preview(self, amount)) {
+            if preview(self, amount - 1).is_ok() {
+                self.count(format!("{name}: refused one unit past 135%"));
+            }
+            let (total, claim) = left(&self.settled());
+            if total * 10 >= claim * 13 {
+                self.count(format!("{name}: refused between 130% and 135%"));
+            }
+        }
+        false
     }
 
     // ---- The vault ----
 
     fn mint_senior(&mut self, u: usize, weusd: i128) -> bool {
+        let most = self.note_the_limit(
+            "mint_senior",
+            weusd,
+            |run, weusd| flat(run.vault.try_preview_mint_senior(&weusd)),
+            |now| (now.usd(weusd) + now.total, now.usd(weusd) + now.nav),
+        );
+        if self.settled().owes_last_step() {
+            let refused = flat(self.vault.try_preview_mint_senior(&weusd));
+            if refused == Err(Failure::Code(29)) {
+                self.count("mint_senior: refused for the last step of a rise");
+            }
+        }
         let result = flat(self.vault.try_mint_senior(&self.who[u], &weusd, &0));
         let call = format!(".op (.mintSenior {u} {weusd})");
-        self.vault_call("mint_senior", call, result, Some(weusd), returned)
+        let accepted = self.vault_call("mint_senior", call, result, Some(weusd), returned);
+        if accepted && most {
+            self.count("mint_senior: the most that leaves 135%");
+        }
+        accepted
     }
 
     fn mint_junior(&mut self, u: usize, weusd: i128) -> bool {
@@ -432,12 +551,25 @@ impl<'a> Run<'a> {
     }
 
     fn redeem_junior(&mut self, u: usize, xbasket: i128, to: usize) -> bool {
+        let most = self.note_the_limit(
+            "redeem_junior",
+            xbasket,
+            |run, xbasket| flat(run.vault.try_preview_redeem_junior(&xbasket)),
+            |now| {
+                let claim = now.unpaid() + now.nav;
+                let paid = (BigInt::from(now.total) - &claim) * xbasket / now.supply;
+                (BigInt::from(now.total) - paid, claim)
+            },
+        );
         let (user, to_) = (&self.who[u], &self.who[to]);
         let result = flat(self.vault.try_redeem_junior(user, &xbasket, to_, &0));
         let call = format!(".op (.redeemJunior {u} {xbasket} {to})");
         let accepted = self.vault_call("redeem_junior", call, result, None, returned);
         if accepted {
             self.paid(u, to);
+            if most {
+                self.count("redeem_junior: the most that leaves 135%");
+            }
             if self.now.owed() {
                 self.count("xBASKET left net of an owed gain");
             }
@@ -513,7 +645,7 @@ impl<'a> Run<'a> {
         if let Ok(outcome) = &result {
             self.count(format!("sync_epoch: {outcome:?}"));
             if *outcome == EpochOutcome::Buffered {
-                if self.now.owed() && self.now.total / 27 * 20 > self.now.nav {
+                if self.now.rounds_to_nothing() {
                     self.count("cut gain that rounds to nothing");
                 }
                 if self.now.junior == 0 {
@@ -648,6 +780,9 @@ impl<'a> Run<'a> {
         let after = observe(&self.collateral, &self.vault, &self.xbasket, &self.weusd, &self.who);
         let ((nav, shares), live) = (after.eusd, after.live);
         self.record(name, format!(".op (.reprice {nav} {shares} {live})"), Ok(".done".into()));
+        let rose = before.at_135() && !before.owed() && after.owed();
+        self.rose_at_135 = rose.then_some((after.weusd, after.nav));
+        self.waited &= after.owed();
         match (before.short(), after.short()) {
             (false, true) => self.count("crash past the buffer"),
             (true, true) if after.total > before.total => {
@@ -764,10 +899,7 @@ impl<'a> Run<'a> {
 
     /// The balance `u` will have once gains are settled.
     fn settled_balance(&self, u: usize) -> i128 {
-        let nav = match flat(self.vault.try_preview_sync_epoch()) {
-            Ok(next) => next.senior_nav_usd,
-            Err(_) => self.now.nav,
-        };
+        let nav = self.settled().nav;
         let shown = BigInt::from(self.now.susd[u]) * nav.min(self.now.total) / self.now.shares;
         i128::try_from(shown).unwrap()
     }
@@ -916,7 +1048,8 @@ fn observe(
     let users = |view: &dyn Fn(&Address) -> i128| -> V<i128> {
         who[..USERS].iter().map(view).collect()
     };
-    let (susd, junior) = (users(&|user| vault.shares_of(user)), users(&|user| xbasket.balance(user)));
+    let susd = users(&|user| vault.shares_of(user));
+    let junior = users(&|user| xbasket.balance(user));
     let sum = |locked: i128, held: &[i128]| held.iter().fold(locked, |sum, x| sum + x);
     assert_eq!(state.weusd_balance, weusd.balance(&vault.address));
     assert_eq!(state.total_junior_shares, xbasket.total_supply());
@@ -947,43 +1080,55 @@ fn observe(
 // ---- The runs: each forces its own situations, then goes on at random ----
 
 fn everyday(tally: &mut Tally) -> String {
-    let mut run = Run::real(1, [0, 100 * DOLLAR, 50 * DOLLAR], 100 * DOLLAR, tally);
+    let mut run = Run::real(109, [0, 100 * DOLLAR, 50 * DOLLAR], 100 * DOLLAR, tally);
     run.mint_junior(0, 20 * DOLLAR);
-    run.mint_senior(1, 80 * DOLLAR);
-    // Down to a ratio of exactly 130%.
-    run.redeem_junior(0, 16 * DOLLAR, VAULT);
-    run.redeem_junior(0, 16 * DOLLAR, 0);
+    // To 135% without a stroop to spare. The same again by a redemption, after one to 132%.
+    run.mint_senior(1, 100 * DOLLAR);
+    run.mint_junior(2, 7 * DOLLAR);
+    run.redeem_junior(0, 7 * DOLLAR, VAULT);
+    run.redeem_junior(0, 13 * DOLLAR, 0);
+    run.redeem_junior(0, 7 * DOLLAR, 0);
     run.mint_junior(2, 60 * DOLLAR);
-    run.redeem_senior(1, 80 * DOLLAR + 1, 1);
+    run.redeem_senior(1, 100 * DOLLAR + 1, 1);
     run.redeem_senior(1, DOLLAR, VAULT);
+    run.redeem_senior_amount(1, USD, VAULT);
+    run.transfer_all_shares(0, 1);
     run.transfer(1, VAULT, USD);
-    run.transfer_shares(1, 2, 81 * DOLLAR);
+    run.transfer_shares(1, 2, 101 * DOLLAR);
     run.transfer_shares(1, 2, 0);
     run.send_xbasket(0, VAULT, DOLLAR);
-    run.send_xbasket(0, 1, 4 * DOLLAR + 1);
+    run.send_xbasket(0, 1, 13 * DOLLAR + 1);
     run.mint_junior(1, 21 * DOLLAR);
+    run.unwrap(1, 100 * DOLLAR);
     run.finish(|run| run.trade_or_move(-900, 950))
 }
 
-/// A gain accepted while sUSD is only 130% covered stays owed until a deposit pays it.
+/// Minting a dust of eUSD raises the price of one weUSD by a fraction of its smallest step. sUSD is
+/// kept exactly 135% covered, so the step these add up to stays unpaid until a deposit.
 fn thin_buffer(tally: &mut Tally) -> String {
     let mut run = Run::real(2, [0, 61 * DOLLAR + 7, 25 * DOLLAR + 3], 80 * DOLLAR, tally);
+    run.outsider_mints(900 * DOLLAR);
     run.mint_junior(1, 9 * DOLLAR + 1);
     let most = run.most_senior(0);
     run.mint_senior(0, most + 1);
     run.mint_senior(0, most);
-    run.equities(450);
+    while run.now.rate == run.now.mark {
+        run.outsider_mints(1);
+        let most = run.most_senior(0);
+        if most > 0 {
+            run.mint_senior(0, most);
+        }
+    }
     run.sync_epoch();
-    run.mint_senior(2, DOLLAR);
-    let most = run.most_junior_out(1);
-    run.redeem_junior(1, most + 1, 1);
-    run.redeem_junior(1, most / 2, 2);
-    run.redeem_senior(0, 3 * DOLLAR + 5, 0);
+    run.mint_senior(2, DOLLAR / 1_000_000);
+    run.redeem_junior(1, 2 * DOLLAR, 1);
+    run.redeem_senior(0, 1_000_000, 0);
     run.transfer(0, 2, 5 * USD + 1);
     run.mint_junior(2, 4 * DOLLAR + 9);
+    run.equities(450);
     let most = run.most_junior_out(1);
-    run.redeem_junior(1, most / 3, 1);
-    run.mint_junior(2, 9 * DOLLAR);
+    run.redeem_junior(1, most + 1, 1);
+    run.redeem_junior(1, most, 2);
     run.finish(|run| run.trade_or_move(-300, 600))
 }
 
@@ -1053,15 +1198,16 @@ fn lost_feed(tally: &mut Tally) -> String {
     for _ in 0..5 {
         run.trade();
     }
-    run.quote(-700);
-    run.redeem_senior(2, DOLLAR, 0);
+    run.quote(-300);
+    run.redeem_senior_all(2, 0);
     run.recover();
+    run.sync_epoch();
     run.finish(|run| run.trade_or_move(-900, 950))
 }
 
-/// Gains far above what the buffer can pay at once, then everybody leaves.
+/// A gain as large as sUSD's whole claim, paid at once, then everybody leaves.
 fn rally_and_exits(tally: &mut Tally) -> String {
-    let mut run = Run::real(6, [0, 60 * DOLLAR, 19 * DOLLAR], 40 * DOLLAR, tally);
+    let mut run = Run::real(6, [0, 60 * DOLLAR, 22 * DOLLAR], 40 * DOLLAR, tally);
     run.mint_junior(1, 4 * DOLLAR);
     let most = run.most_senior(0);
     run.mint_senior(0, most);
@@ -1088,21 +1234,30 @@ fn rally_and_exits(tally: &mut Tally) -> String {
     run.finish(|run| run.trade_or_move(-2_000, 3_000))
 }
 
-/// Deposits and exits that stop one unit short of a limit, or go one over it.
+/// Trades to exactly 135% and one unit past it, and rises and falls that start there.
 fn at_the_limits(tally: &mut Tally) -> String {
     let mut run = Run::real(7, [11, 55 * DOLLAR + 1, 30 * DOLLAR + 13], 70 * DOLLAR, tally);
     run.mint_junior(0, 7 * DOLLAR + 3);
     let most = run.most_senior(1);
+    run.mint_senior(1, most + 1);
     run.mint_senior(1, most);
-    run.mint_senior(1, 1_300_001);
     run.redeem_junior(0, 1_300_001, 0);
-    run.equities(-200);
-    run.mint_senior(2, DOLLAR);
+    // The smallest rise there is, and a larger one.
+    run.equities(1);
+    run.sync_epoch();
+    let most = run.most_junior_out(0);
+    run.redeem_junior(0, most + 1, 0);
+    run.redeem_junior(0, most, 0);
+    run.equities(400);
     run.redeem_senior(1, 9 * DOLLAR, 1);
-    run.equities(650);
     let most = run.most_junior_out(0);
     run.redeem_junior(0, most, 0);
-    run.redeem_junior(0, 1_300_001, 0);
+    // Any fall from there locks xBASKET, but not sUSD.
+    run.equities(-100);
+    run.redeem_junior(0, DOLLAR, 0);
+    run.mint_senior(2, DOLLAR);
+    run.redeem_senior(1, 2 * DOLLAR, 1);
+    run.equities(650);
     run.mint_junior(2, 1);
     run.redeem_senior(1, 1, 1);
     run.mint_senior(2, 999);
@@ -1161,25 +1316,29 @@ fn worthless(tally: &mut Tally) -> String {
 /// One weUSD is worth a stroop or two, so nearly everything rounds.
 fn tiny_prices(tally: &mut Tally) -> String {
     let (dollar, raw) = (USD * DOLLAR, DOLLAR);
-    let seeds = [0, 60 * dollar + 7, 20 * dollar + 11];
+    let seeds = [0, 60 * dollar + 7, 22 * dollar + 11];
     let mut run = Run::scripted(10, (1, raw), seeds, 50 * dollar, tally);
     run.mint_junior(0, 3 * dollar + 5);
     run.mint_senior(1, 2 * dollar + 3);
     run.mint_senior(1, raw - 1);
     run.mint_junior(1, raw - 1);
-    // The mark is a whole number of stroops: below a doubling there is no gain, and a
-    // doubling that cannot be paid in full is not paid at all.
-    run.price(3, 2 * raw);
-    run.sync_epoch();
+    // The mark is a whole number of stroops, so a price just under two counts as one. The step from
+    // there to two counts as a doubling, which the collateral cannot pay for.
+    run.price(199, 100 * raw);
+    run.mint_senior(1, 47 * dollar);
     run.price(2, raw);
     run.sync_epoch();
     run.mint_senior(2, dollar);
     run.redeem_junior(0, DOLLAR, 0);
     run.mint_junior(2, 45 * dollar);
+    // From just under three to ten, it can pay for all but the last step.
+    run.price(299, 100 * raw);
+    let most = run.most_junior_out(2);
+    run.redeem_junior(2, most, 2);
+    run.price(10, raw);
+    run.redeem_junior(2, DOLLAR, 2);
     run.redeem_senior(1, 1, 1);
     run.redeem_senior(1, 1_000_000, 1);
-    run.price(5, raw);
-    run.redeem_junior(2, 1, 2);
     run.price(1, 3 * raw);
     run.redeem_senior(1, DOLLAR + 1, 0);
     run.finish(|run| {
@@ -1215,16 +1374,30 @@ fn huge_amounts(tally: &mut Tally) -> String {
 fn wild_prices(tally: &mut Tally) -> String {
     let price = 100_000 * USD;
     let dollar = USD * DOLLAR / price;
-    let seeds = [dollar / 3, 58 * dollar, 18 * dollar];
+    let seeds = [dollar / 3, 58 * dollar, 27 * dollar + 7];
     let mut run = Run::scripted(12, (price, DOLLAR), seeds, 90 * dollar, tally);
-    // The buffer has room for one stroop of the gain, and that rounds down to none.
-    let total = (run.now.nav + 1) * 27 / 20 + 1;
-    run.price(total * DOLLAR / run.now.weusd + 1, DOLLAR);
+    // One rise earns sUSD just under a stroop. Its collateral is then spent down to 135%, and the
+    // next rise earns the second stroop.
+    let two_rises = |run: &mut Run| {
+        let earns = |now: &Obs, stroops: i128| {
+            now.mark + (now.mark * stroops * 5 - 1) / (now.nav * 3) + 1
+        };
+        run.price(earns(&run.now, 1) - 1, DOLLAR);
+        let most = run.most_senior(0);
+        run.mint_senior(0, most);
+        run.price(earns(&run.now, 2), DOLLAR);
+    };
+    two_rises(&mut run);
+    // There is room for one stroop, which rounds down to none.
     run.sync_epoch();
     run.redeem_senior(0, 1, 0);
-    for (u, part) in [(0, 9), (1, 7), (2, 11), (1, 13)] {
-        run.mint_junior(u, dollar / part);
+    for (u, weusd) in [(0, dollar / 9), (1, dollar / 7), (2, dollar / 11), (2, 23 * dollar)] {
+        run.mint_junior(u, weusd);
     }
+    two_rises(&mut run);
+    // A deposit of 1.9 stroops counts as one, and two would release the gain. The fractions of a
+    // stroop in the collateral and in the deposit are not added up.
+    run.mint_junior(1, 19);
     let factors = [
         (1, 1_000),
         (1, 10),
@@ -1239,20 +1412,41 @@ fn wild_prices(tally: &mut Tally) -> String {
     run.finish(|run| run.trade_or_scale(&factors))
 }
 
-/// The buffer is spent down to 130% before each rise, so gains are cut, deferred and released.
+/// One weUSD is worth $1 and a fraction of a stroop, which the mark leaves out. The collateral is
+/// spent down to 135% of sUSD just before the next step, so that step is cut, deferred, released.
 fn squeezed(tally: &mut Tally) -> String {
     let seeds = [0, 52 * DOLLAR + 3, 24 * DOLLAR];
-    let mut run = Run::scripted(13, (USD, DOLLAR), seeds, 300 * DOLLAR, tally);
+    let per_raw = 1_000 * DOLLAR;
+    let mut run =
+        Run::scripted(32, (1_000 * USD + 950, per_raw), seeds, 300 * DOLLAR, tally);
     run.mint_junior(1, 9 * DOLLAR + 1);
+    let most = run.most_senior(0);
+    run.mint_senior(0, most + 1);
+    run.mint_senior(0, most);
+    run.price(1_000 * (USD + 1), per_raw);
+    run.sync_epoch();
+    run.mint_senior(2, DOLLAR / 1_000_000);
+    run.redeem_junior(1, 1_300_001, 1);
+    // Room for one step of two, paid by an epoch.
+    run.price(1_000 * (USD + 2), per_raw);
+    run.sync_epoch();
+    run.mint_senior(2, DOLLAR);
+    run.mint_junior(1, 2 * DOLLAR);
+    // The same again, paid by a trade.
+    run.price(1_000 * (USD + 2) + 900, per_raw);
+    let most = run.most_senior(0);
+    run.mint_senior(0, most);
+    run.price(1_000 * (USD + 4), per_raw);
+    run.redeem_senior(0, 1_000_000, 0);
     run.finish(|run| {
-        let most = run.most_senior(0);
-        if most > DOLLAR {
-            let weusd = most - run.rng.between(0, most / 20);
-            run.mint_senior(0, weusd);
+        let richest = (0..USERS).max_by_key(|&u| run.now.wallet[u]).unwrap();
+        let most = run.most_senior(richest);
+        if most > 0 {
+            run.mint_senior(richest, most);
         }
-        let Collateral::Scripted(_, (usd, raw)) = run.collateral else { unreachable!() };
-        let bps = run.rng.between(10_250, 11_000);
-        run.price(usd * bps / 10_000, raw);
+        let steps = run.now.rate + run.rng.between(1, 3);
+        let thousandths = [0, run.rng.between(500, 999)][run.rng.below(2)];
+        run.price(1_000 * steps + thousandths, per_raw);
         let some = run.rng.between(DOLLAR, 9 * DOLLAR);
         match run.rng.below(5) {
             0 | 1 => {
@@ -1268,8 +1462,8 @@ fn squeezed(tally: &mut Tally) -> String {
         }
         let most = run.most_junior_out(1);
         if most > 0 {
-            let xbasket = run.rng.part(most);
-            run.redeem_junior(1, xbasket, 1);
+            let over = i128::from(run.rng.below(3) == 0);
+            run.redeem_junior(1, most + over, 1);
         }
         run.trade();
     })
@@ -1296,15 +1490,21 @@ fn launches() -> V<String> {
     let mut tally = Tally::new();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut launches = V::new();
-    // $50 of senior at a ratio of 130%, the least that `initialize` accepts.
+    // $50 of senior at a ratio of 135%, the least that `initialize` accepts.
+    let world = ScriptedWorld::new(USD, DOLLAR);
+    world.weusd.faucet(&world.admin, &(100 * DOLLAR));
+    for junior in [15 * DOLLAR, 17 * DOLLAR, 35 * DOLLAR / 2 - 1_000_000] {
+        let refused = flat(world.vault.try_initialize(&(50 * DOLLAR), &junior));
+        assert_eq!(refused, Err(Failure::Code(21)));
+    }
     let world = Collateral::Scripted(ScriptedWorld::new(USD, DOLLAR), (USD, DOLLAR));
-    launches.push(Run::start(world, 1, [0, 50 * DOLLAR, 15 * DOLLAR], 0, &mut tally).launch);
+    launches.push(Run::start(world, 1, [0, 50 * DOLLAR, 35 * DOLLAR / 2], 0, &mut tally).launch);
     for bps in [-900, 0, 350, 950] {
         let world = World::build(demo_basket(), Wasm::None);
         world.shock_equities(bps);
         world.settle();
         let senior = rng.between(53 * DOLLAR, 400 * DOLLAR);
-        let junior = senior * rng.between(31, 90) / 100;
+        let junior = senior * rng.between(36, 90) / 100;
         let before = if bps == 0 { 0 } else { rng.between(1, 30 * DOLLAR) };
         let seeds = [before, senior, junior];
         launches.push(Run::start(Collateral::Real(world), 1, seeds, 0, &mut tally).launch);
@@ -1312,7 +1512,7 @@ fn launches() -> V<String> {
     for _ in 0..7 {
         let price = (rng.between(1, 1_000 * USD), rng.between(DOLLAR / 1_000, DOLLAR));
         let senior = 51 * USD * price.1 / price.0 + rng.between(1, 1_000_000_000);
-        let junior = senior * rng.between(31, 300) / 100 + 1;
+        let junior = senior * rng.between(36, 300) / 100 + 1;
         let before = rng.between(0, 2) * rng.between(1, senior);
         let world = Collateral::Scripted(ScriptedWorld::new(price.0, price.1), price);
         let wallet = rng.between(0, DOLLAR);

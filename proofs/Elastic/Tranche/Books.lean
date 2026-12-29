@@ -85,7 +85,7 @@ theorem payable_spec {s : State} (hm : 0 < s.mark) (rate backing : Nat) :
     s.payable rate backing = (0, s.mark) ∨
       ∃ mark, s.payable rate backing = (s.yieldTo mark, mark) ∧ 0 < s.yieldTo mark ∧
         s.mark < mark ∧ mark ≤ rate ∧
-        s.nav + s.yieldTo mark ≤ mulDivFloor backing bpsDenominator rebaseCrBps := by
+        s.nav + s.yieldTo mark ≤ mulDivFloor backing bpsDenominator minCrBps := by
   have marked : ∀ r, 0 < s.yieldTo r → s.mark < r := fun r h => by
     refine Nat.lt_of_not_le fun hr => ?_
     simp [State.yieldTo, hr] at h
@@ -101,7 +101,7 @@ theorem payable_spec {s : State} (hm : 0 < s.mark) (rate backing : Nat) :
   have hle := cut_yield_le_room hm (Nat.lt_of_not_le hroom)
   refine .inr ⟨_, rfl, by omega, marked _ (by omega), ?_, by omega⟩
   have hrate := marked rate (by omega)
-  have : mulDivFloor (rate - s.mark) (mulDivFloor backing bpsDenominator rebaseCrBps - s.nav)
+  have : mulDivFloor (rate - s.mark) (mulDivFloor backing bpsDenominator minCrBps - s.nav)
       (s.yieldTo rate) ≤ rate - s.mark := floor_le_self (by omega)
   omega
 
@@ -110,7 +110,7 @@ theorem settle_spec {s : State} (hm : 0 < s.mark) (d : Nat) :
     s.settle d = s ∨
       (s.nav < (s.settle d).nav ∧ s.mark < (s.settle d).mark ∧ (s.settle d).mark ≤ s.rate ∧
         (s.settle d).nav = s.nav + s.yieldTo (s.settle d).mark ∧
-        (s.settle d).nav * rebaseCrBps ≤ (s.total + s.usd d) * bpsDenominator) := by
+        (s.settle d).nav * minCrBps ≤ (s.total + s.usd d) * bpsDenominator) := by
   simp only [State.settle]
   rcases payable_spec hm s.rate (s.total + s.usd d) with h | ⟨mark, h, hpos, hlt, hle, hroom⟩
   · exact .inl (by rw [h]; rfl)
@@ -143,7 +143,7 @@ theorem epoch_eq_settle {s : State} (hm : 0 < s.mark) : s.epoch.2 = s.settle 0 :
     rcases settle_spec hm 0 with hs | ⟨h1, _, _, _, h2⟩
     · exact hs.symm
     · rw [usd_zero, Nat.add_zero] at h2
-      simp only [rebaseCrBps, bpsDenominator] at h2
+      simp only [minCrBps, bpsDenominator] at h2
       omega
   · simp only [State.settle, usd_zero, Nat.add_zero]
 

@@ -2,8 +2,10 @@ import Elastic.Tranche.Books
 /-!
 # sUSD's claim never shrinks, and trades cannot cancel its payouts
 
-A gain is safe once it is paid. Until then a fall in price cancels it, and xBASKET holders can keep
-the collateral too thin to pay it: see `Limits.thin_collateral_withholds_a_payout`.
+A gain is safe once it is paid. Until then a fall in price cancels it: see
+`Limits.a_gain_nobody_collects_is_lost_in_a_fall`. While eUSD is `Live` and one weUSD costs less
+than a third of the sUSD seed, trades can keep no more than the last step of a rise from being paid:
+see `Elastic.Tranche.Coverage`, which also excludes prices of a single stroop.
 -/
 namespace Elastic.Tranche
 
@@ -352,9 +354,9 @@ theorem mark_never_outruns_payment {c : Config} (hc : c.Valid) {s s' : State} {o
 /-- **While eUSD is `Live`, anyone can collect a gain for sUSD** as soon as the collateral covers it
 at 135%. -/
 theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s.live = true)
-    (howed : s.owed ≠ 0) (hroom : (s.nav + s.owed) * rebaseCrBps ≤ s.total * bpsDenominator) :
+    (howed : s.owed ≠ 0) (hroom : (s.nav + s.owed) * minCrBps ≤ s.total * bpsDenominator) :
     step c s .syncEpoch = some { s with nav := s.nav + s.owed, mark := s.rate } := by
-  have hfl : s.nav + s.owed ≤ mulDivFloor s.total bpsDenominator rebaseCrBps :=
+  have hfl : s.nav + s.owed ≤ mulDivFloor s.total bpsDenominator minCrBps :=
     (le_floor_iff (by decide)).2 hroom
   have e : s.payable s.rate s.total = (s.owed, s.rate) := by
     have h1 : s.yieldTo s.rate = s.owed := rfl
@@ -365,12 +367,14 @@ theorem anyone_can_collect {c : Config} {s : State} (hm : 0 < s.mark) (hlive : s
 /-- **While the price stays the same, trades can delay a payout and shave a little off it, but not
 cancel it** for the sUSD that stays. Let anyone trade in any way while eUSD is `Live`. Once the
 collateral covers sUSD's claim and unpaid gain at 135%, one `sync_epoch` brings the claim
-to at least what `mark_never_outruns_payment` says for the whole rise. Nothing makes that happen:
-xBASKET holders can keep the collateral thinner, and a fall in price cancels what is unpaid. -/
+to at least what `mark_never_outruns_payment` says for the whole rise. From launch, and with
+one weUSD between two stroops and a third of the sUSD seed's dollars,
+`no_order_of_trades_holds_back_a_payout` says so for all but the last step of the rise,
+with no condition on the collateral. -/
 theorem no_order_of_trades_cancels_a_payout {c : Config} (hc : c.Valid) {s s' : State}
     {ops : List Op} (h : Inv c s) (hlive : s.live = true) (hrise : s.mark ≤ s.rate)
     (hops : ∀ op, op ∈ ops → op.isInternal = true) (hr : run c s ops = some s')
-    (hroom : (s'.nav + s'.owed) * rebaseCrBps ≤ s'.total * bpsDenominator) :
+    (hroom : (s'.nav + s'.owed) * minCrBps ≤ s'.total * bpsDenominator) :
     ∃ s'', step c s' .syncEpoch = some s'' ∧
       s.claim * (10 * s.rate / (6 * s.mark + 4 * s.rate))
         ≤ s''.claim + 2 * (ops.length + 1) * (s.rate / s.mark) / c.lockedSenior := by

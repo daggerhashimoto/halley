@@ -79,7 +79,7 @@ theorem balances_sum_to_worth {c : Config} {s : State} (hc : c.Valid) (h : Inv c
 /-- **A payout always leaves sUSD 135% covered**, counting the deposit that made room for it. -/
 theorem payout_leaves_135_percent {s : State} (hm : 0 < s.mark) {d : Nat}
     (h : (s.settle d).nav ≠ s.nav) :
-    (s.settle d).nav * rebaseCrBps ≤ (s.total + s.usd d) * bpsDenominator := by
+    (s.settle d).nav * minCrBps ≤ (s.total + s.usd d) * bpsDenominator := by
   rcases settle_spec hm d with e | ⟨_, _, _, _, hle⟩
   · exact absurd (by rw [e]) h
   · exact hle
@@ -91,16 +91,16 @@ theorem Losses.usd_add_le {s : State} (hp : 0 < s.eusdShares) (a b : Nat) :
   rw [le_floor_iff hp, Nat.add_mul, Nat.add_mul]
   exact Nat.add_le_add (floor_mul_le _ _ _) (floor_mul_le _ _ _)
 
-/-- **New sUSD always leaves at least 130%.** -/
-theorem senior_mint_leaves_130_percent {c : Config} {s s' : State} {u x : Nat} (h : Inv c s)
+/-- **New sUSD always leaves at least 135%.** -/
+theorem senior_mint_leaves_135_percent {c : Config} {s s' : State} {u x : Nat} (h : Inv c s)
     (hs : step c s (.mintSenior u x) = some s') :
     s'.nav * minCrBps ≤ s'.total * bpsDenominator := by
   simp only [step, State.mintSenior, Option.ite_none_right_eq_some, Option.some.injEq] at hs
   obtain ⟨⟨_, _, _, _, _, _, _, _, hcr, _⟩, rfl⟩ := hs
   exact Nat.le_trans hcr (Nat.mul_le_mul_right _ (Losses.usd_add_le (h.settle 0).price_pos _ x))
 
-/-- **xBASKET leaving always leaves at least 130%** of sUSD's claim and its unpaid gain together. -/
-theorem junior_exit_leaves_130_percent {c : Config} {s s' : State} {u k to : Nat}
+/-- **xBASKET leaving always leaves at least 135%** of sUSD's claim and its unpaid gain together. -/
+theorem junior_exit_leaves_135_percent {c : Config} {s s' : State} {u k to : Nat}
     (hs : step c s (.redeemJunior u k to) = some s') :
     (s'.nav + s'.owed) * minCrBps ≤ s'.total * bpsDenominator := by
   simp only [step, State.redeemJunior, Option.ite_none_right_eq_some, Option.some.injEq] at hs

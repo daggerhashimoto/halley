@@ -269,7 +269,7 @@ theorem Coalition.settle_zero_solvent {s : State} (hm : 0 < s.mark) :
   · exact .inl e
   · right
     rw [usd_zero, Nat.add_zero] at h
-    simp only [rebaseCrBps, bpsDenominator] at h
+    simp only [minCrBps, bpsDenominator] at h
     omega
 
 /-- At an ordinary price, a gain that sUSD is owed shows as at least a stroop. -/

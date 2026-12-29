@@ -303,8 +303,8 @@ theorem junior_deposit_is_fair {c : Config} (hc : c.Valid) {s s' : State} (h : I
 
 /-- **An xBASKET deposit takes on its share of the gain it leaves unpaid**, although the gain is
 older than the deposit. What it buys can be redeemed for less than was paid, by that share and at
-most the value of one raw xBASKET. `Limits.an_xbasket_buyer_pays_for_an_older_gain` puts a number on
-it. -/
+most the value of one raw xBASKET. `an_xbasket_round_trip_costs_only_rounding` says how little
+can be left unpaid. -/
 theorem junior_deposit_shares_unpaid_gains {c : Config} (hc : c.Valid) {s s' : State} (h : Inv c s)
     {u x : Nat} (hs : step c s (.mintJunior u x) = some s') :
     let minted : Rat := s'.xbasket u - s.xbasket u

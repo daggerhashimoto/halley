@@ -213,7 +213,7 @@ def State.tryYieldTo (s : State) (rate : Nat) : Option Nat :=
 /-- `Pool::settle` without a deposit: sUSD's NAV and mark afterwards. -/
 def State.trySettle (s : State) (total rate : Nat) : Option (Nat × Nat) := do
   let owed ← s.tryYieldTo rate
-  let ceiling ← tryMulDivFloor total bpsDenominator rebaseCrBps
+  let ceiling ← tryMulDivFloor total bpsDenominator minCrBps
   let room := ceiling - s.nav
   if owed = 0 ∨ room = 0 then some (s.nav, s.mark)
   else if owed ≤ room then
@@ -304,10 +304,10 @@ theorem trySettle_eq {s : State} (hm : 0 < s.mark) (hnav : s.nav < i128Limit)
       s.trySettle s.total s.rate = some ((s.settle 0).nav, (s.settle 0).mark) := by
   have hy : ∀ r, r ≤ s.rate → s.tryYieldTo r = some (s.yieldTo r) := fun r hr =>
     tryYieldTo_eq hm hnav hmark hrate hgrown hr
-  have hceil : mulDivFloor s.total bpsDenominator rebaseCrBps ≤ s.total :=
+  have hceil : mulDivFloor s.total bpsDenominator minCrBps ≤ s.total :=
     floor_le_self (by decide)
-  have e1 : tryMulDivFloor s.total bpsDenominator rebaseCrBps
-      = some (mulDivFloor s.total bpsDenominator rebaseCrBps) :=
+  have e1 : tryMulDivFloor s.total bpsDenominator minCrBps
+      = some (mulDivFloor s.total bpsDenominator minCrBps) :=
     tryMulDivFloor_eq htotal (by decide) (by decide) (by omega)
   simp only [State.settle, State.payable, usd_zero, Nat.add_zero, State.trySettle,
     hy _ (Nat.le_refl _), e1, Option.bind_eq_bind, Option.bind_some]
@@ -320,16 +320,16 @@ theorem trySettle_eq {s : State} (hm : 0 < s.mark) (hnav : s.nav < i128Limit)
   rename_i hroom
   have hcut := cut_yield_le_room hm (Nat.lt_of_not_le hroom)
   have hrise : mulDivFloor (s.rate - s.mark)
-      (mulDivFloor s.total bpsDenominator rebaseCrBps - s.nav) (s.yieldTo s.rate)
+      (mulDivFloor s.total bpsDenominator minCrBps - s.nav) (s.yieldTo s.rate)
         ≤ s.rate - s.mark := floor_le_self (by omega)
   have hlt : s.mark < s.rate := by
     refine Nat.lt_of_not_le fun h => h0 (.inl ?_)
     simp [State.yieldTo, h]
   have e2 := tryMulDivFloor_eq (a := s.rate - s.mark)
-    (b := mulDivFloor s.total bpsDenominator rebaseCrBps - s.nav) (d := s.yieldTo s.rate)
+    (b := mulDivFloor s.total bpsDenominator minCrBps - s.nav) (d := s.yieldTo s.rate)
     (by omega) (by omega) (by omega) (by omega)
   generalize mulDivFloor (s.rate - s.mark)
-    (mulDivFloor s.total bpsDenominator rebaseCrBps - s.nav) (s.yieldTo s.rate) = rise at *
+    (mulDivFloor s.total bpsDenominator minCrBps - s.nav) (s.yieldTo s.rate) = rise at *
   simp only [e2, fit_eq (show s.mark + rise < i128Limit by omega),
     hy (s.mark + rise) (by omega), Option.bind_some]
   split

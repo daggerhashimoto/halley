@@ -1,6 +1,7 @@
-//! Three counterexamples of `Elastic/Tranche/Limits.lean`, run against the real contracts.
+//! What xBASKET and newcomers can and cannot do to sUSD, shown on the real contracts. Two tests are
+//! counterexamples of `Elastic/Tranche/Limits.lean` and bear their names.
 use super::common::*;
-use crate::{EpochOutcome, Error, SENIOR_YIELD_SHARE_BPS};
+use crate::{EpochOutcome, Error};
 use elastic_vault::SyncOutcome;
 use soroban_sdk::Address;
 
@@ -12,65 +13,70 @@ fn world_with_bob() -> (World, Address) {
     (world, bob)
 }
 
-/// Alice holds $65 of sUSD and Bob leaves or stays; then weUSD rises 3% and an epoch runs.
+/// Alice holds $65 of sUSD, and Bob stays or redeems all he can. Then weUSD rises 3%.
 fn after_a_rise(bob_leaves: bool) -> (World, Address) {
     let (world, bob) = world_with_bob();
     let alice = world.senior_holder(65 * DOLLAR);
     if bob_leaves {
-        let all = world.xbasket.balance(&bob);
-        world.vault.redeem_junior(&bob, &all, &bob, &0);
-        assert_eq!(world.vault.tranche_state().cr_bps, 13_030);
+        leave_down_to_the_limit(&world, &bob);
     }
     world.move_equities(750);
-    world.vault.sync_epoch();
     assert_eq!(world.vault.tranche_state().current_weusd_rate, 10_300_000);
     (world, alice)
 }
 
-/// sUSD's part of the rise since it was last paid.
-fn unpaid_gain(world: &World) -> i128 {
-    let state = world.vault.tranche_state();
-    let rise = (state.current_weusd_rate - state.hwm_rate).max(0);
-    state.senior_nav_usd * rise * i128::from(SENIOR_YIELD_SHARE_BPS) / (state.hwm_rate * 10_000)
+/// Behind $165 of sUSD, 135% is $222.75. Bob may take the $42.25 above that and not a stroop more.
+fn leave_down_to_the_limit(world: &World, bob: &Address) {
+    let (vault, most) = (&world.vault, 169 * DOLLAR / 4);
+    let all = world.xbasket.balance(bob);
+    assert_eq!(all, 50 * DOLLAR); // which would leave 130.3%
+    for refused in [all, most + 1_000_000] {
+        let result = vault.try_redeem_junior(bob, &refused, bob, &0);
+        assert_eq!(result, Err(Ok(Error::CollateralRatioTooLow)));
+    }
+    assert_eq!(vault.redeem_junior(bob, &most, bob, &0), most);
+    let state = vault.tranche_state();
+    assert_eq!((state.cr_bps, state.total_nav_usd), (13_500, 2_227_500_000));
 }
 
-/// `thin_collateral_withholds_a_payout`: Bob's exit costs sUSD $2.97, $1.17 of it Alice's.
+/// Whatever Bob does, an epoch pays the whole $2.97 that the rise earns sUSD, and a fall leaves
+/// Alice her part of it: $1.17.
 #[test]
-fn thin_collateral_withholds_a_payout() {
-    for (bob_leaves, paid, alice_gets) in [(true, 0, 65 * USD), (false, 29_700_000, 661_700_000)] {
+fn leaving_xbasket_cannot_hold_back_a_payout() {
+    for bob_leaves in [true, false] {
         let (world, alice) = after_a_rise(bob_leaves);
         let vault = &world.vault;
-        assert_eq!(vault.tranche_state().senior_nav_usd, 165 * USD + paid);
-        assert_eq!(unpaid_gain(&world), 29_700_000 - paid);
-        let owes = vault.try_preview_mint_senior(&DOLLAR) == Err(Ok(Error::SeniorYieldOwed));
-        assert_eq!(owes, bob_leaves);
+        assert_eq!(vault.sync_epoch(), EpochOutcome::PositiveRebase);
+        let paid = vault.tranche_state();
+        assert_eq!(paid.senior_nav_usd, 165 * USD + 29_700_000);
+        assert_eq!(paid.hwm_rate, paid.current_weusd_rate);
 
         world.oracle.demo_reset(&world.admin);
         world.settle();
         assert_eq!(vault.sync_epoch(), EpochOutcome::Buffered);
         let fallen = vault.tranche_state();
         assert_eq!(fallen.current_weusd_rate, USD);
-        assert_eq!(fallen.senior_nav_usd, 165 * USD + paid);
-        assert!(fallen.mint_senior_allowed); // nothing is owed any more
+        assert_eq!(fallen.senior_nav_usd, paid.senior_nav_usd);
         vault.redeem_senior_all(&alice, &alice, &0);
-        assert_eq!(world.weusd_value(&alice), alice_gets);
+        assert_eq!(world.weusd_value(&alice), 661_700_000);
     }
 }
 
-/// `an_xbasket_buyer_pays_for_an_older_gain`: 5.17% if it is unpaid, two stroops if it is paid.
+/// Eve deposits one weUSD ($1.03) right after the rise and leaves at once, two stroops short.
 #[test]
-fn an_xbasket_buyer_pays_for_an_older_gain() {
-    for (bob_leaves, unpaid, eve_gets) in [(true, 29_700_000, 9_767_796), (false, 0, 10_299_998)] {
+fn an_xbasket_buyer_does_not_pay_for_an_older_gain() {
+    for (bob_leaves, epoch_first) in [(true, false), (true, true), (false, false), (false, true)] {
         let (world, _) = after_a_rise(bob_leaves);
+        let vault = &world.vault;
+        if epoch_first {
+            vault.sync_epoch();
+        }
         let eve = world.funded_user(DOLLAR);
         assert_eq!(world.weusd_value(&eve), 10_300_000);
-        assert_eq!(unpaid_gain(&world), unpaid);
-        let xbasket = world.vault.mint_junior(&eve, &DOLLAR, &0);
-        world.vault.redeem_junior(&eve, &xbasket, &eve, &0);
-        assert_eq!(world.weusd_value(&eve), eve_gets);
-        // Neither the price nor what sUSD is owed has changed.
-        assert_eq!(world.vault.tranche_state().current_weusd_rate, 10_300_000);
-        assert_eq!(unpaid_gain(&world), unpaid);
+        let xbasket = vault.mint_junior(&eve, &DOLLAR, &0);
+        vault.redeem_junior(&eve, &xbasket, &eve, &0);
+        assert_eq!(world.weusd_value(&eve), 10_299_998);
+        assert_eq!(vault.tranche_state().senior_nav_usd, 165 * USD + 29_700_000);
     }
 }
 
@@ -97,4 +103,29 @@ fn susd_can_be_bought_before_a_known_fall() {
         assert_eq!(world.weusd_value(&eve), eve_worth);
         assert_eq!(world.junior_value(&bob), bob_worth);
     }
+}
+
+/// `xbasket_can_be_locked_in`: at exactly 135%, a 1% fall locks all xBASKET. Bob's is still worth
+/// $19.23, but he cannot redeem even a millionth of a dollar. Alice can redeem all her sUSD.
+#[test]
+fn xbasket_can_be_locked_in() {
+    let world = World::build(demo_basket(), Wasm::None);
+    world.seed(100 * DOLLAR, 50 * DOLLAR);
+    let bob = world.junior_holder(20 * DOLLAR);
+    let alice = world.senior_holder(100 * DOLLAR);
+    let vault = &world.vault;
+    assert_eq!(vault.tranche_state().cr_bps, 13_500);
+
+    world.move_equities(-250);
+    let fallen = vault.tranche_state();
+    assert_eq!(fallen.current_weusd_rate, 9_900_000);
+    assert_eq!(fallen.cr_bps, 13_365);
+    assert!(!fallen.redeem_junior_allowed);
+    assert_eq!(world.junior_value(&bob), 192_285_714);
+    for xbasket in [20 * DOLLAR, DOLLAR, DOLLAR / 100, DOLLAR / 1_000_000] {
+        let result = vault.try_redeem_junior(&bob, &xbasket, &bob, &0);
+        assert_eq!(result, Err(Ok(Error::CollateralRatioTooLow)));
+    }
+    vault.redeem_senior_all(&alice, &alice, &0);
+    assert_eq!(world.weusd_value(&alice), 100 * USD - 1);
 }

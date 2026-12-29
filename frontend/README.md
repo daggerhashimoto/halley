@@ -17,7 +17,7 @@ For production, run `pnpm build` followed by `pnpm start`. Both the server and b
 
 ## Deploy to Cloudflare
 
-The `velorum` Worker serves [velorum.0ai.run](https://velorum.0ai.run) with [OpenNext](open-next.config.ts). [Wrangler](wrangler.jsonc) binds only this hostname. The Worker reads public Stellar Testnet state on each page request. The browser handles wallet access and signing.
+The `velorum` Worker serves [velorum.0ai.run](https://velorum.0ai.run) with [OpenNext](open-next.config.ts). [Wrangler](wrangler.jsonc) binds only this hostname. The [Worker](worker.mjs) redirects HTTP page requests to HTTPS on that domain. Local preview stays on localhost. The server reads public Stellar Testnet state on each page request. The browser handles wallet access and signing.
 
 From `frontend/`, install with the frozen lockfile as above. Use `pnpm preview` to build and run the Worker locally. To publish with a Cloudflare account that manages `0ai.run`, run
 

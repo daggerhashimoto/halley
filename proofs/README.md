@@ -35,6 +35,11 @@ an issuer clawing back that asset, which no contract can prevent.
 | A payment never overdraws or underpays, and is exact while a raw share is worth at most one stroop (a millionfold rise from launch). Sending the full balance leaves no dust. | `payment_is_exact`, `full_payment_takes_every_share` |
 | Every weUSD can always be unwrapped, and every claim can be paid †. | `unwrap_never_blocked`, `claim_is_payable` |
 | An oracle move reaches balances only within the limits, or after 15 minutes, 2% agreement and a new observation. A trip changes no balance, and a NAV that does not fit in an `i128` always trips. | `applied_sync_was_checked`, `tripped_sync_freezes`, `overflowing_sync_trips` |
+| **Nobody can make up a price, the admin included.** Every accepted price, and every price waiting for confirmation, is the one from launch or one that the asset's feed showed to some `sync_rebase`. Prices never go back in time, and stay within the bounds as long as the admin leaves the oracle settings alone. | `every_price_was_read`, `prices_never_go_back_in_time`, `prices_stay_within_bounds` |
+| **`Live` means that one single sync read every price from a feed that was not stale at that moment**, or that they are the prices from launch, and that no other reading is waiting. It does not mean that they are recent now (see 7 below). | `live_prices_were_all_fresh`, `live_does_not_expire` |
+| Accepted prices change in only two ways: a sync that passes the breaker, or the admin confirming the reading that waits. A tripped valuation is freed only by those two, and only by a sync if no reading waits. | `prices_change_two_ways`, `only_a_check_frees_a_tripped_valuation` |
+| **The admin's oracle calls move nobody's assets.** `confirm_pending_snapshot` accepts exactly the waiting reading with the NAV the admin named, within an hour and within bounds. `update_asset_oracle` changes no price, balance or status and drops the waiting reading. | `admin_moves_no_assets`, `confirm_accepts_the_waiting_reading`, `update_oracle_changes_no_value` |
+| All of V1's theorems about books and balances hold with the status and the admin in the picture. | `Vault.play_is_run` |
 | The middle of three samples ignores one bad print. (Which samples are used is not modelled.) | `median_filters_one_outlier` |
 
 ## What is proved about V2
@@ -121,11 +126,21 @@ The first four also run against the Rust contracts in
    (`display_holds_steady`).
 6. With two usable samples the "median" is the lower one, so a low spike gets through to the
    breaker.
+7. **`Live` does not expire.** If nobody calls `sync_rebase`, the status stays `Live` and trades use
+   the last accepted prices, however old (`live_does_not_expire` in
+   [`Elastic/Status.lean`](Elastic/Status.lean)). `snapshot_min_obs_ts` tells their age.
+8. **The admin can set any price at once** by pointing an asset at a feed of their own, letting a
+   sync trip and confirming it, all in the same second (`admin_can_set_any_price_at_once`). That
+   changes displayed balances and everything V2 pays, but moves no basket asset.
+9. New bounds do not apply to the price already accepted (`live_price_can_be_out_of_bounds`), and
+   the NAV after a confirmation is worked out anew, so it can differ from the one the admin named
+   (`confirmed_nav_can_differ`).
 
 ## How far to trust this
 
 The proofs are about transcriptions of the Rust, not about the compiled contracts. For V1 that is
-[`Elastic/Model.lean`](Elastic/Model.lean). For V2 it is
+[`Elastic/Model.lean`](Elastic/Model.lean) and the first half of
+[`Elastic/Status.lean`](Elastic/Status.lean). For V2 it is
 [`Elastic/Tranche/Model.lean`](Elastic/Tranche/Model.lean), and for overflow the functions from
 `fit` to `tryRedeem` in [`Elastic/Tranche/Exit.lean`](Elastic/Tranche/Exit.lean). Those are the
 files to review. Evidence that they match:
@@ -143,6 +158,10 @@ files to review. Evidence that they match:
   extreme values, worthless collateral and gains that are paid only in part.
 - The unit tests of `math.rs` and the published numbers of the Testnet deployment.
 
+V1's status and admin calls have been compared by reading, and by running nine of the contract's own
+tests on the model ([`Elastic/Status/Conformance.lean`](Elastic/Status/Conformance.lean)). No
+recording covers them.
+
 V2's overflow functions in `Exit.lean` have only been compared by reading. No recording covers them.
 
 Assumed rather than proved:
@@ -156,9 +175,7 @@ Assumed rather than proved:
   `valuation_status`: a vault whose NAV has stopped fitting in an `i128` reports it from the next
   redemption or sync on.
 
-Not covered: which samples a median feed uses (recorded feeds use `lastprice`), the stored
-`valuation_status` (the contract's own tests check it), the admin's
-`confirm_pending_snapshot` and `update_asset_oracle`, authorization,
+Not covered: which samples a median feed uses (recorded feeds use `lastprice`), authorization,
 storage expiry, resource limits, a token contract that misbehaves when called, and the Pyth adapter.
 
 Not covered for V2:

@@ -3,14 +3,14 @@ import Elastic.Sum
 /-!
 # The model
 
-This is the only file to compare with the Rust: everything else is derived from it and
-checked by Lean. It is an executable transcription of `ElasticVault`
+This file, and the first half of `Elastic.Status`, are the V1 code to compare with the Rust:
+everything else is derived from them and checked by Lean. It is an executable transcription of `ElasticVault`
 (`contracts/elastic-vault/src/lib.rs`) and `WeUsd` (`contracts/weusd-wrapper/src/lib.rs`).
 Accounts and assets are numbered. `step` returns `none` where the contract returns an error and
 leaves the state alone. Amounts are `Nat`: a contract call that would go negative or overflow
 fails instead of proceeding, so the model allows every run the contract does, and a few more.
 The one overflow the contract handles itself, a NAV too large for an `i128`, is modelled in
-`redeem` (`State.revalueOr`) and in `sync`. The stored `ValuationStatus` is not.
+`redeem` (`State.revalueOr`) and in `sync`. `Elastic.Status` adds the stored `ValuationStatus`.
 
 Three operations come from outside: `reprice` (any accepted oracle update, with
 *arbitrary* prices), `donate` (a plain token transfer to the vault) and `clawback`
@@ -205,8 +205,8 @@ def State.debit (s : State) (owned amount : Nat) : Option Nat :=
 /-! ## Oracle consumption and the circuit breaker
 
 `contracts/elastic-vault/src/oracle.rs`. A feed's reading is `none` when it is unreachable,
-stale or non-positive (`read_price`). The admin's `confirm_pending_snapshot` is a separate,
-trusted path and is not modelled. -/
+stale or non-positive (`read_price`). The admin's `confirm_pending_snapshot` is a separate path,
+modelled in `Elastic.Status`. -/
 
 /-- `MAX_AGG_DELTA_BPS`, `CONFIRM_DELAY_SECS`, `CONFIRM_TOLERANCE_BPS`. -/
 def maxAggBps : Nat := 1500

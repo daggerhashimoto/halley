@@ -1,4 +1,4 @@
-import Elastic.Model
+import Elastic.Status
 /-!
 # What is *not* true
 
@@ -63,5 +63,39 @@ theorem clawback_makes_claims_a_race :
 /-- **Two samples are not a median.** A single low print among two usable samples is
 returned as is; only the breaker stands behind it. -/
 theorem two_samples_pass_a_low_spike : median2 1000 1 = 1 := by decide
+
+/-! ## The status and the admin -/
+
+/-- A vault with 100 units of one asset at a price of 1, observed at time 0. -/
+def atLaunch : Vault where
+  books := { start 100 1 100 100 with wallet := fun _ _ => i128Limit }
+  time := fun _ => 0
+  pending := none
+  status := .live
+  feeds := ⟨⟨fun _ => 1000, fun _ => 1, fun _ => 100⟩, fun _ => 900⟩
+
+/-- **The admin can set any price at once.** `confirm_pending_snapshot` does not wait, and the admin
+picks the feeds and the bounds. Three calls in the same second, the middle one a sync that trips,
+make a price a million times higher and leave the valuation `Live`. `every_price_was_read` says only
+that the price came from the feed, which here is the admin's own. What the admin cannot do is move
+anyone's assets (`admin_moves_no_assets`). -/
+theorem admin_can_set_any_price_at_once :
+    let acts : List Act := [.updateOracle 0 ⟨1000, 1, 10 ^ 12, 900⟩,
+      .sync 5 fun _ => some (1000000, 5), .confirm 5 100000000]
+    (atLaunch.play (cfg 1 100) acts).map (fun v => (v.books.price 0, v.books.nav, v.status))
+      = some (1000000, 100000000, .live) := by decide +kernel
+
+/-- **New bounds do not apply to the price already accepted.** It stays, and stays `Live`, until the
+next sync, even if it lies outside them. -/
+theorem live_price_can_be_out_of_bounds :
+    (atLaunch.play (cfg 1 100) [.updateOracle 0 ⟨1000, 50, 60, 900⟩]).map
+      (fun v => (v.status, decide (v.feeds.minPrice 0 ≤ v.books.price 0))) = some (.live, false) := by
+  decide +kernel
+
+/-- **NAV after a confirmation need not be the one the admin named.** The price is, but what the
+vault holds can change while the reading waits: here somebody donates as much again. -/
+theorem confirmed_nav_can_differ :
+    (atLaunch.play (cfg 1 100) [.sync 5 fun _ => some (2, 5), .trade (.donate 0 0 100),
+      .confirm 5 200]).map (·.books.nav) = some 400 := by decide +kernel
 
 end Elastic.Limits

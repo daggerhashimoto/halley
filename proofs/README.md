@@ -58,7 +58,7 @@ one eUSD accepted. One stroop is $0.0000001.
 | **No trade can hold back sUSD's gains.** After any trade or `sync_epoch` while eUSD is `Live`, sUSD has been paid up to the current price, except perhaps for its last stroop. With weUSD at $1 that is about $0.000000065 per $1 of sUSD, and more at lower prices: 0.65 divided by weUSD's price in stroops. A rise that is gone before anyone trades is not paid (3 below). Proved if one weUSD cost at least two stroops at launch and costs less than about a quarter of the sUSD seed: $25 for a $100 seed. | `no_gain_is_held_back`, `no_order_of_trades_holds_back_a_payout`, `one_step_is_small` |
 | Splitting a payout shaves a little off it. For a 10% rise sUSD gets at least 6.28% instead of 6.5%, before rounding, however the payout is split. At any price of weUSD, trades cannot cancel an unpaid gain for the sUSD that stays while the price stays the same, and anyone can collect it while eUSD is `Live` and the collateral covers claim and unpaid gain at 115%. | `mark_never_outruns_payment`, `no_order_of_trades_cancels_a_payout`, `anyone_can_collect` |
 | Payouts, new sUSD and xBASKET exits all leave sUSD at least 115% covered. xBASKET deposits only add collateral, apart from any gain they release. | `payout_leaves_115_percent`, `senior_mint_leaves_115_percent`, `junior_exit_leaves_115_percent`, `junior_deposit_only_adds_collateral` |
-| **Buying xBASKET and selling it straight back costs only rounding, if the sale is allowed**: two stroops, the value of one raw xBASKET and of one raw weUSD, and a share of any gain still unpaid, which is at most the last stroop's under the conditions of `no_gain_is_held_back`. Below 115% xBASKET can be bought but not sold (2 below). | `an_xbasket_round_trip_costs_only_rounding` |
+| **Buying xBASKET and selling it straight back costs only rounding, if the sale is allowed**: two stroops, the value of one raw xBASKET and of one raw weUSD, and a share of any gain still unpaid, which is at most the last stroop's under the conditions of `no_gain_is_held_back`. Below 115% xBASKET cannot be sold, though it can be bought while it is worth anything (2 below). | `an_xbasket_round_trip_costs_only_rounding` |
 | Deposits and xBASKET exits are not underpaid by more than rounding, with xBASKET deposits priced *before* deducting sUSD's unpaid gain and exits *after*. | `senior_deposit_is_fair`, `junior_deposit_is_fair`, `junior_deposit_shares_unpaid_gains`, `junior_exit_is_fair` |
 | An account that signs nothing and has approved nobody loses no tokens. weUSD is only ever moved. Displayed sUSD never adds up to more than it is worth. | `bystander_loses_nothing`, `weusd_is_conserved`, `balances_sum_to_worth` |
 
@@ -74,7 +74,7 @@ important first. Those marked ‡ also run against the Rust contracts, in
 2. **xBASKET can be unable to leave.** `redeem_junior` refuses every amount, for everyone, while
    the collateral is at or below 115% (`xbasket_can_be_locked_in` ‡) and while eUSD is not `Live`
    (`xbasket_cannot_leave_while_eusd_is_not_live`). At exactly 115% rounding can let a stroop out.
-   At or below 115% xBASKET can still be bought.
+   It can still be bought there, as long as it is worth anything.
    - Anyone can cause this by minting enough sUSD, and again after a rise
      (`xbasket_can_be_locked_in_again_after_a_rise`). From 125% it takes new sUSD worth 67% of the
      sUSD there is. Minting and redeeming it costs little more than rounding and fees.

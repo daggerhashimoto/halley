@@ -10,9 +10,10 @@ use soroban_sdk::Address;
 use super::common::*;
 use crate::Error;
 
-/// $100 / $50 of seed, plus Bob with another $50 of xBASKET.
+/// $100 / $25 of seed, plus Bob with another $50 of xBASKET. The proofs in
+/// `proofs/Elastic/Tranche/Limits.lean` start from the same pool.
 fn world_with_bob() -> (World, Address) {
-    let world = World::new();
+    let world = World::seeded(100 * DOLLAR, 25 * DOLLAR);
     let bob = world.junior_holder(50 * DOLLAR);
     (world, bob)
 }
@@ -27,18 +28,18 @@ fn junior_can_be_bought_before_a_known_price_move() {
     let vault = &world.vault;
     assert_eq!(vault.tranche_state().current_weusd_rate, USD);
 
-    // The $8 gain on $200, less sUSD's $2.60.
-    let bob_alone = 50 * USD + (8 * USD - 2_6000000) / 2;
+    // Two thirds of the $7 gain on $175, less sUSD's $2.60.
+    let bob_alone = 50 * USD + (7 * USD - 2_6000000) * 2 / 3;
     vault.mint_junior(&eve, &(100 * DOLLAR), &0);
     world.eusd.sync_rebase();
     let xbasket = world.xbasket.balance(&eve);
     vault.redeem_junior(&eve, &xbasket, &eve, &0);
 
-    // Holding weUSD through the move would have made $4. This made $4.70, and half
-    // of the difference came from Bob, who owns half of the other xBASKET.
+    // Holding weUSD through the move would have made $4. This made $4.80, and two thirds
+    // of the difference came from Bob, who owns two thirds of the other xBASKET.
     let is_about = |value: i128, target: i128| (value - target).abs() <= 2;
-    assert!(is_about(world.weusd_value(&eve), 104_7000000));
-    assert!(is_about(bob_alone - world.junior_value(&bob), 3500000));
+    assert!(is_about(world.weusd_value(&eve), 104_8000000));
+    assert!(is_about(bob_alone - world.junior_value(&bob), 5333333));
 }
 
 /// sUSD can leave while eUSD's breaker is tripped, paid in weUSD at the last
@@ -72,8 +73,8 @@ fn senior_leaving_a_tripped_breaker_carries_the_pending_move() {
         let (left, bob_now) = run(equity_bps, true);
         assert!(is_about(stayed, if_stayed), "{stayed}");
         assert!(is_about(left, if_left), "{left}");
-        // Bob owns half of the xBASKET.
-        let cost = (if_left - if_stayed) / 2;
+        // Bob owns two thirds of the xBASKET.
+        let cost = (if_left - if_stayed) * 2 / 3;
         assert!(is_about(bob_then - bob_now, cost), "{bob_then} {bob_now}");
     }
 }

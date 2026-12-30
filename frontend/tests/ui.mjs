@@ -13,7 +13,7 @@ const engine = { chromium, firefox, webkit }[name];
 assert.ok(engine, "Choose chromium, webkit or firefox");
 const browser = await engine.launch({ executablePath: process.env.BROWSER_PATH });
 try {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce" });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce", colorScheme: "dark" });
   const errors = [];
   const calls = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -138,14 +138,14 @@ try {
   const enterVault = id => item('.vault-card[data-vault="' + id + '"] .vault-entry');
   await cards.last().waitFor();
   const theme = () => item("html").evaluate(root => getComputedStyle(root).colorScheme);
-  assert.equal(await theme(), "dark", "start in dark mode even on a light system");
-  await button("Switch to light mode").press("Enter");
-  assert.equal(await theme(), "light");
+  assert.equal(await theme(), "light", "start in light mode even on a dark system");
+  await button("Switch to dark mode").press("Enter");
+  assert.equal(await theme(), "dark");
   await page.reload();
   await cards.last().waitFor();
-  assert.equal(await theme(), "light", "remember the explicit light preference");
-  await button("Switch to dark mode").click();
-  assert.equal(await theme(), "dark");
+  assert.equal(await theme(), "dark", "remember the explicit dark preference");
+  await button("Switch to light mode").click();
+  assert.equal(await theme(), "light");
   await page.mouse.move(0, 0);
   const brand = page.getByRole("button", { name: "Halley vault", exact: true });
   assert.equal(await brand.innerText(), "Halley");
@@ -271,10 +271,11 @@ try {
   await page.setViewportSize({ width: 768, height: 950 });
   await item(".history").hover();
   await item(".mast .tip").filter({ hasText: "Activity" }).waitFor();
+  await button("Switch to dark mode").click();
+  assert.equal(await theme(), "dark");
+  await page.mouse.move(0, 0);
   await button("Switch to light mode").click();
   assert.equal(await theme(), "light");
-  await page.mouse.move(0, 0);
-  await button("Switch to dark mode").click();
   await page.mouse.move(0, 0);
   for (const width of [320, 390, 600, 701, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });

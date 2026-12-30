@@ -235,6 +235,8 @@ try {
     return route.abort();
   });
   await page.reload();
+  await button("Switch to dark mode").click();
+  await see(button("Switch to light mode"));
   await open("wallet");
   await button(/Browser wallet/).click();
   await see(page.getByRole("dialog").getByText(/Allow storage for this site or connect with Varial/));

@@ -37,8 +37,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Restore the explicit preference before the first paint, including the loading screen.
-  const restoreTheme = `try{if(localStorage.getItem("${themeKey}")==="light")document.documentElement.dataset.theme="light"}catch{}`;
-  return <html lang="en" data-theme="dark" suppressHydrationWarning>
+  const restoreTheme = `try{if(localStorage.getItem("${themeKey}")==="dark")document.documentElement.dataset.theme="dark"}catch{}`;
+  return <html lang="en" data-theme="light" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{ __html: restoreTheme }} /></head>
     <body><div className="canvas">{children}</div></body>
   </html>;

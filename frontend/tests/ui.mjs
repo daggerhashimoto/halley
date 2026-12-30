@@ -1,6 +1,8 @@
 // Against a running Velorum frontend. No wallet access or submitted transactions.
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
+import report from "../verification/proofs.json" with { type: "json" };
 import { chromium, firefox, webkit } from "playwright";
 
 const base = process.env.APP_URL || "http://127.0.0.1:3000";
@@ -31,6 +33,11 @@ try {
   const escape = async () => {
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
+  };
+  const capture = async label => {
+    if (!process.env.SCREENSHOTS) return;
+    await mkdir(process.env.SCREENSHOTS, { recursive: true });
+    await page.screenshot({ path: process.env.SCREENSHOTS + "/" + label + ".png", fullPage: !await modal.isVisible() });
   };
   const layouts = new Map();
   const fit = async (label, workspace = false) => {
@@ -128,6 +135,21 @@ try {
   const lesson = item(".position-explanations [aria-hidden=false]");
   await item(".zap-receive strong").filter({ hasText: /≈ .*eUSD/ }).waitFor();
   await fit("default USDC mint");
+  assert.deepEqual(await positions.locator(".apy-label").allInnerTexts(),
+    ["5.32% est. APY", "5.32% est. APY", "3.77% est. APY", "11.51% est. APY"]);
+  await capture("apy-vault");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await capture("apy-vault-mobile");
+  await button("About APY").press("Enter");
+  await modal.locator(".apy-study summary").click();
+  await modal.getByText(/3,000 one-year/).waitFor();
+  assert.deepEqual(await modal.locator("td:last-child").allInnerTexts(),
+    ["$1,053.20", "$1,053.20", "$1,037.70", "$1,115.10"]);
+  await fit("APY methodology");
+  await capture("apy-details");
+  await escape();
+  assert.ok(await button("About APY").evaluate(el => el === document.activeElement));
+  assert.equal(await page.getByLabel("Pay up to", { exact: true }).inputValue(), "50");
   for (const width of [320, 375, 1366]) {
     await page.setViewportSize({ width, height: 800 });
     const option = positions.getByRole("radio");
@@ -219,7 +241,7 @@ try {
   const amount = item(".ticket input[inputmode=decimal]").first();
   // Enlarged text can crop a number vertically even when the row fits horizontally.
   await item("html").evaluate(el => { el.style.fontSize = "200%"; });
-  for (const width of [320, 491, 861, 1121, 1440]) {
+  for (const width of [320, 375, 490, 491, 861, 985, 986, 1100, 1101, 1120, 1121, 1180, 1240, 1241, 1280, 1366, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     const visible = await amount.evaluate(async el => {
       await new Promise(requestAnimationFrame);
@@ -318,6 +340,7 @@ try {
   await amount.fill("10");
   await item(".zap-receive strong").filter({ hasText: /≈ .*USDC/ }).waitFor();
   await fit("redeem for USDC");
+  assert.equal(await positions.locator(".apy-label").count(), 0);
   await tab("Mint").click();
   assert.ok(await unit("USDC").isChecked());
   assert.equal(await amount.inputValue(), "50");
@@ -605,6 +628,9 @@ try {
   await open("Portfolio");
   await item(".pf-welcome").waitFor();
   await fit("disconnected portfolio");
+  await item(".pf-message .apy-button").click();
+  await modal.locator(".apy-study").waitFor();
+  await escape();
   await button("Explore the vault").click();
   assert.equal(await item(".pf-choices b").count(), 4);
   assert.deepEqual(await item(".pf-choices strong").allInnerTexts(), ["55%", "25%", "12%", "8%"]);
@@ -659,12 +685,19 @@ try {
   await item(".rs-learn").waitFor();
   await page.waitForFunction(() => document.title.startsWith("Risk split · "));
   assert.equal(await item('nav [aria-current="page"]').innerText(), "Risk split");
-  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vault", "Portfolio", "Risk split", "Simulator"]);
+  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vault", "Portfolio", "Risk split", "Simulator", "Proofs"]);
   assert.equal(await item(".risk .ticket, .risk .risk-chart, .risk .result-track").count(), 0);
   assert.equal(await item(".rs-description").count(), 2);
   assert.deepEqual(await item(".rs-source .token").evaluateAll(tokens => tokens.map(t => t.dataset.token)), ["deJAAA", "deJTRSY", "CETES", "XAUM"]);
   await item(".rs-option .rs-seal").evaluateAll(images => Promise.all(images.map(image => image.decode())));
   await fit("risk split");
+  assert.deepEqual(await item(".rs-option .apy-button b").allInnerTexts(), ["3.77%", "11.51%"]);
+  await capture("apy-risk");
+  await page.setViewportSize({ width: 320, height: 760 });
+  await capture("apy-risk-mobile");
+  await item(".rs-option .apy-button").last().click();
+  await modal.locator(".apy-study").waitFor();
+  await escape();
   const frozen = await item(".risk-notice").isVisible();
   if (frozen) {
     await item(".risk-notice").click();
@@ -740,6 +773,113 @@ try {
   assert.equal(await modal.getByRole("link").count(), 2);
   await fit("tranche details");
   await escape();
+
+  const proofZoom = async () => {
+    const previous = page.viewportSize();
+    await item("html").evaluate(el => { el.style.fontSize = "200%"; });
+    for (const width of [320, 375, 861, 1121, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflow = await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        const elements = document.querySelectorAll("html, dialog[open], .proof-guide, .proof-library, .proof-topics, .proof-reference, .proof-source pre");
+        return Array.from(elements).filter(el => el.scrollWidth > el.clientWidth + 1)
+          .map(el => el.className || el.tagName);
+      });
+      assert.deepEqual(overflow, [], "proof content must fit at 200% text and " + width + "px");
+    }
+    await item("html").evaluate(el => { el.style.fontSize = ""; });
+    await page.setViewportSize(previous);
+  };
+  await open("Proofs");
+  await item(".proof-answer").waitFor();
+  assert.equal(await item("nav [aria-current]").innerText(), "Proofs");
+  assert.equal(await item("main h1").innerText(), "Proofs");
+  await fit("proof guide");
+  await capture("proofs-desktop");
+  await proofZoom();
+  const reference = button("redemption_is_always_open");
+  await reference.press("Enter");
+  const code = modal.locator("pre code");
+  await code.waitFor();
+  assert.match(await code.textContent(), /^theorem redemption_is_always_open /);
+  assert.ok((await modal.getByRole("link").getAttribute("href")).includes("/blob/" + report.revision + "/proofs/"));
+  assert.match(await modal.getByRole("link").getAttribute("href"), /\.lean#L\d+-L\d+$/);
+  await modal.getByRole("button", { name: "Copy code" }).waitFor();
+  await fit("Lean source");
+  // Keep the system clipboard intact when testing both clipboard outcomes.
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async text => { window.copied = text; } },
+  }));
+  await button("Copy code").click();
+  await button("Copied").waitFor();
+  assert.equal(await page.evaluate(() => window.copied), await code.textContent());
+  await escape();
+  assert.equal(await reference.evaluate(node => document.activeElement === node), true);
+  await button("How we check").click();
+  await modal.locator(".proof-reproduce summary").click();
+  assert.equal(await modal.locator("pre").innerText(), "cd proofs && ./check.sh");
+  await fit("verification scope");
+  await escape();
+  const topic = name => item(".proof-topics").getByRole("button", { name, exact: true });
+  for (const name of ["Wrap", "Prices", "Risk split"]) {
+    await topic(name).click();
+    assert.equal(await topic(name).getAttribute("aria-pressed"), "true");
+    assert.equal(await item(".proof-question[aria-pressed=true]").count(), 1);
+  }
+  await button("What does 115% coverage mean?").click();
+  assert.equal(await item(".proof-reference").count(), 3);
+  await fit("coverage proofs");
+  await capture("proofs-risk");
+  await page.setViewportSize({ width: 375, height: 812 });
+  const payout = button("When can I redeem sUSD?");
+  await payout.click();
+  assert.equal(await payout.getAttribute("aria-expanded"), "true");
+  await capture("proofs-mobile");
+  await item(".proof-reference").last().click();
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("Denied")); });
+  await button("Copy code").click();
+  await modal.getByRole("alert").waitFor();
+  await capture("proofs-mobile-code");
+  await proofZoom();
+  await escape();
+  await payout.click();
+  assert.equal(await payout.getAttribute("aria-expanded"), "false");
+  assert.equal(await item(".proof-answer").count(), 0);
+  await payout.click();
+  await item(".proof-links a").first().click();
+  const search = page.getByRole("searchbox", { name: "Search by theorem or file" });
+  await item(".proof-count").waitFor();
+  assert.equal(new URL(page.url()).hash, "#proofs/library");
+  assert.equal(await item(".proof-reference").count(), report.theorems);
+  assert.equal(await item(".proof-file[open]").count(), 0);
+  await item(".proof-file summary").first().click();
+  await item(".proof-reference").first().click();
+  await code.waitFor();
+  await escape();
+  await search.fill("losses  hit.xbasket_first");
+  assert.equal(await item(".proof-reference").count(), 1);
+  await button("Elastic.Tranche.losses_hit_xbasket_first").click();
+  await code.waitFor();
+  await escape();
+  await search.fill("no-such-theorem");
+  await page.getByText(/No matches/).waitFor();
+  await button("Clear search").click();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await search.evaluate(node => document.activeElement === node), true);
+  await search.fill("backing");
+  await fit("theorem library");
+  await capture("proofs-search");
+  await proofZoom();
+  await page.getByRole("link", { name: "Back to proofs" }).click();
+  await item(".proof-guide").waitFor();
+  assert.equal(await topic("Risk split").getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => { delete navigator.clipboard; });
+  await item(".proof-evidence a").click();
+  await search.waitFor();
+  await page.reload();
+  await item(".proof-count").waitFor();
+  assert.equal(await page.title(), "Theorem library · Velorum · Stellar Testnet");
+  assert.equal(await item(".proof-reference").count(), report.theorems);
   assert.ok(calls.length && calls.every(m => m === "simulateTransaction"));
   assert.deepEqual(errors, []);
   console.log(name, "browser checks passed with read-only RPC calls");

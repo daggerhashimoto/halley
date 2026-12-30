@@ -14,6 +14,7 @@ import { ExploreVault, MintChoices, Welcome } from "./portfolio-welcome";
 import { PositionList, PositionSummary, type PositionAction } from "./portfolio-position";
 import { PortfolioPerformance } from "./portfolio-performance";
 import { ExitPath, TokenMap } from "./token-guide";
+import { ApyButton } from "./apy";
 
 type Navigation = {
   trade: (mode: TradeTarget, amount?: bigint) => void;
@@ -61,6 +62,7 @@ function PortfolioOrder({ editor, context, row, pool, ledger, risk, trade, reque
   </>;
   return <>
     <h2 tabIndex={-1}>{kind} {token}</h2>
+    {mint && !paused && <ApyButton token={token} />}
     <p className="help">{mint ? "Pay with USDC. Any unused USDC returns to your wallet." :
       token === "sUSD" && row ? <>Your {quantity(row.units, SHARES)} shares represent {quantity(row.amount)} sUSD today.</> :
         "Choose how much " + token + " to redeem for USDC."}</p>

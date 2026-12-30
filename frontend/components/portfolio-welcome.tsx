@@ -5,6 +5,7 @@ import { Star } from "@/velorum/marks";
 import { Coin, Icon, Panel, Primary, Ticket } from "./ui";
 import { positionPurpose, VaultPositions } from "./vault-positions";
 import { starterRequests } from "./trade";
+import { ApyButton, ApyLabel } from "./apy";
 
 export function Welcome({ context, target, choose, start, explore, children }: {
   context: TradeContext; target: ZapTarget; choose: (token: ZapTarget) => void;
@@ -30,6 +31,7 @@ export function Welcome({ context, target, choose, start, explore, children }: {
           zapper ? "Get started with USDC to mint your first token in the All‑Weather vault." :
             "Get all four basket tokens to mint your first eUSD."}</p>
       </>}
+      {!funded && <ApyButton token="eUSD" basket />}
       {children}
     </div>
     {funded ? <Ticket title="First position" className="pf-picker">
@@ -73,7 +75,7 @@ export function MintChoices({ cash, choose, close }: {
     <div className="pf-choices">
       {zapTargets.map(token => <button key={token} onClick={() => choose(token)}>
         <Coin symbol={token} size={31} />
-        <span><b>{token}</b><small>{positionPurpose(token)}</small></span>
+        <span><b>{token}</b><small>{positionPurpose(token)}</small><ApyLabel token={token} /></span>
         <Icon name="right" />
       </button>)}
     </div>

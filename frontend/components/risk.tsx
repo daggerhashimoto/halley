@@ -12,6 +12,7 @@ import { Paused, PositionForm, usePositionTrade } from "./risk-order";
 import { Comparison, Walkthrough } from "./risk-scenarios";
 import { PositionGuide, positions, RiskSeal, roles } from "./risk-positions";
 import { Epoch } from "./risk-pool";
+import { ApyButton } from "./apy";
 
 export type RiskTarget = { token?: Position; redeemShares?: bigint };
 type Lesson = "example" | "walkthrough";
@@ -151,7 +152,10 @@ export function Risk({ context, initial, portfolio }: {
       <Ticket title="Risk split">
         <div className="rs-order-head">
           <RiskSeal token={token} size={50} />
-          <h2 tabIndex={-1}>{mint ? "Mint " : "Redeem "}{token}</h2>
+          <div>
+            <h2 tabIndex={-1}>{mint ? "Mint " : "Redeem "}{token}</h2>
+            {mint && !paused && <ApyButton token={token} />}
+          </div>
           <button className="link change-position" aria-expanded={picker} ref={change}
             disabled={busy} onClick={() => setPicker(!picker)}>Change <Icon name="down" size={16} /></button>
         </div>

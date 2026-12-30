@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/proofs.mjs && next dev",
+    "build": "node scripts/proofs.mjs && next build",
+    "check:proofs": "node scripts/proofs.mjs --verify",
     "build:worker": "opennextjs-cloudflare build",
     "preview": "pnpm run build:worker && opennextjs-cloudflare preview",
     "deploy": "pnpm run build:worker && opennextjs-cloudflare deploy",

@@ -3,6 +3,7 @@ import { zapTargets, type ZapTarget, type SymbolName } from "@/lib/model";
 import { quantity, SHARES, USD } from "@/lib/units";
 import { TokenArt } from "@/velorum/marks";
 import { Coin, Icon } from "./ui";
+import { ApyButton, ApyLabel } from "./apy";
 
 const positions = {
   eUSD: {
@@ -102,16 +103,20 @@ type PositionChoice = {
   explanation: ReactNode;
 };
 
-function PositionPicker({ label, choices, target, onChange, hideLabel }: {
+function PositionPicker({ label, choices, target, onChange, hideLabel, estimates }: {
   label: string;
   choices: readonly PositionChoice[];
   target: ZapTarget;
   onChange: (token: ZapTarget) => void;
   hideLabel?: boolean;
+  estimates?: boolean;
 }) {
   const id = useId();
   return <div className="vault-positions" data-position={target}>
-    <div id={id} className={hideLabel ? "sr-only" : "position-label"}>{label}</div>
+    <div className={hideLabel ? "sr-only" : "position-label"}>
+      <span id={id}>{label}</span>
+      {estimates && <ApyButton />}
+    </div>
     <div className="zap-targets" role="radiogroup" aria-labelledby={id}>
       {choices.map(({ token, name, description }) =>
         <label key={token} className="vault-option" data-position={token} onPointerMove={event => {
@@ -124,7 +129,7 @@ function PositionPicker({ label, choices, target, onChange, hideLabel }: {
             aria-label={name} aria-describedby={id + token} onChange={() => onChange(token)} />
           <span className="option-content">
             <span className="option-name"><Coin symbol={token} size={22} />{name}<Icon name="check" size={16} /></span>
-            <span id={id + token} className="option-purpose">{description}</span>
+            <span id={id + token} className="option-purpose">{description}{estimates && <ApyLabel token={token} />}</span>
           </span>
         </label>)}
     </div>
@@ -157,7 +162,7 @@ export function VaultPositions({ mint, target, holdings, balancesFailed, riskFai
     return { token, name: token, description, explanation: mint ? positions[token].mint : positions[token].redeem };
   });
   return <PositionPicker label={mint ? "Choose your position" : "Choose what to redeem"}
-    choices={choices} target={target} onChange={onChange} />;
+    choices={choices} estimates={mint} target={target} onChange={onChange} />;
 }
 
 const directions: PositionChoice[] = [

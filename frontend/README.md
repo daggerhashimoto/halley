@@ -24,6 +24,39 @@ none, choose **Request 1,000 USDC**. Enter a budget to compare both positions an
 Choose **Mint with weUSD** to deposit wrapped eUSD directly. You can redeem either position for
 USDC or weUSD.
 
+## Estimated APY
+
+The [All-Weather estimates](verification/all-weather-apy.json) come from `opt4_gold` in the
+[December 29 launch simulation](https://github.com/kimbotai1337/elastic/blob/b156af9e6e36c00617b7c80d7726e4120382ce20/docs/launch-basket-simulation.html).
+The [comparison table](https://github.com/kimbotai1337/elastic/blob/b156af9e6e36c00617b7c80d7726e4120382ce20/docs/launch-basket-research.md#31-master-comparison-table-3000-fat-tail-paths--5y-history--live-slippage)
+lists the four-token basket as Option 4. The report’s default three-token basket differs from this deployment.
+
+The app shows one-year USD returns from 3,000 simulated paths, including asset price changes.
+It uses the basket mean for both eUSD and weUSD, the sUSD mean and the xBASKET median.
+The estimates assume 125% initial coverage. Live quotes, wallet performance and simulator
+scenarios are independent of these fixed estimates. Testnet tokens have no real yield.
+
+When updating the study, copy the matching candidate’s weights, settings and `mc` fields from
+the report’s embedded `DATA` object and update the tests. The app hides the estimates if the
+launch weights, senior share or coverage limits change.
+
+## Proofs
+
+Open `/#proofs` for questions about the vault, wrapping, Risk split and prices. `/#proofs/library`
+lists every checked theorem by file. Both views work without a wallet. The proofs describe
+handwritten accounting models. See [the proof notes](../proofs/README.md) for assumptions,
+recorded contract comparisons and limits.
+
+`pnpm dev` and `pnpm build` generate `public/lean-proofs.json` from the adjacent `proofs/`
+directory and compare its inputs with [the verification report](verification/proofs.json).
+These commands do not require Lean. The app loads the theorem text on demand, so anyone with
+access to the deployed frontend can read it even when the GitHub repository is private.
+
+After changing and committing the proof sources, run `pnpm check:proofs` from `frontend/`
+with Lean installed. This runs [the checker](../proofs/check.sh), updates the report and pins
+GitHub links to the latest commit that changed `proofs/`. Commit the updated report with any
+changes to the [guide](lib/proof-guide.ts). Run `pnpm test` to check the links and source lines.
+
 ## Test
 
 ```sh

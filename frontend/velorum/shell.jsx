@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { Icon, Logo, Star } from './marks.jsx';
 import { Magnetic, HoverEffect, AnimatedTooltip } from './components/ui/atelier.jsx';
 
-export const screens = { Overview: 'Vault', Portfolio: 'Portfolio', Risk: 'Risk split', Simulator: 'Simulator' };
+export const screens = { Overview: 'Vault', Portfolio: 'Portfolio', Risk: 'Risk split', Simulator: 'Simulator', Proofs: 'Proofs' };
 export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
   const [hover, setHover] = useState(null);
   const reduce = useReducedMotion();

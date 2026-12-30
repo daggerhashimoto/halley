@@ -6,6 +6,7 @@ import { cent, displayBalance, isSmall, percentOf, positionValue, type Holding }
 import { dollarValue, DOLLAR, formatUnits, price, quantity, SHARES, weight } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
 import { PositionSeal } from "./vault-positions";
+import { ApyButton, ApyLabel } from "./apy";
 
 const lesson = {
   eUSD: "Your balance follows the basket",
@@ -104,7 +105,7 @@ export function PositionList({ rows, active, select, clearSelection }: {
     const { token, amount, decimals, value } = row;
     return <button className="pf-entry" key={token} data-symbol={token}
       aria-pressed={wide ? active === token : undefined} onClick={() => select(token)}>
-      <span className="pf-name"><Coin symbol={token} size={34} />{token}</span>
+      <span className="pf-name"><Coin symbol={token} size={34} /><span>{token}<ApyLabel token={token} /></span></span>
       <span className="pf-count" title={formatUnits(amount, decimals) + " " + token}>
         <span className="sr-only">Balance </span>{!amount && row.rate > 0n ? "<0.01" : displayBalance(amount, decimals)}
       </span>
@@ -152,6 +153,7 @@ export function PositionSummary({ row, total, pool, act, compare, checkPool }: {
         <h2 tabIndex={-1}>{token}</h2>
         <div className="pf-position-value">{worth}</div>
         <p>{!amount && row.rate > 0n ? "<0.01" : displayBalance(amount, decimals)} {token} × {unitPrice}</p>
+        <ApyButton token={token} />
       </div>
       <PositionSeal token={token} />
     </div>

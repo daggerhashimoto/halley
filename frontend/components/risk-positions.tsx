@@ -5,6 +5,7 @@ import { positionAmount, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits, SHARES, USD } from "@/lib/units";
 import { Logo } from "@/velorum/marks";
 import { Coin, Icon } from "./ui";
+import { ApyButton } from "./apy";
 
 export const positions = ["sUSD", "xBASKET"] as const;
 export const roles = { sUSD: "More protection", xBASKET: "Higher growth potential" };
@@ -96,6 +97,7 @@ export function PositionGuide({ account, juniorValue, portfolio, ...choices }: C
         return <section key={token} className="rs-option" data-symbol={token} aria-labelledby={id + token}>
           <RiskSeal token={token} />
           <h2 id={id + token}>{token}</h2>
+          <ApyButton token={token} />
           <p className="rs-role">{roles[token]}</p>
           {owned && amount != null ? <div className="rs-holding">
             <span>Your position</span>

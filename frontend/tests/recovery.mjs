@@ -159,6 +159,33 @@ try {
   await gone(page.getByRole("dialog"));
   console.log("Missing Varial extension handled.");
 
+  // Reading an explanation doesn't require the archive or a fresh vault read.
+  let attempts = 0;
+  await page.route("**/lean-proofs.json?*", route => {
+    if (++attempts === 1) return route.abort();
+    if (attempts === 2) return route.fulfill({ json: { digest: "previous", entries: [] } });
+    return route.continue();
+  });
+  blocked.add("snapshot_info");
+  await refresh();
+  await see(page.getByText(/Can’t refresh the vault/));
+  await open("Proofs");
+  await see(page.locator(".proof-answer"));
+  assert.equal(attempts, 0);
+  assert.equal(await page.getByText(/Can’t refresh the vault/).count(), 0);
+  await button("redemption_is_always_open").click();
+  await see(page.locator(".proof-error"));
+  await button("Try again").click();
+  await page.waitForFunction(() => document.querySelector(".proof-error"));
+  await button("Try again").click();
+  await see(page.locator(".proof-source pre"));
+  assert.equal(attempts, 3);
+  await page.keyboard.press("Escape");
+  await gone(page.getByRole("dialog"));
+  blocked.clear();
+  await open("Overview");
+  console.log("Proof explanations survived an RPC failure. Missing and mismatched sources retried.");
+
   await page.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
       get() { throw new DOMException("Access is denied for this document", "SecurityError"); },

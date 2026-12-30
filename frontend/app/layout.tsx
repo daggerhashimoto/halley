@@ -11,6 +11,8 @@ import "./vault-positions.css";
 import "./portfolio-welcome.css";
 import "./portfolio.css";
 import "./portfolio-performance.css";
+import "./proofs.css";
+import "./apy.css";
 
 export const metadata: Metadata = {
   title: "Velorum · Stellar Testnet",

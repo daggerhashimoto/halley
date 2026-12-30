@@ -1,0 +1,16 @@
+{
+  "revision": "6e53102518337e4ae41f1379824784bd305f71b0",
+  "lean": "4.37.1",
+  "theorems": 387,
+  "replay": {
+    "vault": 480,
+    "prices": 600,
+    "pool": 560
+  },
+  "digest": "247ad9ae39028396128c9f30c0d39243bc3bef5380a27c1d4ca7635d39e7f4d8",
+  "axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ]
+}

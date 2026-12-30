@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { ApyButton } from '@/components/apy';
 import { assets, feeds, symbols } from '@/lib/model';
 import { Icon, Token, Coin, palette } from './marks.jsx';
 import { formatUnits as fmt, money, price, summarize, weight, USD, SHARES } from '@/lib/units';
@@ -32,6 +33,7 @@ export function Summary({ vault, connected, balances, open }) {
           <span className="currency">$</span>
           <NumberFlow value={fmt(vault.supply, USD, 2, 2)} />
         </div>
+        <ApyButton token="eUSD" basket />
         <div className="rates">
           <span>1 eUSD = $1.00</span>
           <span>{wrappedRate}</span>

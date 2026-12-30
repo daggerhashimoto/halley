@@ -305,7 +305,7 @@ header {
 .mast {
   min-height: var(--header);
   font-size: min(var(--text), 1.66vw, 18px);
-  gap: clamp(28px, 5vw, 72px);
+  gap: clamp(28px, 24vw - 270px, 72px);
   box-shadow: 0 1px 0 var(--rule);
 }
 .brand {
@@ -330,7 +330,7 @@ header {
 nav {
   display: flex;
   align-self: stretch;
-  gap: clamp(20px, 2.65vw, 54px);
+  gap: clamp(20px, 10vw - 104px, 54px);
 }
 nav button {
   min-height: var(--target);
@@ -1250,7 +1250,8 @@ h1 {
     --art-h: clamp(218px, 28svh, 248px);
     --row: clamp(52px, 6.5svh, 58px);
   }
-  .mast { gap: 40px; }
+  .controls { gap: 10px; }
+  nav .hover-effect { inset-inline: -9px; }
   .backing-copy { font-size: var(--detail); }
   .rates { gap: 10px; font-size: min(var(--caption), 16px); }
   .rates > span + span { padding-left: 10px; }
@@ -1290,9 +1291,6 @@ h1 {
   .portfolio b { font-size: var(--control); }
   .columns { grid-template-columns: 1.5fr .9fr 1.2fr 1fr 15px; gap: 10px; }
   .asset-name { gap: 8px; }
-  .mast { gap: 28px; }
-  .controls { gap: 10px; }
-  nav { gap: 20px; }
   .brand { font-size: 33px; }
   .logo { width: 42px; }
   .asset .weight { gap: 5px; }
@@ -1355,7 +1353,7 @@ h1 {
     gap: 0;
     margin-top: 4px;
   }
-  nav button { flex: 1; }
+  nav button { flex: 1 0 auto; }
   .nav-line { inset: auto 12% -6px; max-width: 76px; margin-inline: auto; }
   nav .hover-effect { inset: 6px 4px; }
   .spread { display: flex; flex-direction: column; align-items: stretch; }
@@ -1428,7 +1426,7 @@ h1 {
   .controls { gap: 4px; }
   .wallet { font-size: min(var(--caption), 4.26vw); gap: 6px; padding: 6px 12px; }
   nav { min-height: 46px; margin-top: 2px; }
-  nav button { font-size: min(var(--detail), 4.35vw); }
+  nav button { font-size: min(var(--text), 4vw); }
   .summary { padding-bottom: 16px; gap: 12px; }
   .summary .total { font-size: 11.3cqw; margin: 5px 0 6px; }
   .summary .total.long { font-size: 9.35cqw; }
@@ -1472,7 +1470,7 @@ h1 {
   .mast .history svg { width: 18px; }
   .summary .total { font-size: 11cqw; }
   .summary .total.long { font-size: 9cqw; }
-  .modes button, nav button { font-size: min(var(--caption), 4.55vw); }
+  .modes button { font-size: min(var(--caption), 4.55vw); }
   .portfolio button + button { padding-left: 10px; }
   .portfolio button { gap: 6px; }
   .portfolio b { font-size: var(--text); }

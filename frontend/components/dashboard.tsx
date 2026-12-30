@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { priceActions, symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import { shortId } from "@/lib/units";
 import { riskMintToken } from "@/lib/risk";
@@ -21,6 +22,10 @@ import { Header, Footer, screens } from "@/velorum/shell";
 import { Summary, AssetList } from "@/velorum/reserve";
 import { Risk, type RiskTarget } from "./risk";
 
+const Proofs = dynamic(() => import("./proofs"), {
+  loading: () => <p className="proof-wait" role="status">Loading proofs…</p>,
+});
+
 type View = keyof typeof screens;
 const views = Object.keys(screens) as View[];
 type Modal = SymbolName | "wallet" | keyof typeof starterRequests | "activity" | "vault" | "about" | "review" | "receipt" | "claim" | null;
@@ -38,6 +43,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   const [claimAsset, setClaimAsset] = useState<SymbolName>();
   const [asset, setAsset] = useState(-1);
   const [shared, setShared] = useState(false);
+  const [library, setLibrary] = useState(false);
   const [tranche, setTranche] = useState<RiskTarget>({});
   const [riskVisit, setRiskVisit] = useState(0);
   const [prefill, setPrefill] = useState<{ mode: TradeTarget; amount: bigint }>();
@@ -64,7 +70,8 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   const lastShock = app.activity.find(record => record.phase === "Confirmed" &&
     (record.method === "sync_rebase" || priceActions.includes(record.method)));
 
-  const pageTitle = shared && view === "Simulator" ? "Shared Testnet simulator" : screens[view];
+  const pageTitle = shared && view === "Simulator" ? "Shared Testnet simulator" :
+    library && view === "Proofs" ? "Theorem library" : screens[view];
   useEffect(() => {
     document.title = pageTitle + " · Velorum · Stellar Testnet";
   }, [pageTitle]);
@@ -74,8 +81,11 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
       const target = window.location.hash;
       if (target !== "#risk") setTranche({});
       const sharedSimulator = target === "#simulator/shared";
+      const proofLibrary = target === "#proofs/library";
       setShared(sharedSimulator);
-      setView(sharedSimulator ? "Simulator" : views.find(item => "#" + item.toLowerCase() === target) || "Overview");
+      setLibrary(proofLibrary);
+      setView(sharedSimulator ? "Simulator" : proofLibrary ? "Proofs" :
+        views.find(item => "#" + item.toLowerCase() === target) || "Overview");
       setSelected(null);
       setContinuation(undefined);
       setModal(null);
@@ -198,11 +208,11 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
           target.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}>
-      {vault && loadError && <div className="notice warning" role="alert">
+      {vault && loadError && view !== "Proofs" && <div className="notice warning" role="alert">
         <Icon name="caution" /><span>{loadError}</span>
         <button className="link" disabled={app.refreshing} onClick={app.refresh}>Retry</button>
       </div>}
-      {vault && context ? <>
+      {view === "Proofs" ? <Proofs library={library} /> : vault && context ? <>
         {!(view === "Simulator" && shared && vault.status !== "Live" && !vault.mintPaused) &&
           <ReserveNotice vault={vault} details={details} risk={view === "Risk"} />}
         {claims && view !== "Portfolio" && <div className="notice warning">

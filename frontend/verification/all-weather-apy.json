@@ -1,0 +1,23 @@
+{
+  "source": "https://github.com/kimbotai1337/elastic/blob/b156af9e6e36c00617b7c80d7726e4120382ce20/docs/launch-basket-simulation.html",
+  "generated_utc": "2026-12-29",
+  "mc_paths": 3000,
+  "id": "opt4_gold",
+  "weights": {
+    "deJAAA": 0.55,
+    "deJTRSY": 0.25,
+    "CETES": 0.12,
+    "XAUM": 0.08
+  },
+  "init_cr": 12500,
+  "min_cr": 11500,
+  "rebase_cr": 11500,
+  "senior_share": 6500,
+  "mc": {
+    "basket_mean": 5.32,
+    "susd_mean": 3.77,
+    "j_med": 11.51,
+    "j_p05": -0.13,
+    "j_p95": 23.36
+  }
+}

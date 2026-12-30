@@ -177,6 +177,15 @@ try {
         range.selectNodeContents(cell.lastChild);
         if (new Set([...range.getClientRects()].map(rect => rect.top)).size > 1) issues.push("split number " + cell.innerText);
       }
+      for (const label of document.querySelectorAll(".pf-entry .apy-label")) {
+        if (!label.clientWidth) continue;
+        const name = document.createRange();
+        name.selectNodeContents(label.previousSibling);
+        const box = label.getBoundingClientRect();
+        const count = label.closest(".pf-entry").querySelector(".pf-count").getBoundingClientRect();
+        if (Math.abs(box.left - name.getBoundingClientRect().left) > 1) issues.push("misaligned APY");
+        if (count.top < box.bottom && count.left > box.left && count.left < box.right) issues.push("crowded APY");
+      }
       return issues;
     });
     if (state && process.env.SCREENSHOTS) {
@@ -309,6 +318,9 @@ try {
   await refresh();
   await page.locator(".pf-picker").waitFor();
   await audit("funded-portfolio");
+  await btn("About APY").click();
+  await panel.locator(".apy-study").waitFor();
+  await escape();
   await route("weUSD").check();
   await btn("Mint weUSD").click();
   await btn("25%").click();
@@ -330,6 +342,8 @@ try {
   await btn("Try again", panel).click();
   await page.locator(".pf-change").waitFor();
   await audit("portfolio-performance");
+  assert.equal(await page.locator(".pf-entry .apy-label").first().innerText(), "5.32% est. APY");
+  assert.equal(await page.locator(".pf-performance .apy-label").count(), 0);
   await btn("24h").click();
   await btn("30d").click();
   await page.getByText("Available history").waitFor();
@@ -585,6 +599,7 @@ try {
   await refresh();
   await open("Risk");
   await btn("Choose xBASKET").click();
+  assert.equal(await page.locator(".rs-order-head .apy-button b").innerText(), "11.51%");
   await btn("Request 1,000 USDC").click();
   await btn("Confirm USDC request", panel).waitFor();
   await escape();
@@ -774,6 +789,7 @@ try {
   assert.ok(await btn("Redeem").isEnabled());
   assert.equal(await btn("Mint more").count(), 0);
   await audit("held-sUSD");
+  assert.equal(await page.locator(".pf-intro .apy-button b").innerText(), "3.77%");
   await escape();
   await page.locator('.pf-entry[data-symbol="sUSD"]:focus').waitFor();
   status = 0;

@@ -8,3 +8,4 @@ output/
 .open-next/
 .wrangler/
 .dev.vars*
+public/lean-proofs.json

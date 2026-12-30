@@ -9,7 +9,7 @@ import { Keypair, nativeToScVal, scValToNative, TransactionBuilder, xdr } from "
 import { activeWalletKey, assets, contracts, networkPassphrase, rpcUrl, riskSplit, zapper } from "../lib/model.ts";
 import { address, integer } from "../lib/rpc.ts";
 import { readProtocol, readRisk } from "../lib/read.ts";
-import { assetsFor, DOLLAR, ONE_SHARE } from "../lib/units.ts";
+import { assetsFor, dollarValue, DOLLAR, ONE_SHARE, portfolioValue } from "../lib/units.ts";
 
 const base = new URL(process.env.APP_URL || "http://127.0.0.1:3000");
 assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
@@ -41,6 +41,7 @@ try {
   let manualPause = true;
   let syncOutcome;
   let claim = 1_234_567_800_000_000_000n;
+  let secondClaim = 0n;
   let pending;
   const holdings = new Map();
   let paused = false;
@@ -48,10 +49,33 @@ try {
   const ids = [zapper.usdc, contracts.elasticVault, contracts.weUsd, riskSplit.trancheVault, riskSplit.xBasket, ...Object.values(contracts.tokens)];
   const changed = new Set(["valuation_status", "snapshot_info", "mint_paused", "pending_snapshot", "claim_of"]);
   const u32 = n => nativeToScVal(n, { type: "u32" });
+  let prices;
+  let historyError = false;
   await page.route(rpcUrl + "/**", async route => {
     const request = route.request();
     if (request.method() !== "POST") return route.continue();
     const data = request.postDataJSON();
+    // These prices belong only to this synthetic wallet. All non-read
+    // methods remain blocked, including transaction submission.
+    if (data.method === "getEvents") {
+      if (historyError || !prices) return route.abort();
+      const now = Math.floor(Date.now() / 1000);
+      const { startLedger, endLedger } = data.params;
+      const events = [96, 103, 99, 101].map((before, i) => ({
+        type: "contract", ledger: prices.ledger - (4 - i) * 4200,
+        ledgerClosedAt: new Date((now - (4 - i) * 21_000) * 1000).toISOString(),
+        contractId: contracts.elasticVault, txHash: (i + 1).toString().repeat(64), id: String(i),
+        transactionIndex: 1, operationIndex: 1,
+        topic: [nativeToScVal("rebase", { type: "symbol" }).toXdr("base64")],
+        value: nativeToScVal({ old_nav_usd: integer(prices.supply * BigInt(before) / 100n),
+          new_nav_usd: integer(prices.supply * BigInt([103, 99, 101, 100][i]) / 100n),
+          total_shares: integer(prices.totalShares) }).toXdr("base64"),
+      })).filter(e => startLedger <= e.ledger && e.ledger < endLedger);
+      return route.fulfill({ headers: { "access-control-allow-origin": base.origin },
+        json: { jsonrpc: "2.0", id: data.id, result: { latestLedger: prices.ledger + 3000,
+          oldestLedger: prices.ledger - 120000, latestLedgerCloseTime: String(now),
+          oldestLedgerCloseTime: String(now - 600000), events, cursor: "" } } });
+    }
     if (data.method !== "simulateTransaction") {
       errors.push("Unexpected RPC " + data.method);
       return route.abort();
@@ -98,7 +122,10 @@ try {
         redeem_junior_allowed: nativeToScVal(!status),
       });
     }
-    if (method === "claim_of") value = integer(scValToNative(args[1]) === contracts.tokens.deJAAA ? claim : 0n);
+    if (method === "claim_of") {
+      const id = scValToNative(args[1]);
+      value = integer(id === contracts.tokens.deJAAA ? claim : id === contracts.tokens.deJTRSY ? secondClaim : 0n);
+    }
     if (method === "sync_rebase") value = u32(syncOutcome);
     if (method === "valuation_status") value = u32(status);
     if (method === "mint_paused") value = nativeToScVal(status === 2 && manualPause);
@@ -137,6 +164,12 @@ try {
       for (const input of document.querySelectorAll(".number-slot input")) {
         if (input.clientWidth && input.scrollWidth > input.clientWidth + 1) issues.push("clipped amount " + input.value);
       }
+      for (const cell of document.querySelectorAll(".pf-entry strong, .pf-count, .pf-position-value, .pf-total")) {
+        if (!cell.clientWidth) continue;
+        const range = document.createRange();
+        range.selectNodeContents(cell.lastChild);
+        if (new Set([...range.getClientRects()].map(rect => rect.top)).size > 1) issues.push("split number " + cell.innerText);
+      }
       return issues;
     });
     if (state && process.env.SCREENSHOTS) {
@@ -154,9 +187,11 @@ try {
   await lastReceipt.waitFor();
   assert.equal(await panel.locator(".history-item").count(), 12);
   await audit("activity");
-  await panel.getByRole("button", { name: /Redeem all eUSD Confirmed with claims/ }).click();
-  await panel.getByText("Confirmed with claims", { exact: true }).waitFor();
-  assert.equal(await panel.getByText("Set aside to claim", { exact: true }).count(), 2);
+  await panel.getByRole("button", { name: /Redeemed eUSD Tokens set aside/ }).click();
+  await panel.getByText("Confirmed · Claim available", { exact: true }).waitFor();
+  await panel.getByText("Set aside at redemption").waitFor();
+  assert.equal(await panel.locator(".claim-created ~ .pair").count(), 2);
+  assert.ok(await btn("Review claim", panel).isVisible(), "only one of the two historical claims remains");
   await audit("claims-receipt");
   await btn("Back to activity", panel).click();
   await lastReceipt.press("Enter");
@@ -173,36 +208,53 @@ try {
   }), "the last receipt must regain focus below the pinned title");
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
+  secondClaim = 2_500_000_000_000_000_000n;
+  await refresh();
+  await page.locator('[data-do="activity"]').click();
+  await panel.locator(".history-item").first().click();
+  await btn("Review claims", panel).click();
+  assert.equal(await panel.locator(".claim-front").count(), 2);
+  await audit("multiple-claims");
+  await panel.locator(".claim-front").filter({ hasText: "deJTRSY" }).click();
+  await panel.getByRole("heading", { name: "Claim deJTRSY" }).waitFor();
+  await page.keyboard.press("Escape");
+  secondClaim = 0n;
+  await refresh();
   await page.getByRole("link", { name: "View claims" }).click();
-  await page.locator(".value-parts").getByText(/To claim/).waitFor();
-  assert.equal(await page.locator(".claim").count(), 1);
-  await audit();
-  await btn("Claim deJAAA").click();
+  const claimButton = page.locator(".claim-front");
+  await claimButton.getByText(/deJAAA to claim/).waitFor();
+  assert.equal(await claimButton.count(), 1);
+  await audit("claim-no-positions");
+  await claimButton.click();
+  await audit("claim-detail");
+  await btn("Review claim", panel).click();
   const owner = await panel.locator(".address-text").innerText();
   assert.match(owner, /^G[A-Z2-7]{55}$/);
   await panel.getByText("1.2346 deJAAA", { exact: false }).waitFor();
   await btn("Show exact amounts", panel).click();
   await panel.getByText("1.2345678 deJAAA", { exact: false }).waitFor();
   await page.keyboard.press("Escape");
-  await btn("Change address for deJAAA").click();
+  await claimButton.click();
+  await btn("Change address", panel).click();
   const destination = page.getByLabel("Deliver deJAAA to");
-  await btn("Claim deJAAA").click();
+  await btn("Review claim", panel).click();
   await page.getByText("Enter a Stellar account or contract address.").waitFor();
   await destination.fill("invalid");
-  await btn("Claim deJAAA").click();
+  await btn("Review claim", panel).click();
   await page.getByText("Enter a Stellar account or contract address.").waitFor();
   const other = Keypair.random().publicKey();
   await destination.fill(other);
-  await btn("Use my wallet for deJAAA").click();
+  await btn("Use my wallet", panel).click();
   assert.equal(await destination.count(), 0);
-  await btn("Claim deJAAA").click();
+  await btn("Review claim", panel).click();
   await panel.getByText("Claim to your wallet").waitFor();
   assert.equal(await panel.locator(".address-text").innerText(), owner);
   await page.keyboard.press("Escape");
-  await btn("Change address for deJAAA").click();
+  await claimButton.click();
+  await btn("Change address", panel).click();
   assert.equal(await destination.inputValue(), "");
   await destination.fill(other);
-  await btn("Claim deJAAA").click();
+  await btn("Review claim", panel).click();
   await panel.getByText(other, { exact: true }).waitFor();
   await btn("Confirm claim", panel).waitFor();
   await audit();
@@ -211,16 +263,97 @@ try {
   await btn("Back to latest amounts", panel).waitFor();
   assert.equal(await btn("Confirm claim", panel).count(), 0);
   await btn("Back to latest amounts", panel).click();
-  assert.equal(await page.locator(".claim").count(), 0);
+  await claimButton.waitFor({ state: "hidden" });
   console.log("Fixture checks passed for selective claims, alternate destinations and stale reviews.");
 
-  await page.locator('[data-do="Overview"]').click();
+  await page.getByText("No positions yet").waitFor();
+  await btn("Request 1,000 USDC").click();
+  await btn("Confirm USDC request", panel).waitFor();
+  await page.keyboard.press("Escape");
   const route = name => page.getByRole("radio", { name, exact: true });
   const tab = name => page.getByRole("tab", { name, exact: true });
   const escape = () => page.keyboard.press("Escape");
   const amount = page.locator(".ticket input[inputmode=decimal]").first();
   changed.add("balance");
   changed.add("shares_of");
+  holdings.set(zapper.usdc, { balance: 120n * DOLLAR });
+  await refresh();
+  await page.locator(".pf-picker").waitFor();
+  await audit("funded-portfolio");
+  await route("weUSD").check();
+  await btn("Mint weUSD").click();
+  await btn("25%").click();
+  assert.equal(await amount.inputValue(), "30");
+  await btn("Review mint").click();
+  await btn("Confirm mint with USDC", panel).waitFor();
+  await audit("portfolio-first-mint-review");
+  await escape();
+  assert.equal(await amount.inputValue(), "30");
+  await escape();
+  assert.ok(await route("weUSD").isChecked());
+  prices = await readProtocol();
+  holdings.set(contracts.elasticVault, { balance: assetsFor(34n * ONE_SHARE, prices), shares_of: 34n * ONE_SHARE });
+  historyError = true;
+  await refresh();
+  await btn("Performance unavailable").click();
+  await panel.getByText(/couldn’t verify/).waitFor();
+  historyError = false;
+  await btn("Try again", panel).click();
+  await page.locator(".pf-change").waitFor();
+  await audit("portfolio-performance");
+  await btn("24h").click();
+  await btn("30d").click();
+  await page.getByText("Available history").waitFor();
+  await page.locator(".pf-change").click();
+  await panel.locator(".pf-math").waitFor();
+  await btn("7d", panel).click();
+  const scrubber = panel.getByRole("slider");
+  await scrubber.press("Home");
+  assert.match(await scrubber.getAttribute("aria-valuetext"), /\$0.00/);
+  await scrubber.press("End");
+  await panel.getByText("How this is calculated").click();
+  await audit("performance-report");
+  await escape();
+  await page.locator(".pf-entry").first().click();
+  await btn("Wrap eUSD").click();
+  await btn("50%").click();
+  await btn("Review wrap").click();
+  await btn("Confirm wrap", panel).waitFor();
+  await escape();
+  await escape();
+  await page.locator(".pf-summary").waitFor();
+  await escape();
+  await page.locator(".pf-entry:focus").waitFor();
+  await page.locator(".pf-funds").filter({ hasText: "USDC" }).click();
+  await panel.locator(".pf-choices button").filter({ hasText: "weUSD" }).click();
+  await btn("75%").click();
+  assert.equal(await amount.inputValue(), "90");
+  await page.setViewportSize({ width: 1140, height: 820 });
+  await page.locator(".pf-editor").waitFor();
+  assert.equal(await amount.inputValue(), "90", "a draft survives resizing from phone to desktop");
+  await audit("positions-choose-mint");
+  await escape();
+  const large = 12345679n * ONE_SHARE / 100n;
+  holdings.set(contracts.elasticVault, { balance: assetsFor(large, prices), shares_of: large });
+  holdings.set(contracts.weUsd, { balance: 1n });
+  await refresh();
+  await page.locator(".pf-tiny").waitFor();
+  await audit("large-holding");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator(".pf-tiny").click();
+  await page.locator('.pf-entry[data-symbol="weUSD"]').waitFor();
+  await audit("small-balances");
+  await page.locator('.pf-entry[data-symbol="weUSD"]').click();
+  await page.locator(".pf-equation summary").click();
+  await btn("Show exact balance").click();
+  await page.locator(".pf-precise").getByText("0.0000000000001 weUSD").waitFor();
+  await escape();
+  await page.locator(".pf-tiny").click();
+  await page.locator('.pf-entry[data-symbol="weUSD"]').waitFor({ state: "hidden" });
+  holdings.clear();
+  await refresh();
+  await page.getByText("No positions yet").waitFor();
+  await page.locator('[data-do="Overview"]').click();
   assert.ok(await route("USDC").isChecked());
   await btn("Request 1,000 USDC").click();
   await btn("Confirm USDC request", panel).waitFor();
@@ -419,7 +552,7 @@ try {
     if (await btn("Change position").isVisible()) await btn("Change position").click();
     await btn(new RegExp(token), page.locator(".tranche-options")).click();
   };
-  const position = token => page.locator('.position-row[data-symbol="' + token + '"]');
+  const position = token => page.locator('.pf-entry[data-symbol="' + token + '"]');
   await refresh();
   await open("Risk");
   await btn("Choose a position").click();
@@ -513,18 +646,29 @@ try {
   await audit("portfolio");
   for (const token of ["eUSD", "weUSD", "sUSD", "xBASKET"]) {
     await position(token).click();
-    await page.locator(".portfolio-task h2").filter({ hasText: token }).first().waitFor();
-    if (token === "sUSD" || token === "xBASKET") {
-      await page.locator(".redemption-quote").getByText(/≈ .* weUSD/).waitFor();
-      const steps = page.getByText("How to return to basket tokens", { exact: true });
-      await steps.click();
-      await page.locator(".token-steps").getByText(/Receive ≈/).waitFor();
-      await steps.click();
+    await page.locator(".pf-summary h2").filter({ hasText: token }).first().waitFor();
+    await page.locator(".pf-equation summary").click();
+    await page.getByRole("button", { name: /Show exact (shares|balance)/ }).click();
+    await page.locator(".pf-precise").waitFor();
+    await btn("Redeem").click();
+    await btn("Max").click();
+    if (token === "sUSD") {
+      assert.equal(await amount.inputValue(), "6.0000000000001");
+      await page.locator(".pf-share-value").getByText(/shares ≈ .* sUSD/).waitFor();
     }
+    if (token === "xBASKET") {
+      assert.equal(await amount.inputValue(), "2.0000000000001");
+      await page.getByText("How to return to basket tokens", { exact: true }).click();
+      await page.locator(".token-steps").getByText(/Receive ≈ .* weUSD/).waitFor();
+      await audit("basket-exit");
+    }
+    await escape();
+    await page.locator(".pf-summary").waitFor();
     await audit("holding-" + token);
     await escape();
     await position(token).waitFor();
   }
+  await btn("Value of your positions").click();
   await btn("How the tokens connect").click();
   assert.equal(await panel.getByText("In your wallet", { exact: true }).count(), 5);
   await audit("map");
@@ -533,19 +677,20 @@ try {
   status = 2;
   await refresh();
   await position("xBASKET").click();
-  const checkPrices = page.locator(".portfolio-task").getByRole("link", { name: "Check price sync" });
+  const checkPrices = page.locator(".pf-inspector").getByRole("link", { name: "Check price sync" });
   await checkPrices.waitFor();
   assert.equal(await checkPrices.getAttribute("href"), "#simulator/shared");
-  assert.equal(await btn("Add to xBASKET").count(), 0);
-  assert.equal(await btn("Preview redemption").count(), 0);
+  assert.equal(await btn("Mint more").count(), 0);
+  assert.equal(await btn("Redeem").count(), 0);
   await audit("held-xBASKET");
   await escape();
   await position("sUSD").click();
   await page.getByText(/You can redeem sUSD at the last accepted prices/).waitFor();
-  assert.ok(await btn("Preview redemption").isEnabled());
-  assert.equal(await btn("Add to sUSD").count(), 0);
+  assert.ok(await btn("Redeem").isEnabled());
+  assert.equal(await btn("Mint more").count(), 0);
   await audit("held-sUSD");
   await escape();
+  await page.locator('.pf-entry[data-symbol="sUSD"]:focus').waitFor();
   status = 0;
   paused = true;
   await refresh();
@@ -613,9 +758,18 @@ try {
   await page.getByRole("slider").press("Home");
   await audit("sim-loss");
   await open("Portfolio");
-  await page.locator(".value-parts").waitFor();
-  assert.equal(await page.locator(".portfolio-top .position-value").innerText(), total);
-  console.log("Empty, incomplete and mixed wallets passed. Simulator and Portfolio totals agree.");
+  await page.locator(".pf-total").waitFor();
+  const expected = portfolioValue({
+    eusd: assetsFor(22n * ONE_SHARE, vault), underlying: assetsFor(12n * ONE_SHARE + 2345678901234n, vault),
+    collateral: [0n, 0n, 0n, 100_000_000n], claims: [claim, 0n, 0n, 0n],
+  }, vault.basket, senior * pool.eff_senior_nav_usd / pool.total_senior_shares,
+    (2n * ONE_SHARE + 1n) * pool.junior_nav_usd / pool.total_junior_shares);
+  assert.equal(await page.locator(".pf-total").innerText(), dollarValue(expected.positions));
+  assert.equal(total, dollarValue(expected.total));
+  await claimButton.waitFor();
+  await page.locator(".pf-funds").filter({ hasText: dollarValue(expected.collateral) }).waitFor();
+  await audit("full-portfolio");
+  console.log("Portfolio shows positions, claims and collateral separately. Simulator includes all three.");
 
   await open("Simulator");
   await btn("Shared Testnet").click();
@@ -689,5 +843,8 @@ try {
   assert.deepEqual(errors, []);
   console.log("Wrapped-only redemption guides the user to unwrap. No transactions submitted.");
 } finally {
+  for (const context of browser.contexts()) {
+    for (const page of context.pages()) await page.unrouteAll({ behavior: "wait" });
+  }
   await browser.close();
 }

@@ -9,7 +9,7 @@ import { assets, contracts, symbols, reference, epochs, explorer, networkPassphr
 import { previewEpoch, previewSync, readBalances, readMarket, readProtocol, readRisk } from "../lib/read.ts";
 import { address as stellarAddress, rpc } from "../lib/rpc.ts";
 import { receiptDetails } from "../lib/transactions.ts";
-import { formatUnits, inputUnits, mintEstimate, quantity, money, parseUnits, portfolioValue, SHARES, USD } from "../lib/units.ts";
+import { dollarValue, formatUnits, inputUnits, mintEstimate, quantity, parseUnits, portfolioValue, SHARES, USD } from "../lib/units.ts";
 
 const base = new URL(process.env.APP_URL || "http://127.0.0.1:3000");
 assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
@@ -41,6 +41,18 @@ async function chooseUnit(page, name) {
   await btn(page, name === "Shares" ? /by shares$/ : /by eUSD$/).click();
 }
 const nav = (page, key) => page.locator('[data-do="' + key + '"]').click();
+const position = (page, token) => page.locator('.pf-entry[data-symbol="' + token + '"]');
+async function openStarter(page) {
+  await btn(page, "Explore the vault").click();
+  await btn(dialog(page), "Get basket tokens").click();
+  await page.getByLabel("Basket packs").waitFor();
+}
+async function inspectExit(page) {
+  await position(page, "xBASKET").click();
+  await btn(page, "Redeem").click();
+  await page.getByText("How to return to basket tokens", { exact: true }).click();
+  await page.locator(".token-steps").getByText(/Receive ≈ .* weUSD/).waitFor();
+}
 async function pickPosition(page, token) {
   if (await btn(page, "Change position").isVisible()) await btn(page, "Change position").click();
   await btn(page.locator(".tranche-options"), new RegExp(token)).click();
@@ -72,6 +84,7 @@ async function wallet(width, fromStarter = false) {
     await dialog(page).getByText(/Connect to review your starter basket/).waitFor();
   } else if (width < 600) {
     await nav(page, "Portfolio");
+    await openStarter(page);
     await page.getByLabel("Basket packs").fill("2");
     await btn(page.locator(".ticket"), "Connect wallet").click();
   } else await nav(page, "wallet");
@@ -84,7 +97,7 @@ async function wallet(width, fromStarter = false) {
   }
   await dialog(page).waitFor({ state: "hidden", timeout: 65000 });
   if (width < 600 && !fromStarter) {
-    await page.locator(".value-parts").waitFor();
+    await btn(page, "Get starter basket").waitFor();
     assert.equal(await page.getByLabel("Basket packs").inputValue(), "2");
     await nav(page, "Overview");
   }
@@ -158,6 +171,8 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   await panel.locator(".receipt-title strong").filter({ hasText: /Confirmed|failed|Check confirmation/ }).waitFor({ timeout: 110000 });
   await checkUI(page, step + "-result");
   const roundedReceipt = await panel.innerText();
+  const detailsToggle = panel.locator("details:not([open]) > summary").filter({ hasText: "Transaction details" });
+  if (await detailsToggle.isVisible()) await detailsToggle.click();
   if (await full.isVisible()) await full.click();
   const result = await panel.innerText();
   assert.ok(result.includes("Confirmed"), result);
@@ -289,8 +304,9 @@ async function exitAfterFailure(owner) {
   ]) {
     if (!shares) continue;
     await nav(page, "Portfolio");
-    await page.locator('.position-row[data-symbol="' + symbol + '"]').click();
-    await btn(page, "Preview redemption").click();
+    await position(page, symbol).click();
+    await btn(page, "Redeem").click();
+    await btn(page, "Redeem for weUSD").click();
     await btn(page, "Review " + symbol + " redemption").waitFor();
     assert.equal(parseUnits(await amount(page).inputValue(), SHARES), shares);
     await btn(page, "Review " + symbol + " redemption").click();
@@ -429,6 +445,7 @@ async function starterJourney() {
   const owner = await wallet(375, true);
   const { page, address } = owner;
   await nav(page, "Portfolio");
+  await openStarter(page);
   await page.getByLabel("Basket packs").fill("2");
   await btn(page, "Get starter basket").click();
   await confirm(owner, "mint_basket_pack", { next: "Preview a mint" });
@@ -437,10 +454,11 @@ async function starterJourney() {
   await confirm(owner, "mint_shares");
   const existing = (await readBalances(address)).shares;
   assert.ok(existing > 0n);
-  await btn(page, "Mint eUSD").click();
+  await page.locator(".pf-funds").filter({ hasText: "in basket tokens" }).click();
+  await btn(dialog(page), "Mint eUSD").click();
   await page.getByLabel("You mint", { exact: true }).fill("3");
   await btn(page, "Review mint").click();
-  await confirm(owner, "mint_shares", { next: "Preview wrapping" });
+  await confirm(owner, "mint_shares", { next: "Wrap eUSD" });
   const added = (await readBalances(address)).shares - existing;
   assert.ok(added > 0n && added < existing);
   await page.locator(".wrap-prefill").waitFor();
@@ -501,12 +519,9 @@ async function guidedJourney(syncFirst = false) {
   }
   await btn(page, "Review xBASKET mint").click();
   const junior = await confirm(owner, "mint_junior", { next: "View portfolio" });
-  await page.locator('.position-row[data-symbol="xBASKET"]').click();
-  await page.locator(".redemption-quote").getByText(/≈ .* weUSD/).waitFor();
-  await page.getByText("How to return to basket tokens", { exact: true }).click();
-  await page.locator(".token-steps").getByText(/Receive ≈/).waitFor();
+  await inspectExit(page);
   await checkUI(page, "exit");
-  await btn(page, "Preview redemption").click();
+  await btn(page, "Redeem for weUSD").click();
   await page.getByLabel("You redeem", { exact: true }).waitFor();
   assert.equal(parseUnits(await amount(page).inputValue(), SHARES), junior);
   await btn(page, "Review xBASKET redemption").click();
@@ -517,11 +532,13 @@ async function guidedJourney(syncFirst = false) {
     assert.equal(balances.eusd, 0n);
     assert.equal(balances.wrapped, proceeds);
     await nav(page, "Portfolio");
-    await page.locator('.position-row[data-symbol="weUSD"]').waitFor();
+    await position(page, "weUSD").waitFor();
     assert.equal(await btn(page, "Send").count(), 0);
     await checkUI(page, "only-weUSD");
-    await page.locator('.position-row[data-symbol="weUSD"]').click();
+    await position(page, "weUSD").click();
+    await btn(page, "Unwrap weUSD").click();
     await page.getByLabel("You unwrap", { exact: true }).waitFor();
+    await btn(page, "Max").click();
     assert.equal(parseUnits(await amount(page).inputValue(), SHARES), proceeds);
     await checkUI(page, "portfolio-unwrap");
   }
@@ -529,7 +546,8 @@ async function guidedJourney(syncFirst = false) {
   await confirm(owner, "unwrap", { next: "Redeem eUSD" });
   await btn(page, "Review redemption").click();
   await confirm(owner, "redeem_shares", { next: "View portfolio" });
-  await page.locator(".value-parts").waitFor();
+  await page.locator(".pf-funds").filter({ hasText: "in basket tokens" }).waitFor();
+  assert.equal(await page.locator(".pf-entry").count(), 0);
   await checkUI(page, "back-to-basket");
   await verifyEmpty(owner, syncFirst ? 9 : 7);
   assert.deepEqual(faults, []);
@@ -541,7 +559,7 @@ async function vaultJourney() {
   const { page } = a;
   await checkUI(page, "fresh");
   await nav(page, "Portfolio");
-  await page.locator(".value-parts").waitFor();
+  await openStarter(page);
   await btn(page, "Get starter basket").click();
   // Drop only the successful HTTP acknowledgment. The single, real submission
   // must still resolve to the same hash via ordinary Testnet polling.
@@ -562,10 +580,9 @@ async function vaultJourney() {
   assert.equal(droppedHash, hashes[0]);
   console.log("Confirmed the original hash after dropping the faucet submission response.");
   assert.equal(new URL(page.url()).hash, "#portfolio");
-  await page.locator(".value-parts").waitFor();
-  const starter = await page.locator(".position-value").innerText();
-  assert.notEqual(starter, "$0.00", "unused collateral must be part of portfolio value");
   await page.locator(".mint-changes").waitFor();
+  const starter = await page.locator(".mint-changes tbody tr").filter({ hasText: "Basket tokens" }).locator("td").first().innerText();
+  assert.notEqual(starter, "$0.00", "the mint preview must show the available collateral");
   await btn(page, "Max").click();
   await amount(page).waitFor();
   assert.ok(Number(await amount(page).inputValue()) > 10);
@@ -593,9 +610,9 @@ async function vaultJourney() {
   await page.keyboard.press("Escape");
   assert.equal(await amount(page).inputValue(), "10");
   await amount(page).press("Enter");
-  await confirm(a, "mint_shares", { next: "Preview wrapping" });
+  await confirm(a, "mint_shares", { next: "Wrap eUSD" });
   assert.equal(new URL(page.url()).hash, "#portfolio");
-  await page.locator(".wrap-guide").first().waitFor();
+  await page.locator(".pf-editor .wrap-form").waitFor();
   await amount(page).fill("5");
   await checkUI(page, "portfolio-before-wrap");
   await btn(page, "Review wrap").click();
@@ -617,25 +634,29 @@ async function vaultJourney() {
     await confirm(a, token === "sUSD" ? "mint_senior" : "mint_junior");
   }
   await nav(page, "Portfolio");
-  await page.locator('[data-symbol="xBASKET"].position-row').waitFor();
-  await page.locator(".redemption-quote").getByText(/≈ .* weUSD/).waitFor();
-  await page.getByText("How to return to basket tokens", { exact: true }).click();
-  await page.locator(".token-steps").getByText(/Receive ≈/).waitFor();
-  const total = page.locator(".position-value");
+  await inspectExit(page);
+  await page.keyboard.press("Escape");
+  await page.locator(".pf-summary").waitFor();
+  await page.keyboard.press("Escape");
+  const total = page.locator(".pf-total");
   const [balances, reserve, tranches] = await Promise.all([readBalances(a.address), readProtocol(), readRisk(a.address)]);
   const { account, value: pool } = tranches;
   const junior = account.junior * pool.junior_nav_usd / pool.total_junior_shares;
   const expected = portfolioValue(balances, reserve.basket, account.senior, junior);
-  assert.equal(await total.innerText(), money(expected.total));
+  assert.equal(await total.innerText(), dollarValue(expected.positions));
+  await page.locator(".pf-funds").filter({ hasText: dollarValue(expected.collateral) }).waitFor();
   assert.ok([balances.eusd, balances.wrapped, account.senior, account.junior].every(n => n > 0n));
   await checkUI(page, "all-positions");
   await page.setViewportSize({ width: 375, height: 812 });
   await checkUI(page, "all-positions-mobile");
   for (const name of ["eUSD", "weUSD", "sUSD", "xBASKET"]) {
-    await page.locator('.position-row[data-symbol="' + name + '"]').click();
-    await page.locator(".portfolio-task h2").first().filter({ hasText: name }).waitFor();
+    await position(page, name).click();
+    await page.locator(".pf-summary h2").filter({ hasText: name }).waitFor();
     await checkUI(page, "position-" + name);
-    if (name === "xBASKET") await btn(page, "Preview redemption").click();
+    if (name === "xBASKET") {
+      await btn(page, "Redeem").click();
+      await btn(page, "Redeem for weUSD").click();
+    }
     else await page.keyboard.press("Escape");
   }
   await page.locator(".risk.ordering .ticket").waitFor();

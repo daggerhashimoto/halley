@@ -1,0 +1,74 @@
+.pf-performance, .pf-report { container-type: inline-size; }
+.pf-chart { color: var(--ink2); }
+.pf-chart[data-direction=gain] { color: #a6e7cd; }
+.pf-chart[data-direction=loss] { color: #ffc2b2; }
+.pf-check, .pf-change, .pf-chart-head, .pf-ranges, .pf-dates { display: flex; align-items: center; gap: 6px; }
+.pf-chart-head, .pf-dates { justify-content: space-between; }
+.pf-chart-head { min-height: 44px; flex-wrap: wrap; }
+.pf-check { color: var(--ink3); font: 470 15px/1.4 var(--body); min-height: 44px; }
+.pf-change { color: inherit; gap: 7px; min-height: 44px; }
+.pf-change svg { color: var(--ink3); flex: none; }
+button.pf-check:hover, .pf-change:hover svg { color: var(--accent); }
+.pf-return {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .31em;
+  font: 505 clamp(15px, 4.55cqw, 20px)/1.25 var(--body); letter-spacing: -.019em;
+}
+.pf-return b { font-weight: 610; overflow-wrap: anywhere; }
+.pf-return span { font-size: .96em; }
+.pf-ranges { gap: 0; margin-left: auto; }
+.pf-ranges button {
+  color: var(--ink3); font-size: 14px; font-weight: 525; min-height: 44px; padding-inline: 12px;
+  min-width: 44px; position: relative;
+}
+.pf-ranges button[aria-pressed=true] { color: var(--accent); }
+.pf-ranges button[aria-pressed=true]::before {
+  content: ""; position: absolute; inset: 5px 2px; border-radius: 8px; pointer-events: none;
+  background: #eac48c17; box-shadow: inset 0 0 0 1px #eac48c55;
+}
+.pf-ranges button:hover { color: var(--ink); }
+.pf-plot { display: block; position: relative; isolation: isolate; height: clamp(78px, 21cqw, 120px); margin-top: 5px; }
+.pf-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pf-plot i {
+  position: absolute; display: block; transform: translate(-50%, -50%); width: 7px; height: 7px;
+  background: currentColor; border-radius: 50%; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 13%, transparent);
+  pointer-events: none;
+}
+.pf-plot input[type=range] {
+  appearance: none; position: absolute; inset: 0; height: 100%; width: 100%; touch-action: pan-y;
+  opacity: 0; border: 0; margin: 0; cursor: crosshair;
+}
+.pf-plot:has(:focus-visible) { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.pf-marker { position: absolute; inset-block: 0; width: 1px; background: #e8ecf990; pointer-events: none; }
+.pf-readout {
+  position: absolute; z-index: 2; padding: 5px 9px; top: 0; pointer-events: none; transform: translateX(-50%);
+  width: max-content; max-width: 210px; overflow-wrap: anywhere; background: #101a2e;
+  box-shadow: 0 0 0 1px #d7e3ff4d, 0 4px 11px #04081195; color: var(--ink); font: 510 13px/1.35 var(--body); border-radius: 6px;
+}
+.pf-dates { font-size: 13px; color: var(--ink3); padding: 7px 0 5px; }
+.pf-dates span:last-child { text-align: right; }
+.pf-dates span:nth-last-child(2):not(:first-child) { text-align: center; font-size: 12px; color: var(--ink2); }
+.pf-report .pf-chart-head { margin-top: 12px; }
+.pf-report .pf-return { font-size: clamp(17px, 5.2cqw, 23px); }
+.pf-report .pf-plot { height: clamp(98px, 30cqw, 136px); }
+.pf-math { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.pf-math .pair { min-height: 35px; gap: 15px; color: var(--ink2); font-size: 16px; margin: 0; }
+.pf-math .pair b { font: 540 17px/1.3 var(--body); color: var(--ink); }
+.pf-math .pair:last-child { border-top: 1px solid var(--rule); padding-top: 13px; margin-top: 10px; color: var(--ink); }
+.pf-math .pair:last-child b { color: #ffe2ac; font: 520 27px/1 var(--face); }
+.pf-report p { font: 450 15px/1.45 var(--body); text-wrap: pretty; color: var(--ink2); margin-top: 12px; }
+.pf-report .more p { margin-top: 6px; font-size: 14px; }
+@container (max-width: 339px) {
+  .pf-ranges button { padding-inline: 6px; font-size: 13px; }
+  .pf-report .pf-return { font-size: 16px; }
+  .pf-change { gap: 4px; }
+  .pf-return { font-size: 14px; }
+}
+@media (max-height: 850px) {
+  .pf-performance .pf-plot { height: clamp(65px, 19cqw, 90px); }
+}
+@media (max-width: 490px) {
+  .pf-performance .pf-plot { height: 66px; margin-top: 0; }
+  .pf-dates { padding-block: 4px 7px; }
+  .pf-math .pair { font-size: 15px; }
+  .pf-math .pair b { font-size: 16px; }
+}

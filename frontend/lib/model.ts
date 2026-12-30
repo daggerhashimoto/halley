@@ -123,6 +123,10 @@ export type Receipt = {
   outcome?: Outcome | (typeof epochs)[number];
   ledger?: number;
   returned?: string[];
+  // Signed input in the method's own units. The USDC route debits shares
+  // for eUSD and sUSD. A nominal amount comes only from the transfer event.
+  input?: string;
+  nominal?: string;
   // These are amounts recorded at execution. Today's balances may have rebased.
   minted?: string;
   mintedShares?: string;

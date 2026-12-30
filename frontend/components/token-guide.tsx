@@ -2,7 +2,6 @@ import { useState } from "react";
 import { symbols, type Balances } from "@/lib/model";
 import type { Position } from "@/lib/risk";
 import { SHARES, quantity } from "@/lib/units";
-import { BackgroundBeams } from "@/velorum/components/ui/constellation";
 import { Coin, Icon, Panel, Primary } from "./ui";
 
 export type Holding = "eUSD" | "weUSD" | Position;
@@ -13,37 +12,6 @@ export const positionLabels: Record<Holding, string> = {
   sUSD: "First claim on the pool",
   xBASKET: "Bigger price swings",
 };
-
-export function BasketGuide({ details }: { details: () => void }) {
-  const [active, setActive] = useState<number | null>(null);
-  return <section className="basket-guide">
-    <h2>How minting works</h2>
-    <div className="token-merge">
-      <div onPointerLeave={() => setActive(null)}>
-        {symbols.map((sym, i) => <button key={sym} onClick={details}
-          onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}>
-          <Coin symbol={sym} size={36} />{sym}
-        </button>)}
-      </div>
-      <BackgroundBeams enabled trigger="basket" active={active} reverse={false} />
-      <strong>eUSD</strong>
-    </div>
-    <p>Deposit some of each token to mint eUSD. Redeem it for your share of every token.</p>
-    <button className="link detail-link" onClick={details}>View basket details <Icon name="right" /></button>
-  </section>;
-}
-
-export function WrapGuide() {
-  return <section className="wrap-guide">
-    <h2>What does wrapping change?</h2>
-    <div>
-      <span><Coin symbol="eUSD" size={115} /><strong>eUSD</strong>Quantity changes</span>
-      <Icon name="exchange" size={40} />
-      <span><Coin symbol="weUSD" size={115} /><strong>weUSD</strong>Price changes</span>
-    </div>
-    <p>Both follow the same basket.</p>
-  </section>;
-}
 
 function MapNode({ symbol, held }: { symbol: Holding; held?: boolean }) {
   return <div className="map-node">
@@ -62,43 +30,50 @@ export function MapLink({ balances, positions, compare, compact = false }: {
     <button className="link map-link" onClick={() => setOpen(true)}>
       <Icon name="layers" size={17} /> {compact ? "Token map" : "How the tokens connect"}
     </button>
-    {open && <Panel title="How the tokens connect" close={() => setOpen(false)}>
-      <div className="token-map">
-        <p>You can stop at any step.</p>
-        <div className="route-map">
-          <div className="map-node">
-            <div className="map-basket">{symbols.map(sym => <Coin key={sym} symbol={sym} size={47} />)}</div>
-            <div><strong>Basket tokens</strong><span>{symbols.length} assets</span>
-              {balances?.collateral.every(n => n > 0n) && <small><Icon name="check" size={15} /> In your wallet</small>}
-            </div>
-          </div>
-          <div className="map-arrow">Mint<Icon name="arrow" /></div>
-          <MapNode symbol="eUSD" held={!!balances?.shares} />
-          <div className="map-arrow">Wrap<Icon name="arrow" /></div>
-          <MapNode symbol="weUSD" held={!!balances?.wrapped} />
-          <svg className="map-fork" viewBox="0 0 130 200" fill="none" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 100C70 100 60 5 127 5m-7 -4 7 4-7 4 M0 100C70 100 60 195 127 195m-7 -4 7 4-7 4"
-              stroke="currentColor" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <div className="map-options">
-            <span className="map-caption">Optional risk split</span>
-            <MapNode symbol="sUSD" held={!!positions?.shares} />
-            <em>or</em>
-            <MapNode symbol="xBASKET" held={!!positions?.junior} />
+    {open && <TokenMap balances={balances} positions={positions} compare={compare} close={() => setOpen(false)} />}
+  </>;
+}
+
+export function TokenMap({ balances, positions, compare, close }: {
+  balances: Balances | null; positions?: { shares: bigint; junior: bigint } | null;
+  compare: () => void; close: () => void;
+}) {
+  return <Panel title="How the tokens connect" close={close}>
+    <div className="token-map">
+      <p>You can stop at any step.</p>
+      <div className="route-map">
+        <div className="map-node">
+          <div className="map-basket">{symbols.map(sym => <Coin key={sym} symbol={sym} size={47} />)}</div>
+          <div><strong>Basket tokens</strong><span>{symbols.length} assets</span>
+            {balances?.collateral.every(n => n > 0n) && <small><Icon name="check" size={15} /> In your wallet</small>}
           </div>
         </div>
-        <div className="map-decision">
-          <p><strong>Risk split is optional.</strong> Use weUSD to enter one position at a time.</p>
-          <Primary onClick={() => { setOpen(false); compare(); }}>Compare risks <Icon name="arrow" /></Primary>
+        <div className="map-arrow">Mint<Icon name="arrow" /></div>
+        <MapNode symbol="eUSD" held={!!balances?.shares} />
+        <div className="map-arrow">Wrap<Icon name="arrow" /></div>
+        <MapNode symbol="weUSD" held={!!balances?.wrapped} />
+        <svg className="map-fork" viewBox="0 0 130 200" fill="none" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 100C70 100 60 5 127 5m-7 -4 7 4-7 4 M0 100C70 100 60 195 127 195m-7 -4 7 4-7 4"
+            stroke="currentColor" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="map-options">
+          <span className="map-caption">Optional risk split</span>
+          <MapNode symbol="sUSD" held={!!positions?.shares} />
+          <em>or</em>
+          <MapNode symbol="xBASKET" held={!!positions?.junior} />
         </div>
       </div>
-    </Panel>}
-  </>;
+      <div className="map-decision">
+        <p><strong>Risk split is optional.</strong> Use weUSD to enter one position at a time.</p>
+        <Primary onClick={() => { close(); compare(); }}>Compare risks <Icon name="arrow" /></Primary>
+      </div>
+    </div>
+  </Panel>;
 }
 
 export function ExitPath({ token, amount }: { token: Position; amount?: bigint }) {
   return <>
-    <p>You can stop after any step.</p>
+    <p>Here’s the route for your full {token} balance. You can stop after any step.</p>
     <ol className="token-steps">
       <li><i>1</i><div><strong>Redeem {token}</strong>
         <span aria-live="polite">Receive {amount ? "≈ " + quantity(amount, SHARES) + " " : ""}weUSD</span>

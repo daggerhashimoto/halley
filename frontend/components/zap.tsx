@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { symbols, zapper, zapTargets, type TradeContext, type ZapTarget } from "@/lib/model";
 import type { ZapInQuote, ZapOutQuote } from "@/lib/zapper";
+import type { TrancheState } from "@/lib/read";
 import { assetsFor, formatUnits as fmt, parseUnits, quantity, SHARES, sharesFor, USD } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
 import { Pair } from "./instruments";
@@ -30,13 +31,14 @@ function targetDecimals(target: ZapTarget) {
   return target === "eUSD" ? USD : SHARES;
 }
 
-export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet }: {
+export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet, position }: {
   context: TradeContext;
   mint: boolean;
   payWith?: ReactNode;
   faucet: () => void;
   draft: ZapDraft;
   setDraft: (next: ZapDraft) => void;
+  position?: { token: ZapTarget; balance?: bigint; pool?: TrancheState };
 }) {
   const { wallet, balances, vault, review } = context;
   const slippageGroupId = useId();
@@ -44,21 +46,21 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
   const [quoteIn, setQuoteIn] = useState<{ key: string; quote?: ZapInQuote; error?: string }>();
   const [quoteOut, setQuoteOut] = useState<{ key: string; quote?: ZapOutQuote; error?: string }>();
 
-  const risk = useRisk(context, !isIn && !!wallet);
+  const risk = useRisk(context, !isIn && !!wallet && !position);
   const holdings = !isIn && wallet ? {
     eUSD: balances?.eusd, weUSD: balances?.wrapped,
     sUSD: risk.state?.account?.shares, xBASKET: risk.state?.account?.junior,
   } : undefined;
   // Prefer a position the wallet owns until the user chooses a token or enters an amount.
   const owned = zapTargets.find(token => (holdings?.[token] ?? 0n) > 0n);
-  const target = draft.target ?? owned ?? "eUSD";
+  const target = position?.token ?? draft.target ?? owned ?? "eUSD";
   const needsRisk = target === "sUSD" || target === "xBASKET";
   const inputDecimals = isIn ? USD : targetDecimals(target);
   const parsed = parseUnits(draft.input, inputDecimals);
-  const available = isIn ? balances?.usdc : holdings?.[target];
+  const available = isIn ? balances?.usdc : position ? position.balance : holdings?.[target];
   const waitingForBalance = !!wallet && available === undefined;
   const emptyUsdc = isIn && !!wallet && balances?.usdc === 0n && !vault.mintPaused;
-  const emptyWallet = holdings && zapTargets.every(token => holdings[token] === 0n);
+  const emptyWallet = !position && holdings && zapTargets.every(token => holdings[token] === 0n);
 
   // On Zap Out for eUSD, convert friendly 7-dec eUSD input into exact eUSD shares.
   const outAmountIn = !isIn && parsed && parsed > 0n
@@ -131,6 +133,9 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
       : "";
 
   const perLegUsdc = isIn ? activeIn?.quote?.usdcPerLeg : activeOut?.quote?.usdcPerLeg;
+  const seniorShares = isIn ? activeIn?.quote?.targetOut : localError ? undefined : parsed;
+  const seniorValue = position?.pool && target === "sUSD" && seniorShares
+    ? seniorShares * position.pool.eff_senior_nav_usd / position.pool.total_senior_shares : undefined;
 
   function submitZap() {
     if (!wallet || !balances || emptyUsdc || waitingForBalance || context.busy || localError) return;
@@ -179,7 +184,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
     }
   }
 
-  const picker = <VaultPositions mint={isIn} target={target} holdings={holdings}
+  const picker = !position && <VaultPositions mint={isIn} target={target} holdings={holdings}
     balancesFailed={!!context.loadError} riskFailed={risk.failed}
     onChange={token => setDraft({ ...draft, target: token, input: isIn ? draft.input : "" })} />;
   return <form className="zap-form" data-direction={isIn ? "mint" : "redeem"} onSubmit={e => { e.preventDefault(); submitZap(); }}>
@@ -189,6 +194,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
         Couldn’t load your sUSD and xBASKET balances. <button type="button" className="link" onClick={risk.retry}>Retry</button>
       </p>}
       <AmountField
+        presets={!!position}
         label={isIn ? "Pay up to" : "You redeem"}
         unit={isIn ? "USDC" : targetUnitLabel(target)}
         unitControl={payWith}
@@ -208,6 +214,9 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
         </strong>
       </div>
 
+      {!!seniorShares && seniorValue !== undefined && <p className="help pf-share-value" aria-live="polite">
+        {quantity(seniorShares, SHARES)} shares ≈ {quantity(seniorValue)} sUSD at today’s rate
+      </p>}
       <details className="more zap-details">
         <summary>Route and slippage ({(draft.slippageBps / 100).toFixed(draft.slippageBps % 100 === 0 ? 0 : 1)}%)</summary>
         <div className="slippage-row" role="radiogroup" aria-label="Slippage tolerance" id={slippageGroupId}>
@@ -275,8 +284,9 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet 
 
       {emptyUsdc ? (
         <>
-          <p className="help">Request USDC to get started, or choose Basket to deposit the four tokens you hold.</p>
-          <Primary onClick={faucet}><Icon name="faucet" />Request 1,000 USDC</Primary>
+          <p className="help">{position ? "Request USDC to mint " + target + "." :
+            "Request USDC to get started, or choose Basket to deposit the four tokens you hold."}</p>
+          <Primary disabled={!!context.loadError} onClick={faucet}><Icon name="faucet" />Request 1,000 USDC</Primary>
         </>
       ) : emptyWallet ? (
         <p className="help" role="status">You have no positions to redeem yet. Mint a token to get started.</p>

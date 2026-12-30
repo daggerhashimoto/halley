@@ -357,6 +357,14 @@ test("receipt details use only successful events for this wallet and the expecte
     { minted: "98" });
   assert.deepEqual(details("unwrap", [event(vault, "transfer", [recipient, user], integer(3n)),
     event(vault, "transfer", [weUsd, user], integer(37n))]), { unwrapped: "37" });
+  const transfer = (contract, from, to, ok = true) => event(contract, "transfer_shares", [from, to],
+    nativeToScVal({ shares: integer(amount), amount: integer(123n) }), ok);
+  const unrelated = [transfer(weUsd, zapper.contract, user), transfer(vault, user, zapper.contract),
+    transfer(vault, zapper.contract, recipient), transfer(vault, zapper.contract, user, false)];
+  assert.deepEqual(details("zap_in", unrelated), {});
+  assert.deepEqual(details("zap_in", [...unrelated, transfer(vault, zapper.contract, user)]), { nominal: "123" });
+  assert.deepEqual(details("zap_out", [transfer(riskSplit.trancheVault, user, zapper.contract)]), { nominal: "123" });
+  assert.deepEqual(details("redeem_all", [event(vault, "burn", [user], integer(11n))]), { nominal: "11" });
   const deliveries = symbols.map(sym => event(tokens[sym], "transfer", [vault, user], integer(1n)));
   assert.deepEqual(details("redeem_shares", deliveries), { claimsCreated: [] });
   assert.deepEqual(details("redeem_all", deliveries.slice(1)), {});

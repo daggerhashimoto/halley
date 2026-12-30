@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { assets, priceActions, symbols, type FollowUp, type Receipt } from "@/lib/model";
 import { formatUnits, quantity, SHARES, shortId, USD } from "@/lib/units";
 import { epochExplanation } from "@/lib/risk";
-import { Star } from "@/velorum/marks";
-import { Archive, ReceiptStars, Watermark, Starfield } from "@/velorum/components/ui/stock";
+import { groupActivity, inputLabel, recordLabel } from "@/lib/activity";
+import { Archive } from "@/velorum/components/ui/stock";
+import { PositionSeal } from "./vault-positions";
 import { Coin, ExplorerLink, Icon, Panel, Primary } from "./ui";
 import { Pair, PrecisionToggle } from "./instruments";
 import type { Elastic } from "./use-elastic";
@@ -44,22 +45,6 @@ function Mark({ phase }: Pick<Receipt, "phase">) {
   </span>;
 }
 
-function Seal({ item }: { item: Receipt }) {
-  const { method, phase } = item;
-  const basket = method === "mint_basket_pack" || ["redeem_shares", "redeem_amount", "redeem_all"].includes(method);
-  const token = method === "zap_out" || method === "faucet_usdc" ? "USDC" :
-    item.token ?? (method === "mint_senior" ? "sUSD" : method === "mint_junior" ? "xBASKET" :
-    ["wrap_amount", "wrap_shares", "redeem_junior", "redeem_senior"].includes(method) ? "weUSD" : "eUSD");
-  return <div className="seal" aria-hidden="true">
-    {phase === "Confirmed" && <ReceiptStars />}
-    <Watermark />
-    <Starfield />
-    <div className="circles"><Star size={11} /><Star size={8} /><Star size={10} /></div>
-    {basket ? <span className="basket-seal"><Icon name="basket" size={40} /></span> : <Coin symbol={token} size={76} />}
-    <span className={"stamped " + phase}><Mark phase={phase} /></span>
-  </div>;
-}
-
 function Result({ item, exact }: { item: Receipt; exact: boolean }) {
   const fmt = exact ? formatUnits : quantity;
   const { method, returned, outcome } = item;
@@ -74,43 +59,62 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
   if (priceActions.includes(method)) {
     return <p className="help">The shared price feed changed. Check the sync preview to see how this could affect balances.</p>;
   }
+  const input = inputLabel(item, exact);
   if (method === "faucet_usdc") {
-    return <p className="help">You received 1,000 USDC. You can now mint eUSD, weUSD, sUSD or xBASKET.</p>;
+    return <p className="help">You can use your USDC to mint eUSD, weUSD, sUSD or xBASKET.</p>;
   }
-  if ((method === "zap_in" || method === "zap_out") && item.zap) {
+  if (item.zap) {
     const z = item.zap;
     const isIn = z.kind === "in";
-    const unit = item.token === "sUSD" ? "sUSD shares" : item.token === "eUSD" ? "eUSD shares" : (item.token ?? "eUSD shares");
+    const shares = item.token === "sUSD" || item.token === "eUSD";
+    const unit = (item.token ?? "") + (shares ? " shares" : "");
     return <>
-      {isIn && z.targetOut && <Pair label="Received">{fmt(BigInt(z.targetOut), SHARES)} {unit}</Pair>}
+      {!isIn && input && <Pair label="You redeemed">{input}</Pair>}
       <Pair label={isIn ? "USDC spent" : "USDC received"}>{fmt(BigInt(z.usdc), USD)} USDC</Pair>
-      {isIn && z.refunded && BigInt(z.refunded) > 0n && <Pair label="Unused USDC refunded">{fmt(BigInt(z.refunded), USD)} USDC</Pair>}
-      {z.perLeg.length === symbols.length && <div className="result-basket">
-        <h3>{isIn ? "How your USDC was spent" : "Where your USDC came from"}</h3>
+      {isIn && z.refunded && BigInt(z.refunded) > 0n &&
+        <Pair label="Unused USDC returned">{fmt(BigInt(z.refunded), USD)} USDC</Pair>}
+      {shares && item.nominal && <Pair label={isIn ? "At mint" : "At redemption"}>
+        {fmt(BigInt(item.nominal))} {item.token}
+      </Pair>}
+      {isIn && z.targetOut && <Pair label={shares ? "Shares minted" : "You received"}>
+        {fmt(BigInt(z.targetOut), SHARES)} {unit}
+      </Pair>}
+      {isIn && shares && <p className="help">This receipt records shares. The amount of {item.token} each share represents can change over time.</p>}
+      {z.perLeg.length === symbols.length && <details className="receipt-fold">
+        <summary>{isIn ? "How your USDC was spent" : "Where your USDC came from"}<Icon name="down" size={16} /></summary>
         {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
           {fmt(BigInt(z.perLeg[i]), USD)} USDC
         </Pair>)}
-      </div>}
+      </details>}
     </>;
   }
   const starter = method === "mint_basket_pack";
   if (!returned) return starter ? <p className="help">Open Portfolio to see your basket tokens. Minting eUSD is a separate step.</p> : null;
   if (returned.length === symbols.length) {
     const mint = method === "mint_shares";
+    function basket(setAside: boolean) {
+      return symbols.map((s, i) => !!item.claimsCreated?.includes(s) === setAside &&
+        <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
+          {fmt(BigInt(returned![i]), assets[s].decimals)}
+        </Pair>);
+    }
+    const claimCount = item.claimsCreated?.length ?? 0;
     return <>
       {mint && item.minted && <Pair label="Received">{fmt(BigInt(item.minted))} eUSD</Pair>}
       {mint && item.mintedShares && <Pair label="Shares minted">{fmt(BigInt(item.mintedShares), SHARES)}</Pair>}
       <div className="result-basket">
-        <h3>{starter ? "Added to your wallet" : mint ? "Deposited" :
-          item.claimsCreated?.length === 0 ? "Received in your wallet" : "Redeemed"}</h3>
-        {symbols.map((s, i) => <Pair key={s} label={<span className="token-name"><Coin symbol={s} size={22} />{s}</span>}>
-          {fmt(BigInt(returned[i]), assets[s].decimals)}
-          {item.claimsCreated?.includes(s) && <small className="claim-created">Set aside to claim</small>}
-        </Pair>)}
+        {claimCount < symbols.length && <>
+          <h3>{starter ? "Added to your wallet" : mint ? "Deposited" : item.claimsCreated ? "Delivered to your wallet" : "Redeemed"}</h3>
+          {basket(false)}
+        </>}
+        {claimCount > 0 && <>
+          <h3 className="claim-created">Set aside at redemption</h3>
+          {basket(true)}
+        </>}
       </div>
       {starter && <p className="help">Your basket is ready to mint eUSD.</p>}
-      {item.claimsCreated?.length ? <p className="warning">The vault set aside {item.claimsCreated.join(item.claimsCreated.length === 2 ? " and " : ", ")} because delivery failed. Any remaining claims appear in Portfolio.</p> :
-        !starter && !mint && !item.claimsCreated && <p className="help">Check Portfolio for delivery details and any unclaimed tokens.</p>}
+      {!starter && !mint && !item.claimsCreated &&
+        <p className="help">Check Portfolio for delivery details and any unclaimed tokens.</p>}
     </>;
   }
   const unit = method === "mint_senior" ? "sUSD shares" : method === "mint_junior" ? "xBASKET" :
@@ -121,6 +125,8 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
   const claimDecimals = method === "claim" && item.token && item.token in assets
     ? assets[item.token as keyof typeof assets].decimals : SHARES;
   return unit && <>
+    {input && <Pair label={method === "unwrap" ? "You unwrapped" : method === "wrap_amount" || method === "wrap_shares" ?
+      "You wrapped" : method === "redeem_senior" || method === "redeem_junior" ? "You redeemed" : "You used"}>{input}</Pair>}
     {seniorMint && <Pair label="Received">{fmt(BigInt(seniorMint))} sUSD</Pair>}
     {unwrapped && <Pair label="Received">{fmt(BigInt(unwrapped))} eUSD</Pair>}
     <Pair label={method === "claim" ? "Claimed" : seniorMint ? "Shares minted" : unwrapped ? "Shares returned" : "Received"}>
@@ -137,15 +143,23 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
   const canceled = phase === "Canceled";
   const pending = !["Failed", "Confirmed", "Unresolved", "Canceled"].includes(phase);
   const done = phase === "Confirmed";
-  const tone = pending || canceled ? "" : done && !item.claimsCreated?.length ? "good" : "warning";
+  const claims = done && !!item.claimsCreated?.length;
+  const available = claims && item.claimsCreated!.some(s => app.balances?.claims[symbols.indexOf(s)]);
   const date = new Date(item.time);
-  return <Panel title="Transaction receipt" close={close}>
+  const { token, title } = recordLabel(item);
+  const follow = done && next && <Primary disabled={app.busy} onClick={next.go}>
+    {app.busy ? "Refreshing balances…" : next.label} <Icon name="arrow" />
+  </Primary>;
+  return <Panel title="Transaction receipt" close={close} back={back ? { label: "Activity", go: back } : undefined}>
     <section className="receipt">
-      {!canceled && <Seal item={item} />}
-      <div role="status" className="receipt-title">
-        <strong className={tone}>{receiptStatus(item)}</strong>
-        <p>{item.label}</p>
-        {ledger && <small><LocalTime date={date} detailed /></small>}
+      <div className="receipt-title vault-positions" data-position={token} role="status">
+        {done && token && <PositionSeal token={token} />}
+        <strong className={pending || canceled ? "" : done ? "good" : "warning"}>
+          {done ? <Icon name="check" size={17} /> : <Mark phase={phase} />}
+          {available ? "Confirmed · Claim available" : claims ? "Confirmed" : receiptStatus(item)}
+        </strong>
+        <h3>{title}</h3>
+        <LocalTime date={date} />
       </div>
       {phase === "Signing" && app.wallet?.kind === "freighter" && <p className="help">
         Open Varial to review and sign.{item.method === "mint_basket_pack" &&
@@ -153,19 +167,25 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
       </p>}
       {error && <p className={canceled ? "help" : "field-error"} role={canceled ? "status" : "alert"}>{error}</p>}
       {phase === "Unresolved" && !error && <p className="help">We couldn’t verify the result yet. Check this transaction before trying again.</p>}
+      {claims && <div className="receipt-claim">
+        <p>Your redemption went through. The vault set aside the {new Intl.ListFormat("en").format(item.claimsCreated!)} it couldn’t deliver.</p>
+        {app.balances && !available && !app.busy && <p>There are no outstanding claims for these tokens.</p>}
+        {follow}
+      </div>}
       {done && <Result item={item} exact={exact} />}
-      {done && (item.returned?.length || item.zap) ? <PrecisionToggle exact={exact} setExact={setExact} /> : null}
       {recipient && <Pair label="Recipient"><span className="destination">{recipient}</span></Pair>}
-      <Pair label="Stellar Testnet">{ledger ? "Ledger " + ledger.toLocaleString("en-US") : <LocalTime date={date} />}</Pair>
-      {hash && <Pair label="Transaction"><ExplorerLink id={hash} type="tx"><span>{shortId(hash)} <span className="explorer-name">· Stellar Expert</span></span></ExplorerLink></Pair>}
+      {(hash || ledger) && <details className="receipt-fold" open={done ? undefined : true}>
+        <summary>Transaction details <Icon name="down" size={16} /></summary>
+        <Pair label="Stellar Testnet">{ledger ? "Ledger " + ledger.toLocaleString("en-US") : <LocalTime date={date} detailed />}</Pair>
+        {hash && <Pair label="Transaction"><ExplorerLink id={hash} type="tx"><span>{shortId(hash)} <span className="explorer-name">· Stellar Expert</span></span></ExplorerLink></Pair>}
+        {done && (item.returned?.length || item.zap) ? <PrecisionToggle exact={exact} setExact={setExact} /> : null}
+      </details>}
       {phase === "Unresolved" && <Primary disabled={app.busy} onClick={() => app.recheck(item)}>
         {app.busy ? "Checking…" : "Check again"}
       </Primary>}
-      {done && next && <Primary disabled={app.busy} onClick={next.go}>
-        {app.busy ? "Refreshing balances…" : next.label} <Icon name="arrow" />
-      </Primary>}
-      <button className="secondary large" onClick={back || close}>
-        {back ? "Back to activity" : pending ? "Minimize" : phase === "Unresolved" ? "Check later in Activity" :
+      {!claims && follow}
+      <button className="secondary large" onClick={close}>
+        {pending ? "Minimize" : phase === "Unresolved" ? "Check later in Activity" :
           canceled || phase === "Failed" ? "Return to app" : "Done"}
       </button>
     </section>
@@ -197,21 +217,33 @@ export function Activity({ app, close, show, showWallet, returnTo }: {
   return <Panel title="Activity" close={close}>
     {!history.length ? <div className="empty">
       <Archive />
-      <h3>No activity yet</h3>
-      <p>{app.wallet ? "Your Testnet receipts will appear here after you submit a transaction from this browser." :
-        "Connect a wallet to see its Testnet receipts from this browser."}</p>
+      <h3>No activity in this browser</h3>
+      <p>{app.wallet ? "Transactions you submit here will appear in Activity for this wallet." :
+        "Connect a wallet to see its transactions from this browser."}</p>
       {!app.wallet && <Primary onClick={() => showWallet()}>Connect wallet <Icon name="wallet" /></Primary>}
-    </div> : <>
-      <p className="help intro">This browser keeps your last 30 Testnet transactions for this wallet.</p>
-      {history.map(item => {
-        const date = new Date(item.time);
-        return <button className="history-item" key={item.hash || item.time}
-          ref={item.time === returnTo?.time ? lastViewed : undefined} aria-haspopup="dialog" onClick={() => show(item)}>
-          <Mark phase={item.phase} />
-          <span>{item.label}<small><span>{receiptStatus(item)}</span><LocalTime date={date} /></small></span>
-          <Icon name="right" />
-        </button>;
-      })}
-    </>}
+    </div> : <div className="activity-log">
+      <p>This browser saves the last 30 transactions for this wallet.</p>
+      {groupActivity(history).map(([day, records]) => <section key={day}>
+        <h3>{day}</h3>
+        {records.map(item => {
+          const date = new Date(item.time);
+          const { title, subtitle, token } = recordLabel(item);
+          const confirmed = item.phase === "Confirmed";
+          return <button className="history-item" key={item.hash || item.time}
+            ref={item.time === returnTo?.time ? lastViewed : undefined} aria-haspopup="dialog" onClick={() => show(item)}>
+            {confirmed && token ? <Coin symbol={token} size={29} /> : <Mark phase={item.phase} />}
+            <span className="record-label">{title}
+              {(!confirmed || subtitle) && <small className={confirmed ? "" : "warning"}>
+                {confirmed ? subtitle : receiptStatus(item)}
+              </small>}
+            </span>
+            <time dateTime={date.toISOString()} title={date.toLocaleString()}>
+              {date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
+            </time>
+            <Icon name="right" size={16} />
+          </button>;
+        })}
+      </section>)}
+    </div>}
   </Panel>;
 }

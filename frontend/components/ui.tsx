@@ -56,8 +56,8 @@ export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weU
   return <Token symbol={symbol} size={size} />;
 }
 
-export function Ticket({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="ticket" aria-label={title}>
+export function Ticket({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
+  return <section className={className ? "ticket " + className : "ticket"} aria-label={title}>
     <NoiseBackground />
     <GlowingEffect />
     {children}
@@ -80,7 +80,9 @@ export function Status({ value }: { value: Protocol["status"] }) {
   </span>;
 }
 
-export function Panel({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Panel({ title, children, close, back }: {
+  title: string; children: ReactNode; close: () => void; back?: { label: string; go: () => void };
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -96,7 +98,10 @@ export function Panel({ title, children, close }: { title: string; children: Rea
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target === dialog.current) close(); }}>
     <div className="panel">
-      <div className="section-title"><h2 id={heading}>{title}</h2>
+      <div className="section-title"><h2 id={heading} className={back ? "sr-only" : undefined}>{title}</h2>
+        {back && <button className="link panel-back" aria-label={"Back to " + back.label.toLowerCase()} onClick={back.go}>
+          <Icon name="arrow" />{back.label}
+        </button>}
         <button type="button" className="icon-button" onClick={close} aria-label="Close"><Icon name="close" size={21} /></button>
       </div>
       {children}

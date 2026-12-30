@@ -87,7 +87,7 @@ try {
             errors.push("small target " + (control.getAttribute("aria-label") || control.textContent).trim().slice(0, 30) + " " + width + "×" + height);
           }
         }
-        for (const element of scope.querySelectorAll("button, h1, h2, select, input, .pair, .position-row, table")) {
+        for (const element of scope.querySelectorAll("button, h1, h2, select, input, .pair, .pf-position-value, .pf-total, table")) {
           const rect = element.getBoundingClientRect();
           if (!rect.width || !rect.height || getComputedStyle(element).visibility === "hidden") continue;
           if (rect.left < -1 || rect.right > innerWidth + 1) errors.push(element.outerHTML.slice(0, 100));
@@ -426,7 +426,7 @@ try {
   await escape();
   assert.ok(await walletTrigger.evaluate(el => el === document.activeElement));
   await open("activity");
-  await modal.getByText("No activity yet").waitFor();
+  await modal.getByText("No activity in this browser").waitFor();
   await escape();
   await open("about");
   await modal.getByText("How eUSD works").waitFor();
@@ -603,6 +603,13 @@ try {
   }
 
   await open("Portfolio");
+  await item(".pf-welcome").waitFor();
+  await fit("disconnected portfolio");
+  await button("Explore the vault").click();
+  assert.equal(await item(".pf-choices b").count(), 4);
+  assert.deepEqual(await item(".pf-choices strong").allInnerTexts(), ["55%", "25%", "12%", "8%"]);
+  await fit("explore the vault");
+  await button("Get basket tokens").click();
   const packs = page.getByLabel("Basket packs");
   await packs.fill("0");
   await item(".field-error").waitFor();
@@ -616,11 +623,11 @@ try {
   assert.equal(await packs.inputValue(), "1000");
   await packs.fill("1000");
   assert.ok(await button("Add pack").isDisabled());
-  await fit("portfolio", true);
+  await fit("portfolio starter packs");
   // A receipt can appear with the pointer on the new action's bottom pixel.
   // A moving hover target oscillates indefinitely when motion is reduced.
   await page.setViewportSize({ width: 390, height: 884 });
-  for (const selector of [".portfolio-task .primary", "header .wallet"]) {
+  for (const selector of [".pf-editor .primary", "header .wallet"]) {
     const action = item(selector);
     await action.scrollIntoViewIfNeeded();
     const box = await action.boundingBox();
@@ -640,6 +647,8 @@ try {
   }
   await page.mouse.move(1, 1);
   await page.setViewportSize({ width: 1366, height: 800 });
+  await button("Back to portfolio").click();
+  await button("Explore the vault").click();
   await button("How the tokens connect").click();
   await modal.getByText("Bigger price swings").waitFor();
   const protocolLogos = ["eUSD", "weUSD", "sUSD", "xBASKET"].map(symbol => "/tokens/velorum/" + symbol + ".svg");

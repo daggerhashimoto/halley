@@ -32,6 +32,8 @@ function savedActivity(address: string): Receipt[] {
         (r.zap.targetOut === undefined || rawAmount(r.zap.targetOut)) &&
         Array.isArray(r.zap.perLeg) && r.zap.perLeg.every(rawAmount))) &&
       (r.minted === undefined || rawAmount(r.minted)) &&
+      (r.input === undefined || rawAmount(r.input)) &&
+      (r.nominal === undefined || rawAmount(r.nominal)) &&
       (r.mintedShares === undefined || rawAmount(r.mintedShares)) &&
       (r.unwrapped === undefined || rawAmount(r.unwrapped)) &&
       (r.claimsCreated === undefined || (Array.isArray(r.claimsCreated) &&
@@ -196,6 +198,8 @@ export function useElastic(initial: Protocol | null) {
     setBusy(true);
     let record: Receipt = {
       label, phase: "Preparing", time: Date.now(), method: action.method,
+      input: action.method === "zap_out" ? String(action.amountIn) :
+        "amount" in action ? String(action.amount) : undefined,
       token: action.method === "transfer" ? action.token
         : action.method === "claim" ? action.asset
         : action.method === "zap_in" ? action.target

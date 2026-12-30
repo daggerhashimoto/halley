@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { zapTargets, type ZapTarget } from "@/lib/model";
+import { zapTargets, type ZapTarget, type SymbolName } from "@/lib/model";
 import { quantity, SHARES, USD } from "@/lib/units";
 import { TokenArt } from "@/velorum/marks";
 import { Coin, Icon } from "./ui";
@@ -51,12 +51,16 @@ const positions = {
   },
 };
 
+export function positionPurpose(token: ZapTarget) {
+  return positions[token].purpose;
+}
+
 // Fixed geometry keeps the engraving identical on the server and in the browser.
 const engraving = Array.from({ length: 18 }, (_, i) =>
   <ellipse key={i} cx="70" cy="70" rx={38 + i * .68} ry={30 + i * .44}
     transform={`rotate(${i * 11 - 45} 70 70)`} opacity={.12 + (i % 6) * .035} />);
 
-function PositionSeal({ token }: { token: ZapTarget }) {
+export function PositionSeal({ token }: { token: ZapTarget | SymbolName | "USDC" }) {
   const id = useId();
   return <div className="position-seal" aria-hidden="true">
     <svg viewBox="0 0 140 140" fill="none">

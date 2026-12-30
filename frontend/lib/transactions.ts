@@ -119,6 +119,15 @@ export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents
     return received.every(n => n !== undefined) ? { returned: received } : {};
   }
   if (method === "mint_senior") return { minted: credit(riskSplit.trancheVault) };
+  if (zapper && (method === "zap_in" || method === "zap_out")) {
+    const [from, to] = method === "zap_in" ? [zapper.contract, owner] : [owner, zapper.contract];
+    const transfer = events.find(e => (e.contractId === vault || e.contractId === riskSplit.trancheVault) &&
+      e.topics[0] === "transfer_shares" && e.topics[1] === from && e.topics[2] === to);
+    const data = transfer?.data;
+    if (data && typeof data === "object" && "amount" in data && typeof data.amount === "bigint" && data.amount >= 0n) {
+      return { nominal: String(data.amount) };
+    }
+  }
   if (method === "unwrap") {
     const amount = events.find(e => e.contractId === vault && e.topics[0] === "transfer" &&
       e.topics[1] === weUsd && e.topics[2] === owner)?.data;
@@ -135,7 +144,11 @@ export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents
     // A missing event stream is different from a complete set of confirmed token deliveries.
     const complete = symbols.every(s => events.some(e => e.contractId === tokens[s] && e.topics[0] === "transfer" &&
       e.topics[1] === vault && e.topics[2] === owner));
-    if (claimsCreated.length || complete) return { claimsCreated };
+    const burned = own.find(e => e.topics[0] === "burn")?.data;
+    return {
+      ...(claimsCreated.length || complete ? { claimsCreated } : {}),
+      ...(typeof burned === "bigint" && burned > 0n ? { nominal: String(burned) } : {}),
+    };
   }
   return {};
 }

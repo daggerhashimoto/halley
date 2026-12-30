@@ -1,338 +1,266 @@
-import { useState, useEffect, useRef } from "react";
-import { assets, symbols, type SymbolName, type TradeContext } from "@/lib/model";
-import { basketValue, dollarValue, formatUnits as fmt, quantity, inputUnits, mintCapacity, mintEstimate, portfolioValue, SHARES, shortId, summarize, weight } from "@/lib/units";
+import { useEffect, useRef, useState } from "react";
+import { zapper, type SymbolName, type TradeContext, type ZapTarget } from "@/lib/model";
+import { consistent, holdings, isSmall, positionValue, type Holding } from "@/lib/portfolio";
+import { basketValue, inputUnits, quantity, SHARES } from "@/lib/units";
 import { tradePause, type Position } from "@/lib/risk";
 import type { TrancheState } from "@/lib/read";
-import { Breakdown, Pair } from "./instruments";
-import { Coin, Icon, Panel, Ticket, Primary } from "./ui";
+import { Icon, Panel, Ticket } from "./ui";
 import { useRisk } from "./use-risk";
 import { useRiskQuote } from "./risk-order";
-import { MintPreview, WrapPreview, type TradeTarget } from "./trade";
-import { BasketGuide, ExitPath, MapLink, positionLabels, WrapGuide, type Holding } from "./token-guide";
+import { MintPreview, starterRequests, WrapPreview, type TradeTarget } from "./trade";
+import { ZapForm, type ZapDraft } from "./zap";
+import { BasketInventory, StarterBasket, WalletFunds } from "./portfolio-funds";
+import { ExploreVault, MintChoices, Welcome } from "./portfolio-welcome";
+import { PositionList, PositionSummary, type PositionAction } from "./portfolio-position";
+import { PortfolioPerformance } from "./portfolio-performance";
+import { ExitPath, TokenMap } from "./token-guide";
 
-export type GoTrade = (mode: TradeTarget, amount?: bigint) => void;
-type Task = "basket" | "mint" | "starter" | Holding;
-type RiskLink = (token?: Position, redeemShares?: bigint) => void;
-type Row = { symbol: Holding; amount: bigint; value: bigint };
-type Account = { senior: bigint; shares: bigint; junior: bigint };
+type Navigation = {
+  trade: (mode: TradeTarget, amount?: bigint) => void;
+  risk: (token?: Position, redeemShares?: bigint) => void;
+};
+type Editor = { kind: PositionAction; token: ZapTarget; minted?: bigint } | { kind: "starter" | "basketMint" };
+type Sheet = "explore" | "basket" | "choose" | "total" | "map";
 
-function Claim({ context, asset, amount }: { context: TradeContext; asset: SymbolName; amount: bigint }) {
-  const [to, setTo] = useState("");
-  const [custom, setCustom] = useState(false);
-  const [error, setError] = useState("");
-  const owner = context.wallet!.address;
-  return <form className="claim" onSubmit={async event => {
-    event.preventDefault();
-    const recipient = custom ? to.trim() : owner;
-    try {
-      const { validRecipient } = await import("@/lib/transactions");
-      if (!validRecipient(recipient, false)) return setError("Enter a Stellar account or contract address.");
-      context.review({ method: "claim", asset, to: recipient }, "Claim " + quantity(amount, assets[asset].decimals) + " " + asset);
-    } catch { setError("Couldn’t validate the destination. Try again."); }
-  }}>
-    <div className="line">
-      <span className="token-name"><Coin symbol={asset} size={24} />{quantity(amount, assets[asset].decimals)} {asset}</span>
-      <button className="secondary" disabled={context.busy}>Claim {asset}</button>
-    </div>
-    <div className="claim-destination">
-      <span>{custom ? "Another wallet or contract" : "My wallet · " + shortId(owner)}</span>
-      <button type="button" className="link" aria-expanded={custom} disabled={context.busy}
-        onClick={() => { setCustom(!custom); setTo(""); setError(""); }}>
-        {custom ? "Use my wallet" : "Change address"}<span className="sr-only"> for {asset}</span>
-      </button>
-    </div>
-    {custom && <label className="address-field">Deliver {asset} to
-      <input autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={!!error}
-        aria-describedby={error ? "claim-error-" + asset : undefined} value={to} placeholder="Stellar address (G… or C…)"
-        onChange={e => { setTo(e.target.value); setError(""); }} />
-    </label>}
-    {error && <p className="field-error" id={"claim-error-" + asset} role="alert">{error}</p>}
-  </form>;
-}
-
-export function StarterBasket({ context }: { context: TradeContext }) {
-  const { vault, wallet, busy, balances, review, connect } = context;
-  const [packs, setPacks] = useState("1");
-  const count = Number(packs);
-  const valid = Number.isInteger(count) && count > 0 && count <= 1000;
-  const amounts = valid ? vault.pack.map(n => n * BigInt(count)) : undefined;
-  return <>
-    <div className="line ticket-heading"><h2>Starter basket</h2><Icon name="faucet" size={26} /></div>
-    <p className="help">Each pack includes all {symbols.length} tokens you need to mint eUSD.</p>
-    <div className="stepper"><label htmlFor="pack-count">Basket packs</label>
-      <span>
-        <button className="icon-button" aria-label="Remove pack" disabled={count <= 1 || busy}
-          onClick={() => setPacks(String(Math.min(count - 1, 1000)))}><Icon name="minus" size={16} /></button>
-        <input type="text" inputMode="numeric" id="pack-count" maxLength={4} value={packs} disabled={busy}
-          aria-invalid={!valid} aria-describedby={valid ? undefined : "pack-error"}
-          onChange={e => { if (/^\d*$/.test(e.target.value)) setPacks(e.target.value); }} />
-        <button className="icon-button" aria-label="Add pack" disabled={count >= 1000 || busy}
-          onClick={() => setPacks(String(count + 1))}><Icon name="plus" size={16} /></button>
-      </span>
-    </div>
-    {!valid && <p className="field-error" role="alert" id="pack-error">Choose 1 to 1,000 packs.</p>}
-    <Breakdown amounts={amounts} vault={vault} label="Basket value" />
-    <Pair label="Mint estimate">{amounts ? mintEstimate(mintCapacity(vault, amounts).amount) + " eUSD" : "—"}</Pair>
-    {wallet ? <Primary disabled={busy || !valid || !balances || !!context.loadError}
-      onClick={() => review({ method: "mint_basket_pack", multiplier: count },
-        "Get " + count + (count === 1 ? " basket pack" : " basket packs"))}>
-      Get starter basket <Icon name="arrow" />
-    </Primary> : <Primary onClick={connect}>Connect wallet <Icon name="wallet" /></Primary>}
-    <p className="ticket-note">Based on the vault’s last accepted prices</p>
-  </>;
-}
-
-function BasketInventory({ context, select }: { context: TradeContext; select: (task: Task) => void }) {
-  const { vault, balances } = context;
-  if (!balances) return null;
-  const capacity = mintCapacity(vault, balances.collateral);
-  return <>
-    <h2>Basket tokens</h2>
-    <p className="help">Minting uses all {symbols.length} assets in the same proportions as the reserve.</p>
-    <Breakdown amounts={balances.collateral} vault={vault} label="In your wallet" />
-    <Pair label="Mint estimate">{mintEstimate(capacity.amount)} eUSD</Pair>
-    {capacity.limiting >= 0 && <p className="help">Your {symbols[capacity.limiting]} balance limits how much you can mint.</p>}
-    <Primary disabled={!capacity.amount || vault.mintPaused} onClick={() => select("mint")}>
-      {vault.mintPaused ? "Minting paused" : "Mint eUSD"}<Icon name="arrow" />
-    </Primary>
-    <button className="link more-link" onClick={() => select("starter")}>Get more basket tokens <Icon name="faucet" /></button>
-  </>;
-}
-
-function PositionDetails({ row, account, pool, ledger, context, risk }: {
-  row: Row; account: Account; pool: TrancheState; ledger: number; context: TradeContext; risk: RiskLink;
+function ReturnToBasket({ context, token, shares, pool, ledger }: {
+  context: TradeContext; token: Position; shares: bigint; pool: TrancheState; ledger?: number;
 }) {
-  const token = row.symbol;
-  const shares = token === "sUSD" ? account.shares : account.junior;
-  const quote = useRiskQuote(context, token === "sUSD" || token === "xBASKET" ? { token, mint: false } : undefined,
+  const [open, setOpen] = useState(false);
+  const quote = useRiskQuote(context, open ? { token, mint: false } : undefined,
     inputUnits(shares, SHARES), pool, ledger, shares);
-  if (token !== "sUSD" && token !== "xBASKET") return null;
-  const { paused, output } = quote;
-  const priceHold = pool.underlying_status !== 0;
-  const depositPause = tradePause(pool, token, true);
+  return <details className="pf-exit pf-equation" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>How to return to basket tokens <Icon name="down" size={16} /></summary>
+    <ExitPath token={token} amount={quote.output} />
+    {quote.error && <p className="field-error" role="alert">{quote.error}
+      {quote.retryable && <> <button className="link" onClick={quote.retry}>Retry</button></>}
+    </p>}
+  </details>;
+}
+
+function PortfolioOrder({ editor, context, row, pool, ledger, risk, trade, request }: Navigation & {
+  editor: Extract<Editor, { token: ZapTarget }>; context: TradeContext; row?: Holding;
+  pool?: TrancheState; ledger?: number; request: () => void;
+}) {
+  const { token, kind, minted } = editor;
+  const [draft, setDraft] = useState<ZapDraft>({ target: token, input: "", slippageBps: 100 });
+  const mint = kind === "Mint";
+  const tranche = token === "sUSD" || token === "xBASKET";
+  const paused = tranche && pool ? tradePause(pool, token, mint) : undefined;
+  const unwrap = kind === "Unwrap";
+  if (!mint && !row) return <>
+    <h2 tabIndex={-1}>{kind} {token}</h2>
+    <p className="help" role="status">{tranche && !pool ? "We couldn’t load this position. Refresh to try again." :
+      "Your wallet no longer holds " + token + "."}</p>
+  </>;
+  if (kind === "Wrap" || unwrap) return <>
+    <h2 tabIndex={-1}>{kind} {token}</h2>
+    <p className="help">{unwrap ? "Turn weUSD back into eUSD. Your eUSD balance will follow the basket." :
+      "Keep a fixed number of weUSD while the price follows the basket."}</p>
+    <p className="help">1 weUSD ≈ {quantity(context.vault.rate)} eUSD</p>
+    <WrapPreview context={context} portfolio unwrap={unwrap} minted={minted} />
+  </>;
   return <>
-    <h2 className="token-title"><Coin symbol={token} size={48} />Your {token}</h2>
-    <div className="holding-value">{dollarValue(row.value)}</div>
-    <p className="help">{token === "sUSD"
-      ? "Your shares stay fixed. Your sUSD balance can grow at settlement and takes losses only after xBASKET runs out."
-      : "Your token count stays fixed. You get gains left after sUSD and absorb losses first. Your entire position is at risk."}</p>
-    <div className="holding-amounts">
-      <Pair label="Current balance">{quantity(row.amount, token === "sUSD" ? 7 : SHARES)} {token}</Pair>
-      {token === "sUSD" ? <Pair label="sUSD shares">{quantity(account.shares, SHARES)}</Pair> :
-        <Pair label="Your share of xBASKET">{weight(account.junior, pool.total_junior_shares).toFixed(4)}%</Pair>}
-      {!paused && <div className="redemption-quote" aria-live="polite">
-        <Pair label="Full redemption">{output ? "≈ " + quantity(output, SHARES) + " weUSD" : quote.error ? "—" : "Checking…"}</Pair>
-      </div>}
-    </div>
-    {paused && <p className="warning pause-note">Redemptions paused. {paused}</p>}
-    {quote.error && <p className="field-error" role="alert">Full balance quote unavailable. {quote.error}</p>}
-    {priceHold && paused ?
-      <a className="secondary large check-sync" href="#simulator/shared">Check price sync <Icon name="arrow" /></a> :
-      <Primary disabled={context.busy} onClick={() => risk(token, shares)}>
-        {paused ? "Check pool backing" : "Preview redemption"} <Icon name="arrow" />
-      </Primary>}
-    {!depositPause ? <button className="link more-link" onClick={() => risk(token)}>Add to {token} <Icon name="right" /></button> :
-      !paused && <p className="help">{priceHold ? "You can redeem sUSD at the last accepted prices. New deposits are on hold." :
-        depositPause}</p>}
-    <details className="more"><summary>How to return to basket tokens</summary>
-      <ExitPath token={token} amount={output} />
-    </details>
+    <h2 tabIndex={-1}>{kind} {token}</h2>
+    <p className="help">{mint ? "Pay with USDC. Any unused USDC returns to your wallet." :
+      token === "sUSD" && row ? <>Your {quantity(row.units, SHARES)} shares represent {quantity(row.amount)} sUSD today.</> :
+        "Choose how much " + token + " to redeem for USDC."}</p>
+    {paused ? <p className="warning pause-note" role="status">{paused}</p> :
+      zapper && <ZapForm context={context} mint={mint} draft={draft} setDraft={setDraft}
+        position={{ token, balance: token === "sUSD" ? row?.units : row?.amount, pool }} faucet={request} />}
+    {token === "eUSD" && <button className="link pf-alt" onClick={() => trade(kind, mint ? undefined : row?.units)}>
+      {mint ? "Mint with basket tokens" : "Redeem for basket tokens"} <Icon name="right" size={16} />
+    </button>}
+    {tranche && <button className="link pf-alt" onClick={() => risk(token, mint ? undefined : row?.units)}>
+      {paused ? "Check pool backing" : mint ? "Mint with weUSD" : "Redeem for weUSD"} <Icon name="right" size={16} />
+    </button>}
+    {tranche && !mint && !paused && pool && row && <ReturnToBasket
+      context={context} token={token} shares={row.units} pool={pool} ledger={ledger} />}
   </>;
 }
 
-function WalletRow({ row, active, select }: { row: Row; active: boolean; select: (task: Task) => void }) {
-  const { symbol, value, amount } = row;
-  const decimals = symbol === "weUSD" || symbol === "xBASKET" ? SHARES : 7;
-  return <button className="position-row" data-symbol={symbol} aria-pressed={active} onClick={() => select(symbol)}>
-    <Coin symbol={symbol} size={46} />
-    <span><strong>{symbol}</strong><small>{positionLabels[symbol]}</small></span>
-    <span className="position-amount" title={fmt(amount, decimals) + " " + symbol}>
-      {dollarValue(value)}
-      {symbol === "weUSD" || symbol === "xBASKET" ? <small>{summarize(amount, decimals)} {symbol}</small> : null}
-    </span>
-    <Icon name="right" size={20} />
-  </button>;
-}
-
-export function Portfolio({ context, trade, risk, activity }: {
-  context: TradeContext; trade: GoTrade; risk: RiskLink; activity: () => void;
+export function Portfolio({ context, trade, risk, activity, claim }: Navigation & {
+  context: TradeContext; activity: () => void; claim: (asset: SymbolName) => void;
 }) {
-  const { balances, wallet, vault } = context;
-  const [chosen, choose] = useState<Task>();
-  const [minted, setMinted] = useState<bigint>();
-  const [details, setDetails] = useState(false);
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const { wallet, balances, vault, busy, loadError } = context;
+  const [target, choose] = useState<ZapTarget>("eUSD");
+  const [picked, pick] = useState<ZapTarget>();
+  const [editor, edit] = useState<Editor>();
+  const [sheet, show] = useState<Sheet>();
+  const [detail, setDetail] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const back = useRef<HTMLButtonElement>(null);
-  const { state, retry, failed, loading } = useRisk(context);
-  const pool = state?.value;
-  const account = state?.account;
-  const junior = pool && account ? account.junior * pool.junior_nav_usd / pool.total_junior_shares : undefined;
-  const values = balances && account && junior !== undefined ?
-    portfolioValue(balances, vault.basket, account.senior, junior) : undefined;
-  const rows: Row[] = [];
-  if (balances) {
-    if (balances.shares) rows.push({ symbol: "eUSD", amount: balances.eusd, value: balances.eusd });
-    if (balances.wrapped) rows.push({ symbol: "weUSD", amount: balances.wrapped, value: balances.underlying });
-    if (account?.shares) rows.push({ symbol: "sUSD", amount: account.senior, value: account.senior });
-    if (account?.junior && junior !== undefined) rows.push({ symbol: "xBASKET", amount: account.junior, value: junior });
-  }
-  const collateral = balances && basketValue(balances.collateral, vault.basket);
-  const capacity = balances && mintCapacity(vault, balances.collateral);
-  const hasPositions = rows.length > 0;
-  const checking = !!wallet && (!balances || (!account && !failed)) && !context.loadError;
-  const firstTask = hasPositions ? rows[rows.length - 1].symbol : capacity?.amount ? "mint" : "starter";
-  const active = chosen === "mint" || chosen === "basket" || chosen === "starter" ||
-    rows.some(row => row.symbol === chosen) ? chosen! : firstTask;
-  const current = rows.find(row => row.symbol === active);
-  const wrapped = active === "weUSD";
-  const compare = () => risk();
+  const returning = useRef(false);
+  const { snapshot, failed, retry, loading } = useRisk(context, !!wallet);
+  const state = snapshot?.state;
+  const paired = snapshot?.balances && balances ? snapshot : undefined;
+  const rows = balances ? holdings(paired?.vault ?? vault, paired?.balances ?? balances, paired?.state) : [];
+  const mismatch = paired?.balances && !consistent(paired.vault, paired.balances, paired.state);
+  const total = paired && !mismatch ? rows.reduce((sum, row) => sum + row.value, 0n) : undefined;
+  const worth = total !== undefined ? positionValue(rows, total) : "—";
+  const current = rows.find(row => row.token === picked) ?? rows.find(row => !isSmall(row)) ?? rows[0];
+  const selected = editor && "token" in editor ? editor.token : current?.token;
+  const editingRow = rows.find(row => row.token === selected);
+  const standalone = !current && !!editor;
+  const pending = !!wallet && (!balances || (!paired && !failed));
+  const close = () => show(undefined);
 
-  function select(task: Task, mintedShares?: bigint) {
-    setMinted(mintedShares);
-    choose(task);
-    if (window.matchMedia("(max-width: 860px)").matches) {
-      if (!mobileDetail) opener.current = document.activeElement as HTMLElement;
-      setMobileDetail(true);
-      window.scrollTo(0, 0);
-    }
+  function focus(selector: string) {
+    requestAnimationFrame(() => {
+      const node = root.current?.querySelector<HTMLElement>(selector);
+      if (!node || document.querySelector("dialog[open]")) return;
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: "nearest" });
+    });
   }
-  function returnToList() {
-    setMobileDetail(false);
-    setMinted(undefined);
-    choose(undefined);
-    requestAnimationFrame(() => opener.current?.focus());
+
+  function home() {
+    returning.current = true;
+    setDetail(false);
+    edit(undefined);
   }
+
+  function back() {
+    if (!editor || !current || !detail) return home();
+    edit(undefined);
+    focus(".pf-summary h2");
+  }
+
   useEffect(() => {
-    if (!mobileDetail) return;
-    back.current?.focus({ preventScroll: true });
+    if (!detail && !editor) {
+      if (returning.current) {
+        returning.current = false;
+        const node = opener.current?.isConnected ? opener.current : root.current?.querySelector<HTMLElement>("h1");
+        node?.focus({ preventScroll: true });
+        node?.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+    returning.current = false;
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) returnToList();
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open], [role=tooltip]")) back();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [mobileDetail]);
-  // On confirmation return to the updated holdings. A cancelled review keeps the draft.
-  const guided: TradeContext = { ...context, review: (action, label, after) => {
-    const next = action.method === "mint_basket_pack" ? { label: "Preview a mint", go: () => select("mint") } :
-      action.method === "mint_shares" ? { label: "Preview wrapping", go: () => select("eUSD", action.amount) } : undefined;
-    context.review(action, label, () => { after?.(); choose(undefined); setMobileDetail(false); }, next);
-  } };
-  const map = <MapLink balances={balances} positions={account} compare={compare} />;
-  const basketButton = balances && <button className="position-row basket-row" onClick={() => select("basket")}
-    aria-pressed={active === "basket"}>
-    <span className="stack-mark"><Icon name="layers" size={26} /></span>
-    <span><strong>Basket tokens</strong><small>{balances.collateral.filter(n => n > 0n).length} of {symbols.length} assets held</small></span>
-    <span className="position-amount">{dollarValue(collateral!)}</span>
-    <Icon name="right" size={20} />
-  </button>;
-  const starter = <StarterBasket context={guided} />;
-  return <div className={"spread account-view workspace-view" + (hasPositions ? " invested" : "") +
-    (mobileDetail ? " show-task" : "")}>
-    <div className="holdings">
-      <div className="line portfolio-heading">
-        <h1>Your portfolio</h1><span className="compact-network">Testnet</span>
-      </div>
-      {wallet ? <>
-        <div className="portfolio-top">
-          <div className="position-value" aria-live="polite">{values ? dollarValue(values.total) :
-            <small>{failed || context.loadError ? "Total unavailable" : "Reading your positions…"}</small>}</div>
-          <div className="actions">
-            <button onClick={activity}><Icon name="history" />Activity</button>
+  });
+
+  function select(token: ZapTarget) {
+    edit(undefined);
+    pick(token);
+    setDetail(true);
+    if (window.matchMedia("(max-width: 860px)").matches) {
+      window.scrollTo(0, 0);
+      focus(".pf-summary h2");
+    }
+  }
+
+  function begin(next: Editor, fromPosition = false) {
+    close();
+    setDetail(fromPosition);
+    edit(next);
+    if (!current || window.matchMedia("(max-width: 860px)").matches) window.scrollTo(0, 0);
+    focus(".pf-editor h2");
+  }
+
+  // Never hand a quote from the previous overview to an updated wallet.
+  const guided: TradeContext = { ...context, busy: busy || (!!paired && paired.balances !== balances),
+    review: (action, label, after) => {
+      if (paired && paired.balances !== balances) return;
+      const next = action.method === "mint_basket_pack" ? {
+        label: "Preview a mint", go: () => begin({ kind: "basketMint" }),
+      } : action.method === "mint_shares" ? {
+        label: "Wrap eUSD", go: () => begin({ kind: "Wrap", token: "eUSD", minted: action.amount }),
+      } : action.method === "unwrap" ? undefined : { label: "View portfolio", go: home };
+      context.review(action, label, () => {
+        after?.();
+        edit(undefined);
+        setDetail(false);
+        if (action.method === "zap_in") pick(action.target);
+        else if (action.method === "unwrap" || action.method === "mint_shares") pick("eUSD");
+        else if (action.method === "wrap_amount" || action.method === "wrap_shares") pick("weUSD");
+      }, next);
+    },
+  };
+
+  function request() {
+    const { action, label } = starterRequests.usdc;
+    context.review(action, label, undefined, { label: "View portfolio", go: home });
+  }
+  const funds = <WalletFunds context={context} claim={claim} basket={() => show("basket")}
+    mint={current || failed ? () => balances?.usdc ? show("choose") : request() : undefined} />;
+  // Keep the selected number of packs while a new connection reads the wallet.
+  const waiting = (pending && editor?.kind !== "starter") || (failed && !current && !editor);
+  const error = failed && <p className="field-error" role="alert">
+    Couldn’t load sUSD and xBASKET. <button className="link" disabled={loading} onClick={retry}>Retry</button>
+  </p>;
+  return <div ref={root} className="pf-root" onClickCapture={event => {
+    // WebKit does not focus a clicked button. Remember the actual trigger so
+    // going back also restores keyboard focus and scroll position there.
+    const button = (event.target as Element).closest<HTMLButtonElement>(".pf-entry, .pf-funds, .pf-welcome-actions button");
+    if (button) opener.current = button;
+  }}>
+    {waiting ? <section className="pf-wait">
+      <h1>Your portfolio</h1>
+      {loadError ? <p>Refresh to view this wallet’s balances.</p> : failed ? <>{error}{funds}</> :
+        <p role="status">Reading your positions…</p>}
+    </section> : !current && !editor ?
+      <Welcome context={context} target={target} choose={choose} explore={() => show("explore")}
+        start={() => balances?.usdc ? begin({ kind: "Mint", token: target }) : zapper ? request() : begin({ kind: "starter" })}>
+        {funds}
+      </Welcome> :
+      <div className="pf-workspace" data-detail={!!(detail || editor)} data-standalone={standalone}>
+        {current && <div className="pf-overview">
+          <div className="pf-money">
+            <div className="line"><h1 tabIndex={-1}>Your portfolio</h1><span className="compact-network">Testnet</span></div>
+            <button className="link pf-activity" aria-haspopup="dialog" onClick={activity}><Icon name="history" />Activity</button>
+            <div className="pf-total" aria-live="polite" data-long={worth.length > 12}>{worth}</div>
+            <button className="pf-what" aria-haspopup="dialog" onClick={() => show("total")}>Value of your positions <Icon name="info" size={16} /></button>
           </div>
-        </div>
-        {failed && <p className="field-error" role="alert">Risk positions unavailable. <button className="link" disabled={loading} onClick={retry}>Retry</button></p>}
-        {values && <div className="value-parts">
-          {values.claims > 0n ? <>
-            <span>In your wallet <b>{dollarValue(values.total - values.claims)}</b></span>
-            <span>To claim <b>{dollarValue(values.claims)}</b></span>
-          </> : !hasPositions && <p>{capacity?.amount ? "You hold every asset needed to mint eUSD." :
-            collateral ? "You need each basket token in the reserve proportions to mint eUSD." :
-              "Get a starter basket to mint your first eUSD."}</p>}
+          {error}
+          {mismatch && <p className="field-error" role="alert">Prices changed while your balances loaded.
+            {" "}<button className="link" onClick={context.refresh} disabled={context.refreshing}>Refresh balances</button>
+          </p>}
+          {paired?.balances && total !== undefined && <PortfolioPerformance
+            vault={paired.vault} balances={paired.balances} risk={paired.state} total={total} />}
+          {funds}
+          <PositionList rows={rows} active={selected} select={select}
+            clearSelection={() => { pick(undefined); edit(undefined); setDetail(false); }} />
         </div>}
-      </> : <p className="intro-copy">Connect your wallet to see your balances and manage your positions.</p>}
-
-      {hasPositions && <>
-        <div className="line portfolio-heading ledger-heading">
-          <h2>Your positions</h2><strong>{values ? dollarValue(values.positions) : "—"}</strong>
+        <div className="pf-inspector" data-nested={!!editor && detail && !!current}>
+          <h1 className="sr-only pf-detail-heading">Manage portfolio</h1>
+          <div className="pf-back">
+            <button className="link" onClick={home}><Icon name="arrow" /> Back to portfolio</button>
+            <span>All-Weather</span>
+          </div>
+          <Ticket title="Manage portfolio" className={editor ? "pf-editor" : "pf-detail"}>
+            {editor ? <div key={editor.kind + ("token" in editor ? editor.token : "")}>
+              {!standalone && <button className="link pf-previous" onClick={back}>
+                <Icon name="arrow" size={17} /> {detail && current ? "Back to " + current.token : "Back to portfolio"}
+              </button>}
+              {editor.kind === "starter" ? <StarterBasket context={guided} /> :
+                editor.kind === "basketMint" ? <>
+                  <h2 tabIndex={-1}>Mint eUSD</h2>
+                  <MintPreview context={guided} total={total === undefined || !balances ? undefined :
+                    total + basketValue(balances.collateral, vault.basket) + basketValue(balances.claims, vault.basket)}
+                    faucet={() => begin({ kind: "starter" })} />
+                </> : "token" in editor && <PortfolioOrder editor={editor} context={guided} row={editingRow}
+                  pool={state?.value} ledger={state?.ledger} trade={trade} risk={risk} request={request} />}
+            </div> : current && <PositionSummary key={current.token} row={current} total={total}
+              pool={state?.value} compare={() => risk()} checkPool={() => risk(current.token === "sUSD" ? "sUSD" : "xBASKET", current.units)}
+              act={kind => kind === "Mint" && !balances?.usdc ? request() : begin({ kind, token: current.token }, true)} />}
+          </Ticket>
         </div>
-        {rows.map(row => <WalletRow key={row.symbol} row={row} active={row.symbol === active} select={select} />)}
-        {basketButton}
-      </>}
-
-      {balances?.claims.some(n => n > 0n) && <section className="claims">
-        <h2>Unclaimed collateral</h2>
-        <p className="help">The vault held these tokens for you when delivery failed. Review and claim each one separately.</p>
-        {balances.claims.map((amount, i) => amount > 0n &&
-          <Claim key={symbols[i]} context={context} asset={symbols[i]} amount={amount} />)}
-      </section>}
-
-      {hasPositions && <div className="portfolio-links">
-        <button className="link" onClick={() => select(capacity?.amount ? "mint" : "starter")}>
-          {capacity?.amount ? "Mint eUSD" : "Get basket tokens"} <Icon name="arrow" />
-        </button>
-        <button className="link" onClick={compare}>Compare risks <Icon name="right" /></button>
-        {map}
       </div>}
-      {hasPositions && rows.length === 1 && (active === "eUSD" || wrapped) && <WrapGuide />}
-      {balances && (hasPositions || failed) && <details className="more">
-        <summary>Share balances &amp; rates</summary>
-        <Pair label="eUSD shares">{fmt(balances.shares, SHARES)}</Pair>
-        <Pair label="1 weUSD">{quantity(vault.rate)} eUSD</Pair>
-        <Pair label="Underlying eUSD">{fmt(balances.underlying)}</Pair>
-        {account && <Pair label="sUSD shares">{fmt(account.shares, SHARES)}</Pair>}
-        {account && <Pair label="xBASKET">{fmt(account.junior, SHARES)}</Pair>}
-        <p className="help">Underlying eUSD is the value of your weUSD. It is counted once. Totals use unrounded amounts, so displayed values may differ by a cent.</p>
-      </details>}
-    </div>
-    {!hasPositions && !checking && (!wallet || balances) && <div className={"first-steps" + (wallet ? " connected" : "")}>
-      <BasketGuide details={() => setDetails(true)} />
-      {!wallet && <button className="phone-only primary large" onClick={() => select("starter")}>
-        Explore starter basket <Icon name="arrow" />
-      </button>}
-      <div className="portfolio-links">{map}<button className="link" onClick={compare}>Compare risks <Icon name="right" /></button></div>
-    </div>}
-    <div className="portfolio-task" hidden={checking && !hasPositions}>
-      <h1 className="sr-only task-title">Manage portfolio</h1>
-      <button className="link back-link phone-only" ref={back} onClick={returnToList}>
-        <Icon name="arrow" /> Back to portfolio
-      </button>
-      <Ticket title="Manage portfolio">
-        {wallet && !balances && context.loadError ? <p role="alert">Refresh your balances to manage this wallet.</p> :
-          active === "basket" ? <BasketInventory context={context} select={select} /> :
-          active === "mint" ? <>
-            <h2>Preview a mint</h2>
-            <MintPreview context={guided} total={values?.total} faucet={() => select("starter")} />
-            <p className="ticket-note">Estimate based on the vault’s last accepted prices</p>
-            <button className="link more-link" onClick={() => select("starter")}>Get more basket tokens <Icon name="faucet" /></button>
-          </> : active === "starter" ? <>
-            {starter}
-            {!!collateral && <button className="link more-link" onClick={() => select("basket")}>View my basket <Icon name="right" /></button>}
-          </> : (active === "eUSD" || active === "weUSD") && balances ? <>
-            <h2>{wrapped ? "Unwrap weUSD" : "Wrap eUSD"}</h2>
-            <WrapPreview key={active + (minted ?? "")} context={guided} unwrap={wrapped} minted={minted} />
-            <button className="link more-link" onClick={wrapped ? compare : () => trade("Redeem", balances.shares)}>
-              {wrapped ? "Compare risk positions" : "Redeem eUSD for basket tokens"} <Icon name="right" />
-            </button>
-            <details className="more"><summary>Balance and exchange rate</summary>
-              <Pair label="Your balance">{wrapped ? quantity(balances.wrapped, SHARES) + " weUSD" : quantity(balances.eusd) + " eUSD"}</Pair>
-              <Pair label="1 weUSD">{quantity(vault.rate)} eUSD</Pair>
-              <Pair label={wrapped ? "Underlying eUSD" : "Share of reserve"}>{wrapped ? quantity(balances.underlying) :
-                weight(balances.shares, vault.totalShares).toFixed(4) + "%"}</Pair>
-              <button className="link" onClick={() => trade(wrapped ? "Unwrap" : "Wrap")}>Open in Vault <Icon name="external" /></button>
-            </details>
-          </> : current && account && state && <PositionDetails row={current} context={context} account={account}
-            pool={state.value} ledger={state.ledger} risk={risk} />}
-      </Ticket>
-      {(active === "eUSD" || wrapped) && <div className="phone-only"><WrapGuide /></div>}
-    </div>
-    {details && <Panel title="Basket details" close={() => setDetails(false)}>
-      {balances ? <BasketInventory context={context} select={task => { setDetails(false); select(task); }} /> :
-        <>
-          <p>One starter basket contains all {symbols.length} assets. Each mint deposits them in the reserve’s proportions.</p>
-          <Breakdown amounts={vault.pack} vault={vault} label="Starter basket value" />
-          <Primary onClick={() => { setDetails(false); context.connect(); }}>Connect wallet <Icon name="wallet" /></Primary>
-        </>}
+    {sheet === "explore" && <ExploreVault close={close} starter={() => begin({ kind: "starter" })} map={() => show("map")} />}
+    {sheet === "map" && <TokenMap balances={balances} positions={state?.account} compare={() => risk()} close={close} />}
+    {sheet === "choose" && <MintChoices cash={balances?.usdc ?? 0n} close={close} choose={token => begin({ kind: "Mint", token })} />}
+    {sheet === "basket" && <Panel title="Basket tokens" close={close}>
+      <BasketInventory context={context} select={kind => begin({ kind })} />
+    </Panel>}
+    {sheet === "total" && <Panel title="Value of your positions" close={close}>
+      <p className="intro">This is the combined value of your All-Weather positions at the vault’s last accepted prices.</p>
+      <p>USDC, basket tokens in your wallet and unclaimed redemptions are separate. The eUSD behind weUSD counts only once.</p>
+      <p className="help">Totals use full balances before rounding. The amount you receive when redeeming can differ from this value.</p>
+      <button className="link more-link" onClick={() => show("map")}>How the tokens connect <Icon name="right" size={16} /></button>
     </Panel>}
   </div>;
 }

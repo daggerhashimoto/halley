@@ -64,9 +64,9 @@ function ShareHelp({ action }: { action: TradeMode }) {
   </span>;
 }
 
-export function AmountField({ label, shareAction, unit, unitControl, unitAbove = !!shareAction, changeUnit, amount, setAmount, balance, readOnly = false, mint = false, error, conversion }: {
+export function AmountField({ label, shareAction, unit, unitControl, unitAbove = !!shareAction, changeUnit, amount, setAmount, balance, readOnly = false, mint = false, error, conversion, presets }: {
   label: string; shareAction?: TradeMode; unit: Unit; changeUnit?: (u: Unit) => void;
-  unitControl?: ReactNode; unitAbove?: boolean;
+  unitControl?: ReactNode; unitAbove?: boolean; presets?: boolean;
   amount: string; setAmount: (s: string) => void;
   balance?: bigint; readOnly?: boolean; mint?: boolean; error?: string; conversion?: ReactNode;
 }) {
@@ -82,7 +82,7 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
   const compact = amount.length <= 27 && unitsValue !== null && display !== fmt(unitsValue, decimals)
     ? (atLimit || display.startsWith("<") ? display : "≈ " + display) : "";
   const canFill = balance !== undefined && balance > 0n && !readOnly;
-  const shortcuts = (canFill || shareAction === "Redeem") && <span className="available">
+  const shortcuts = !presets && (canFill || shareAction === "Redeem") && <span className="available">
     {canFill && balance > 1n && <button className="max" type="button" onClick={() => setAmount(inputUnits(balance / 2n, decimals))}>50%</button>}
     {shareAction === "Redeem" ?
       <button className="max" type="button" onClick={() => changeUnit?.("Full balance")}>{readOnly ? "Edit amount" : "Full balance"}</button> :
@@ -123,6 +123,13 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
     {balance !== undefined && !readOnly && <div className="capacity">
       <span title={fmt(balance, decimals) + " " + unit}>{mint ? "Mintable" : "Available"} <b>{mint ? mintEstimate(balance, decimals) : quantity(balance, decimals)} {unit === "Shares" ? "shares" : unit}</b></span>
       {unitControl && shortcuts}
+    </div>}
+    {presets && canFill && <div className="pf-presets" role="group" aria-label="Amount shortcuts">
+      {[25, 50, 75, 100].map(percent => {
+        const value = balance * BigInt(percent) / 100n;
+        return <button key={percent} type="button" disabled={!value} aria-pressed={!!value && unitsValue === value}
+          onClick={() => setAmount(inputUnits(value, decimals))}>{percent === 100 ? "Max" : percent + "%"}</button>;
+      })}
     </div>}
     {error && <p className="field-error" id={id + "-error"} role="alert">{error}</p>}
   </div>;
@@ -204,7 +211,7 @@ function BeforeAfterMint({ context, shares, deposits, total }: MintSummary & {
   if (balances.wrapped) rows.push(["weUSD", balances.underlying, after?.underlying]);
   if (risk) rows.push(["Risk split", risk, risk]);
   if (claims) rows.push(["Unclaimed", claims, claims]);
-  rows.push(["Total portfolio", total, nextTotal]);
+  rows.push(["Combined value", total, nextTotal]);
   return <table aria-label="Estimated portfolio after minting" className="mint-changes">
     <thead><tr><th scope="col"><span className="sr-only">Holding</span></th><th scope="col">Now</th><th scope="col">After mint</th></tr></thead>
     <tbody>{rows.map(([label, now, next]) => <tr key={label}>
@@ -346,21 +353,23 @@ function wrapDeposit(context: TradeContext, shares: bigint): Draft {
   return { unit: "Shares", input: inputUnits(shares, SHARES) };
 }
 
-export function WrapPreview({ context, unwrap = false, minted }: { context: TradeContext; unwrap?: boolean; minted?: bigint }) {
+export function WrapPreview({ context, unwrap = false, minted, portfolio }: {
+  context: TradeContext; unwrap?: boolean; minted?: bigint; portfolio?: boolean;
+}) {
   const [draft, setDraft] = useState<Draft>(() => {
     if (!unwrap && minted) return wrapDeposit(context, minted);
     const amount = unwrap ? context.balances?.wrapped : context.balances?.eusd;
-    return { unit: unwrap ? "weUSD" : "eUSD", input: amount ? inputUnits(amount, unwrap ? SHARES : USD) : "" };
+    return { unit: unwrap ? "weUSD" : "eUSD", input: !portfolio && amount ? inputUnits(amount, unwrap ? SHARES : USD) : "" };
   });
-  return <WrapForm context={context} draft={draft} setDraft={setDraft} minted={minted} />;
+  return <WrapForm context={context} draft={draft} setDraft={setDraft} minted={minted} portfolio={portfolio} />;
 }
 
-function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted }: {
+function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, portfolio }: {
   context: TradeContext; draft: Draft; setDraft: (draft: Draft) => void;
-  onDirection?: (unwrap: boolean) => void; mintInstead?: () => void; minted?: bigint;
+  onDirection?: (unwrap: boolean) => void; mintInstead?: () => void; minted?: bigint; portfolio?: boolean;
 }) {
   const { balances, vault, review } = context;
-  const guided = !onDirection;
+  const guided = !onDirection && !portfolio;
   const { unit, input: amount } = draft;
   const setAmount = (input: string) => setDraft({ unit, input });
   const unwrap = unit === "weUSD";
@@ -393,6 +402,7 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted }
         <p className="help wrap-prefill">{unit === "Shares" ? "These shares match your latest mint exactly." :
           "This amount matches your latest mint."} Your previous eUSD stays in your wallet.</p>}
       <AmountField label={unwrap ? "You unwrap" : "You wrap"}
+        presets={portfolio}
         shareAction={unwrap || (guided && !minted) ? undefined : "Wrap"}
         unitAbove={!guided || (!!minted && !unwrap)}
         unit={unit} changeUnit={change} amount={amount} setAmount={setAmount} balance={balance} error={error}

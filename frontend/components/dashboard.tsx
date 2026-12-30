@@ -9,8 +9,9 @@ import { Review, currentOrder, type Order } from "./orders";
 import { Trade, defaultRoutes, starterRequests, type TradeTarget } from "./trade";
 import { ReserveNotice, AssetDetails, VaultDetails, About } from "./reserve";
 import { Portfolio } from "./portfolio";
+import { ClaimPanel, OutstandingClaims } from "./portfolio-funds";
 import { Simulator } from "./simulator";
-import { Icon, Ticket } from "./ui";
+import { Icon, Panel, Ticket } from "./ui";
 import { useElastic } from "./use-elastic";
 
 import { MotionConfig } from "motion/react";
@@ -21,7 +22,7 @@ import { Risk, type RiskTarget } from "./risk";
 
 type View = keyof typeof screens;
 const views = Object.keys(screens) as View[];
-type Modal = SymbolName | "wallet" | keyof typeof starterRequests | "activity" | "vault" | "about" | "review" | "receipt" | null;
+type Modal = SymbolName | "wallet" | keyof typeof starterRequests | "activity" | "vault" | "about" | "review" | "receipt" | "claim" | null;
 
 export function Dashboard({ initial }: { initial: Protocol | null }) {
   const app = useElastic(initial);
@@ -33,6 +34,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   const [order, setOrder] = useState<Order>();
   const [continuation, setContinuation] = useState<Order["next"]>();
   const [previous, setPrevious] = useState<Receipt>();
+  const [claimAsset, setClaimAsset] = useState<SymbolName>();
   const [asset, setAsset] = useState(-1);
   const [shared, setShared] = useState(false);
   const [tranche, setTranche] = useState<RiskTarget>({});
@@ -141,6 +143,11 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
 
   const item = previous ? (app.activity.find(r => r.hash && r.hash === previous.hash) ??
     (receipt?.time === previous.time ? receipt : previous)) : receipt;
+  const outstanding = item?.claimsCreated?.filter(asset => balances?.claims[symbols.indexOf(asset)]);
+  function claim(asset?: SymbolName) {
+    setClaimAsset(asset);
+    setModal("claim");
+  }
   // Tranche redemptions and unwraps each return one exact amount.
   // Pre-fill only that output, leaving any previous holdings alone.
   const returned = receipt?.returned?.length === 1 ? BigInt(receipt.returned[0]) : undefined;
@@ -207,7 +214,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
           </Ticket>
           <AssetList vault={vault} open={open} {...selection} />
         </div>}
-        {view === "Portfolio" && <Portfolio context={context} trade={trade} risk={risk} activity={() => open("activity")} />}
+        {view === "Portfolio" && <Portfolio context={context} trade={trade} risk={risk} claim={claim} activity={() => open("activity")} />}
         {view === "Simulator" && <Simulator context={context} last={lastShock} details={details}
           initialAsset={asset} shared={shared} changeMode={next => go("Simulator", next)} />}
         {view === "Risk" && <Risk key={String(tranche.token) + tranche.redeemShares} context={context}
@@ -232,8 +239,19 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
     {modal === "vault" && vault && <VaultDetails vault={vault} close={close} />}
     {modal === "about" && vault && <About vault={vault} close={close} simulate={simulate} />}
     {modal === "review" && context && order && <Review order={order} context={context} confirm={confirm} close={close} />}
+    {modal === "claim" && context && claimAsset && <ClaimPanel key={"claim-" + app.session} context={context} asset={claimAsset} close={close} />}
+    {modal === "claim" && context && !claimAsset && <Panel title="Review claims" close={close}
+      back={item ? { label: "Receipt", go: () => setModal("receipt") } : undefined}>
+      {outstanding?.length ? <>
+        <p className="intro">Choose a token to claim. Each transfer needs its own approval.</p>
+        <OutstandingClaims context={context} claim={claim} only={outstanding} />
+      </> : <p>{balances ? "There are no outstanding claims for these tokens." : "Refresh your balances to check these claims."}</p>}
+    </Panel>}
     {modal === "receipt" && item && <ReceiptPanel item={item} app={app} close={close}
-      next={previous ? undefined : next} back={previous ? () => setModal("activity") : undefined} />}
+      next={outstanding?.length ? { label: outstanding.length === 1 ? "Review claim" : "Review claims",
+        go: () => claim(outstanding.length === 1 ? outstanding[0] : undefined) } :
+        previous || (item.claimsCreated?.length && balances) ? undefined : next}
+      back={previous ? () => setModal("activity") : undefined} />}
     {receipt && !modal && <ReceiptNotice item={receipt}
       show={() => { setPrevious(undefined); setModal("receipt"); }} close={app.dismiss} />}
   </MotionConfig>;

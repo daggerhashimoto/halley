@@ -6,7 +6,7 @@ import { depositImpact, type Position } from "@/lib/risk";
 import { Pair } from "./instruments";
 import { Coin, Details, ExplorerLink, Icon, Panel, Ticket, Primary } from "./ui";
 import { MintPreview, WrapPreview } from "./trade";
-import { StarterBasket } from "./portfolio";
+import { StarterBasket } from "./portfolio-funds";
 import { EntryPath, MapLink, positionLabels } from "./token-guide";
 import { useRisk } from "./use-risk";
 import { DepositScenario, Paused, RiskOrder, useRiskQuote } from "./risk-order";

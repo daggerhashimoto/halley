@@ -8,6 +8,9 @@ import "./holdings.css";
 import "./risk.css";
 import "./simulator.css";
 import "./vault-positions.css";
+import "./portfolio-welcome.css";
+import "./portfolio.css";
+import "./portfolio-performance.css";
 
 export const metadata: Metadata = {
   title: "Velorum · Stellar Testnet",

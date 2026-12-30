@@ -59,8 +59,8 @@ function Result({ item, exact }: { item: Receipt; exact: boolean }) {
   if (outcome) return <>
     <Pair label="Outcome">{outcome}</Pair>
     {outcome === "Applied" && <p className="help">The vault accepted the prices and updated {eUSD} balances. The pool checks its backing separately.</p>}
-    {outcome === "Tripped" && <p className="warning">The vault kept its previous prices. Risk split deposits and {xBASKET} withdrawals need a later sync with fresh prices.</p>}
-    {outcome === "Partial" && <p className="warning">A stale feed kept its last accepted price. Risk split deposits still need fresh prices.</p>}
+    {outcome === "Tripped" && <p className="warning">The vault kept its previous prices. Tranches deposits and {xBASKET} withdrawals need a later sync with fresh prices.</p>}
+    {outcome === "Partial" && <p className="warning">A stale feed kept its last accepted price. Tranches deposits still need fresh prices.</p>}
     {(outcome === "Buffered" || outcome === "Shortfall" || outcome === "Positive rebase") &&
       <p className={outcome === "Shortfall" ? "warning" : "help"}>{epochExplanationFor(cfg)[outcome]}</p>}
   </>;

@@ -4,7 +4,7 @@ import { toggleTheme } from '@/lib/theme';
 import { Icon, Logo } from './marks.jsx';
 import { Magnetic, HoverEffect, AnimatedTooltip } from './components/ui/atelier.jsx';
 
-export const screens = { Overview: 'Vaults', Portfolio: 'Portfolio', Risk: 'Risk split', Simulator: 'Simulator', Proofs: 'Proofs' };
+export const screens = { Overview: 'Vaults', Risk: 'Tranches', Portfolio: 'Portfolio', Simulator: 'Simulator', Proofs: 'Proofs' };
 
 function ThemeSwitch() {
   const label = <><span className="show-sun">Switch to light mode</span><span className="show-moon">Switch to dark mode</span></>;

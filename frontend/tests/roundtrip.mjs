@@ -380,7 +380,7 @@ async function syncAndSettle(owner) {
   assert.equal(preview.rebase?.shares, before.totalShares);
   await btn(page, "Review sync").click();
   await dialog(page).getByText("Applied", { exact: true }).waitFor();
-  await confirm(owner, "sync_rebase", { expectedOutcome: "Applied", next: "Go to Risk split" });
+  await confirm(owner, "sync_rebase", { expectedOutcome: "Applied", next: "Go to Tranches" });
   const after = await readProtocol();
   assert.equal(after.status, "Live");
   assert.equal(after.pending, null);
@@ -574,7 +574,7 @@ async function guidedJourney(syncFirst = false) {
   await page.locator(".entry-path").waitFor();
   await checkUI(page, "get-started");
   await btn(page, "Get starter basket").click();
-  const proceed = { next: "Continue in Risk split" };
+  const proceed = { next: "Continue in Tranches" };
   await confirm(owner, "mint_basket_pack", proceed);
   await page.getByLabel("You mint", { exact: true }).fill("10");
   await btn(page, "Review mint").click();

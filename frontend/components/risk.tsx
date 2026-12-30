@@ -163,9 +163,9 @@ export function Risk({ context, initial, portfolio, back }: {
     </div>
     {!choice && <Optical scene="split" />}
     {choice && token && <div className="risk-task" ref={task} data-symbol={token}>
-      {!deposit && <h1 className="sr-only task-title">Risk split</h1>}
+      {!deposit && <h1 className="sr-only task-title">Tranches</h1>}
       <button className="link back-link" onClick={() => overview()}><Icon name="arrow" />Back to positions</button>
-      <Ticket title="Risk split">
+      <Ticket title="Tranches">
         <div className="rs-order-head">
           <RiskSeal token={token} size={50} />
           <div>

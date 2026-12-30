@@ -61,14 +61,14 @@ export function TokenMap({ balances, positions, compare, close }: {
             stroke="currentColor" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="map-options">
-          <span className="map-caption">Optional risk split</span>
+          <span className="map-caption">Optional tranches</span>
           <MapNode symbol="sUSD" held={!!positions?.shares} />
           <em>or</em>
           <MapNode symbol="xBASKET" held={!!positions?.junior} />
         </div>
       </div>
       <div className="map-decision">
-        <p><strong>Risk split is optional.</strong> Use {cfg.tokens.weUSD} to enter one position at a time.</p>
+        <p><strong>Tranches are optional.</strong> Use {cfg.tokens.weUSD} to enter one position at a time.</p>
         <Primary onClick={() => { close(); compare(); }}>Compare risks <Icon name="arrow" /></Primary>
       </div>
     </div>
@@ -105,7 +105,7 @@ export function EntryPath({ step, token }: { step: "starter" | "mint" | "wrap"; 
   const current = stages.findIndex(s => s.key === step);
   return <section className="entry-path">
     <h1>How to get started</h1>
-    <p>You need {weUSD} to enter Risk split.</p>
+    <p>You need {weUSD} to enter Tranches.</p>
     <ol className="token-steps">
       {stages.map(({ key, icon, title, caption }, i) => (step !== "wrap" || i > 0) &&
         <li key={key} aria-current={i === current ? "step" : undefined}>

@@ -116,7 +116,7 @@ Before `initialize`, the pinned admin may call `set_metadata(name, symbol)` to c
 
 ---
 
-## 4. `TrancheVault` & `XBasketToken`: Risk Split (`sUSD` / `xBASKET`, `syUSD` / `xYIELD`)
+## 4. `TrancheVault` & `XBasketToken`: Tranches (`sUSD` / `xBASKET`, `syUSD` / `xYIELD`)
 
 `TrancheVault` holds a single collateral token: `weUSD` (or `hYIELD`). It splits the collateral's dollar NAV into two claims:
 

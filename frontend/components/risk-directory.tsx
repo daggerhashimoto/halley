@@ -75,7 +75,7 @@ export function RiskDirectory(props: Props) {
     return token === "sUSD" ? account?.shares : account?.junior;
   }));
   return <section className="vault-directory risk-directory" aria-labelledby="risk-title">
-    <h1 id="risk-title">Risk split</h1>
+    <h1 id="risk-title">Tranches</h1>
     <p className="risk-intro">In each vault, the position with higher upside absorbs losses first.</p>
     <div className="vault-grid">
       {vaults.map(config => <VaultProvider key={config.id} value={config}><RiskCard {...props} held={held} /></VaultProvider>)}

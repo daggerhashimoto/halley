@@ -20,7 +20,7 @@ function Verification({ close }: { close: () => void }) {
       <dl>
         <div><dt>Vault calls</dt><dd>{report.replay.vault}</dd></div>
         <div><dt>Price syncs</dt><dd>{report.replay.prices}</dd></div>
-        <div><dt>Risk split steps</dt><dd>{report.replay.pool}</dd></div>
+        <div><dt>Tranche steps</dt><dd>{report.replay.pool}</dd></div>
       </dl>
       <h3>What the proofs assume</h3>
       <p>Tokens transfer the requested amount. The wrapper and pool follow their own code. Some results also require that an issuer leaves reserved tokens in place.</p>

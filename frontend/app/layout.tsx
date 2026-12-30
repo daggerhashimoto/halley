@@ -21,7 +21,7 @@ import "./portfolio-vaults.css";
 import "./risk-directory.css";
 
 const title = "Halley · Stellar Testnet";
-const description = "Compare All-Weather and Omnichain Yield, explore their baskets and try minting or splitting risk on Stellar Testnet.";
+const description = "Compare All-Weather and Omnichain Yield, explore their baskets and try minting or tranches on Stellar Testnet.";
 const home = "https://halley.finance/";
 const images = [{ url: "/halley-share.jpg", width: 1200, height: 630, alt: "Halley’s gold and blue comet against the night sky" }];
 

@@ -127,7 +127,7 @@ export function syncExplanationFor(cfg: VaultConfig = defaultVault): Record<Outc
   return {
     Applied: `The vault would accept the checked prices and recalculate ${cfg.tokens.eUSD} balances.`,
     Partial: "The vault would keep the last accepted price for at least one asset and update the others where possible.",
-    Tripped: `The vault would keep its last prices. Risk split deposits and ${cfg.tokens.xBASKET} withdrawals would pause until a later sync restores live prices.`,
+    Tripped: `The vault would keep its last prices. Tranches deposits and ${cfg.tokens.xBASKET} withdrawals would pause until a later sync restores live prices.`,
   };
 }
 

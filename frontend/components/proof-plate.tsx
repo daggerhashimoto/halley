@@ -8,10 +8,10 @@ export function ProofPlate({ topic }: { topic: ProofTopic }) {
   const descriptions: Record<ProofTopic, string> = {
     Vault: `${eUSD} and its four basket assets, ${cfg.symbols.join(", ")}`,
     Wrap: `${eUSD} shares can be wrapped into ${weUSD} and unwrapped again.`,
-    "Risk split": `${weUSD} backs the ${sUSD} and ${xBASKET} positions.`,
+    Tranches: `${weUSD} backs the ${sUSD} and ${xBASKET} positions.`,
     Prices: "The vault checks a price for each of the four basket assets.",
   };
-  const split = topic === "Risk split";
+  const split = topic === "Tranches";
   const wrap = topic === "Wrap";
   return <svg className="proof-plate" viewBox="0 0 420 144" role="img" aria-label={descriptions[topic]} fill="none">
     {wrap ? <>

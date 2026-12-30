@@ -55,7 +55,7 @@ const zapperErrors: Record<number, string> = {
   4: "Refresh the USDC quote and try again.",
   5: "Choose a wallet address other than the vault or swap contract.",
   6: "The USDC route is configured for a different vault.",
-  7: "USDC is unavailable for Risk split positions in this vault.",
+  7: "USDC is unavailable for Tranches positions in this vault.",
   8: "USDC swaps are paused. Choose Basket tokens to mint or redeem.",
   9: "This quote expired. Request a fresh USDC quote.",
   10: "A pool moved past your per-leg slippage limit. Refresh the quote or raise slippage.",

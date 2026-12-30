@@ -261,7 +261,7 @@ try {
   await open("Risk");
   const riskCards = item(".risk-card");
   await riskCards.locator(".rs-go:enabled").nth(3).waitFor();
-  assert.equal(await page.title(), "Risk split · Halley");
+  assert.equal(await page.title(), "Tranches · Halley");
   assert.equal(await item(".vault-list, .risk-task").count(), 0);
   assert.deepEqual(await riskCards.locator("h2").allInnerTexts(), ["All-Weather", "Omnichain Yield"]);
   assert.deepEqual(await riskCards.locator("h3").allInnerTexts(), ["sUSD", "xBASKET", "syUSD", "xYIELD"]);
@@ -318,7 +318,7 @@ try {
     else if (token === "syUSD") await page.keyboard.press("Escape");
     else await button("Back to positions").click();
     await riskCards.last().waitFor();
-    assert.equal(new URL(page.url()).hash, "#risk");
+    assert.equal(new URL(page.url()).hash, "#tranches");
   }
   await button("Compare $10 in Omnichain Yield").click();
   await item(".rs-reference").waitFor();
@@ -899,9 +899,9 @@ try {
   await modal.getByRole("button", { name: "Compare risks" }).click();
   await button("Pool guide for All-Weather").click();
   await item(".rs-learn").waitFor();
-  await page.waitForFunction(() => document.title.startsWith("Risk split · "));
-  assert.equal(await item('nav [aria-current="page"]').innerText(), "Risk split");
-  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vaults", "Portfolio", "Risk split", "Simulator", "Proofs"]);
+  await page.waitForFunction(() => document.title.startsWith("Tranches · "));
+  assert.equal(await item('nav [aria-current="page"]').innerText(), "Tranches");
+  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vaults", "Tranches", "Portfolio", "Simulator", "Proofs"]);
   assert.equal(await item(".risk .ticket, .risk .risk-chart, .risk .result-track").count(), 0);
   assert.equal(await item(".rs-description").count(), 2);
   assert.equal(await item('.rs-source image[href="/halley.svg"]').count(), 1);
@@ -1039,7 +1039,7 @@ try {
   await fit("verification scope");
   await escape();
   const topic = name => item(".proof-topics").getByRole("button", { name, exact: true });
-  for (const name of ["Wrap", "Prices", "Risk split"]) {
+  for (const name of ["Wrap", "Prices", "Tranches"]) {
     await topic(name).click();
     assert.equal(await topic(name).getAttribute("aria-pressed"), "true");
     assert.equal(await item(".proof-question[aria-pressed=true]").count(), 1);
@@ -1090,7 +1090,7 @@ try {
   await proofZoom();
   await page.getByRole("link", { name: "Back to proofs" }).click();
   await item(".proof-guide").waitFor();
-  assert.equal(await topic("Risk split").getAttribute("aria-pressed"), "true");
+  assert.equal(await topic("Tranches").getAttribute("aria-pressed"), "true");
   await page.evaluate(() => { delete navigator.clipboard; });
   await item(".proof-evidence a").click();
   await search.waitFor();

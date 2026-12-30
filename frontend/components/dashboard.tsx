@@ -127,8 +127,9 @@ export function Dashboard({ initial, initialVaultId, initialTvls }: {
     const config = getVault(id);
     const sharedSimulator = target === "#simulator/shared";
     const proofLibrary = target === "#proofs/library";
-    const riskPool = target === "#risk/pool";
-    const next = sharedSimulator ? "Simulator" : proofLibrary ? "Proofs" : riskPool ? "Risk" :
+    const riskPool = target === "#tranches/pool" || target === "#risk/pool";
+    const tranchesRoute = target === "#tranches" || target === "#risk";
+    const next = sharedSimulator ? "Simulator" : proofLibrary ? "Proofs" : (riskPool || tranchesRoute) ? "Risk" :
       views.find(item => "#" + item.toLowerCase() === target) ?? (id === config.id ? "Overview" : "Vaults");
     if (next !== "Vaults" && vaultId !== config.id) {
       if (busy) {
@@ -165,7 +166,7 @@ export function Dashboard({ initial, initialVaultId, initialTvls }: {
     if (next === "Vaults") url.searchParams.delete("vault");
     else url.searchParams.set("vault", id);
     url.hash = next === "Vaults" || next === "Overview" ? "" : sharedSimulator ? "simulator/shared" :
-      position ? "risk/pool" : next.toLowerCase();
+      position ? "tranches/pool" : next === "Risk" ? "tranches" : next.toLowerCase();
     close();
     if (next !== "Overview") setPrefill(undefined);
     if (window.location.href !== url.href) {
@@ -251,15 +252,15 @@ export function Dashboard({ initial, initialVaultId, initialTvls }: {
   const next = continuation ? { label: continuation.label, go: () => { close(); continuation.go(); } } :
     receipt?.claimsCreated?.length ? { label: "View claims", go: () => go("Portfolio") } :
     receipt?.method === "sync_rebase" ?
-      receipt.outcome === "Applied" ? { label: "Go to Risk split", go: () => risk() } :
+      receipt.outcome === "Applied" ? { label: "Go to Tranches", go: () => risk() } :
         { label: "Check price sync", go: () => go("Simulator", true) } :
-    guided ? { label: "Continue in Risk split", go: close } :
+    guided ? { label: "Continue in Tranches", go: close } :
     receipt?.method === "faucet_usdc" ? { label: "Mint with USDC", go: () => trade("MintUSDC") } :
     receipt && riskMintToken(receipt) ? { label: "View my position", go: () => risk() } :
     receipt?.method === "mint_basket_pack" ? { label: "Go to mint", go: () => trade("Mint") } :
     receipt?.method === "mint_shares" ? { label: "Wrap " + eUSD, go: () => trade("Wrap",
       receipt.mintedShares ? BigInt(receipt.mintedShares) : undefined) } :
-    receipt?.method === "wrap_amount" || receipt?.method === "wrap_shares" ? { label: "Explore risk split", go: () => risk() } :
+    receipt?.method === "wrap_amount" || receipt?.method === "wrap_shares" ? { label: "Explore tranches", go: () => risk() } :
     receipt?.method === "redeem_senior" || receipt?.method === "redeem_junior" ?
       { label: "Unwrap " + weUSD, go: () => trade("Unwrap", returned) } :
     receipt?.method === "unwrap" ? { label: "Redeem " + eUSD, go: () => trade("Redeem", returned) } :

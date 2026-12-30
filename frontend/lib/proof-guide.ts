@@ -42,14 +42,14 @@ export const proofGuide = {
     {
       question: "What backs each weUSD?",
       title: "One eUSD share backs each weUSD",
-      answer: "Wrapping locks your eUSD shares. The wrapper issues the same number of weUSD, including for tokens that later enter the Risk split pool.",
+      answer: "Wrapping locks your eUSD shares. The wrapper issues the same number of weUSD, including for tokens that later enter the Tranches pool.",
       limit: "An eUSD share can be worth more or less than $1. Your weUSD count stays fixed as the value per token changes.",
       proofs: ["Elastic.System.weusd_is_backed", "Elastic.unwrap_never_blocked"],
     },
     {
       question: "Can I unwrap during a price hold?",
       title: "You can get your shares back",
-      answer: "Unwrapping releases one eUSD share per weUSD. You can do this even during a price hold, including with weUSD you received from Risk split.",
+      answer: "Unwrapping releases one eUSD share per weUSD. You can do this even during a price hold, including with weUSD you received from Tranches.",
       limit: "You must own the amount you unwrap. The eUSD balance you see depends on the value of those shares.",
       proofs: ["Elastic.System.weusd_can_always_be_unwrapped", "Elastic.unwrap_never_blocked"],
     },
@@ -61,14 +61,14 @@ export const proofGuide = {
       proofs: ["Elastic.Tranche.weusd_is_conserved", "Elastic.System.run_is_a_pool_run"],
     },
     {
-      question: "Do the same rules hold inside Risk split?",
+      question: "Do the same rules hold inside Tranches?",
       title: "The two sets of rules work together",
       answer: "The combined model tracks the vault and pool together. Every sequence of actions follows the accounting rules of each system when you look at it separately.",
       limit: "The connection between the two models was checked by reading the contract code. The Rust replays cover each system separately.",
       proofs: ["Elastic.System.run_is_a_vault_run", "Elastic.System.run_is_a_pool_run"],
     },
   ],
-  "Risk split": [
+  Tranches: [
     {
       question: "Which position takes losses first?",
       title: "xBASKET absorbs the first loss",

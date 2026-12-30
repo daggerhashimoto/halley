@@ -75,7 +75,7 @@ USDC <--> BasketZapper <--> DEX pools <----> ElasticVault (eUSD / hyUSD)
    wallet** (no extension needed, funded with Testnet XLM).
 2. Open **All-Weather** (or **Omnichain Yield**), select **Request 1,000 USDC**, and confirm.
 3. Mint any of the four vault tokens in one transaction with USDC.
-4. Switch between **All-Weather** and **Omnichain Yield**, check **Risk split** to compare payoffs,
+4. Switch between **All-Weather** and **Omnichain Yield**, check **Tranches** to compare payoffs,
    and open **Proofs** to inspect the Lean theorems.
 
 ## Lean proofs

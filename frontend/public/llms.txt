@@ -19,7 +19,7 @@ Core accounting conventions:
 
 - [Halley web app](https://halley.finance): Vaults directory for All-Weather and Omnichain Yield on Stellar Testnet
 - [Omnichain Yield vault](https://halley.finance/?vault=omnichain-yield): Direct link to the LayerZero V2 tranched omnichain yield vault
-- [Risk split](https://halley.finance/#risk): Senior and junior tranche comparison, minting, and redemption
+- [Tranches](https://halley.finance/#tranches): Senior and junior tranche comparison, minting, and redemption
 - [Market simulator](https://halley.finance/#simulator): Local scenario previews and shared Testnet oracle sync
 - [Lean proof explorer](https://halley.finance/#proofs): Interactive guide and theorem library for all 387 Lean 4 proofs
 - [Lean proof archive JSON](https://halley.finance/lean-proofs.json): Machine-readable index of all 387 checked Lean declarations
@@ -39,7 +39,7 @@ Core accounting conventions:
 - [ElasticVault (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/elastic-vault/src/lib.rs): Rebasing multi-asset reserve, proportional mint/redeem, and claim fallback
 - [ElasticVault oracle module (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/elastic-vault/src/oracle.rs): SEP-40 consumption, deviation/bound checks, and non-reverting circuit breaker
 - [WeUsd wrapper (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/weusd-wrapper/src/lib.rs): Non-rebasing 13-decimal share wrapper (`weUSD` / `hYIELD`)
-- [TrancheVault (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/tranche-vault/src/lib.rs): Senior/junior risk split, configurable yield share, HWM epochs, and 115% coverage gates
+- [TrancheVault (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/tranche-vault/src/lib.rs): Senior/junior tranches, configurable yield share, HWM epochs, and 115% coverage gates
 - [XBasketToken (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/xbasket-token/src/lib.rs): Vault-gated junior first-loss SEP-41 token (`xBASKET` / `xYIELD`)
 - [BasketZapper (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/basket-zapper/src/lib.rs): Atomic 1-tx USDC zap-in and zap-out across SushiV3 and Aquarius pools
 - [CrossChainOft (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/cross-chain-oft/src/lib.rs): LayerZero V2 wire-compatible SEP-41 OFT with 6-to-8 decimal support

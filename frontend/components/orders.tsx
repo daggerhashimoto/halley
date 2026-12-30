@@ -82,7 +82,7 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
     </Pair>
     <Pair label="Size">{Math.abs(action.bps).toLocaleString("en-US")} {Math.abs(action.bps) === 1 ? "basis point" : "basis points"}</Pair>
     {action.estimatedBreaches && <PriceMoves estimate moves={action.estimatedBreaches} />}
-    <p className="warning">This changes the feed for everyone on Testnet. A separate sync updates balances and can pause Risk split deposits and {xBASKET} withdrawals.</p>
+    <p className="warning">This changes the feed for everyone on Testnet. A separate sync updates balances and can pause Tranches deposits and {xBASKET} withdrawals.</p>
   </>;
   switch (action.method) {
     case "faucet_usdc":
@@ -175,7 +175,7 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
       return <><Pair label="Sync preview">{action.preview}</Pair>
         <p className="help">{vault.status === "Live" ? syncExplanationFor(cfg)[action.preview] :
           action.preview === "Applied" ? "This sync would restore live prices. The pool still checks its backing for each trade." :
-          `This sync would leave Risk split deposits and ${xBASKET} withdrawals on hold.`}</p>
+          `This sync would leave Tranches deposits and ${xBASKET} withdrawals on hold.`}</p>
         {action.rebase && <RebaseImpact rebase={action.rebase} balances={balances} exact={exact} />}
         <p className="warning">This sync affects the shared Testnet vault. Accepted changes affect every {eUSD} balance and the price of {weUSD}. The vault checks the latest readings again when the transaction runs.</p></>;
     case "sync_epoch":

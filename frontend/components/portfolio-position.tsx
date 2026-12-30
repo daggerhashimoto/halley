@@ -185,7 +185,7 @@ export function PositionSummary({ row, total, pool, act, compare, checkPool }: {
           </>}
     </div>
     <button className="link pf-alt" onClick={() => action ? act(action) : compare()}>
-      {action ? action + " " + shown : "How risk split works"} <Icon name="right" size={16} />
+      {action ? action + " " + shown : "How tranches work"} <Icon name="right" size={16} />
     </button>
   </div>;
 }

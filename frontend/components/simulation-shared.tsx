@@ -74,7 +74,7 @@ function Forecast({ preview, retry, stale, refresh, updating, recovering }: {
           <i className="dot" />{(recovering ? recoveryVerdict : verdict)[preview.outcome]}
         </span>
         <p>{recovering && preview.outcome === "Tripped" ?
-          `The vault would keep its current prices. Risk split deposits and ${cfg.tokens.xBASKET} withdrawals would stay on hold.` :
+          `The vault would keep its current prices. Tranches deposits and ${cfg.tokens.xBASKET} withdrawals would stay on hold.` :
           change === undefined ? syncExplanationFor(cfg)[preview.outcome] : <>
           {preview.outcome === "Partial" && "Some prices are stale. "}
           The reserve would {change === 0n ? "stay the same" :
@@ -193,7 +193,7 @@ export function SharedSimulator({ context, details, last, mode }: Props) {
             <HoldTime key={String(vault.pending.tripped_at)} trippedAt={vault.pending.tripped_at} />
           </>}
           {!vault.pending && <p>{vault.status === "Partial" ?
-            "At least one price is stale. All prices must be fresh for Risk split deposits." :
+            "At least one price is stale. All prices must be fresh for Tranches deposits." :
             "There’s no pending price set. A sync will check the current readings against the vault’s limits."}</p>}
           {!waiting && <p>The vault is ready to accept fresh prices. Review and sign a sync to apply them for everyone.</p>}
         </div> : <ol className="token-steps">

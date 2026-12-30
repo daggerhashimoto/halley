@@ -19,7 +19,7 @@ To use the app, connect the browser wallet or [Varial](https://stellar.org/blog/
 (formerly Freighter) set to Test Net. The browser wallet keeps its key unencrypted in the browser
 and is for test tokens only.
 
-Open [Risk split](http://localhost:3000/#risk) to compare both vaults side by side. The top row
+Open [Tranches](http://localhost:3000/#tranches) to compare both vaults side by side. The top row
 shows **sUSD** and **syUSD**. The bottom row shows **xBASKET** and **xYIELD**, which absorb losses
 first in their respective vaults. Select an APY to see its assumptions, or use **Compare $10**
 to try different basket moves. **Pool guide** opens the individual vault’s risk breakdown.
@@ -50,7 +50,7 @@ launch weights, senior share or coverage limits change.
 
 ## Proofs
 
-Open `/#proofs` for questions about the vault, wrapping, Risk split and prices. `/#proofs/library`
+Open `/#proofs` for questions about the vault, wrapping, Tranches and prices. `/#proofs/library`
 lists every checked theorem by file. Both views work without a wallet. The proofs describe
 handwritten accounting models. See [the proof notes](../proofs/README.md) for assumptions,
 recorded contract comparisons and limits.

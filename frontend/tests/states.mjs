@@ -585,7 +585,7 @@ try {
   assert.equal(await page.locator(".oracle-prices thead th:visible").count(), 4);
   await audit("price-waiting-wide");
   await btn("Review sync").click();
-  await panel.getByText(/would leave Risk split deposits/).waitFor();
+  await panel.getByText(/would leave Tranches deposits/).waitFor();
   await page.keyboard.press("Escape");
   syncOutcome = 0;
   await btn("Check again").click();

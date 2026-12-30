@@ -209,7 +209,7 @@ function BeforeAfterMint({ context, shares, deposits, total }: MintSummary & {
     [cfg.tokens.eUSD, balances.eusd, after?.eusd],
   ];
   if (balances.wrapped) rows.push([cfg.tokens.weUSD, balances.underlying, after?.underlying]);
-  if (risk) rows.push(["Risk split", risk, risk]);
+  if (risk) rows.push(["Tranches", risk, risk]);
   if (claims) rows.push(["Unclaimed", claims, claims]);
   rows.push(["Combined value", total, nextTotal]);
   return <table aria-label="Estimated portfolio after minting" className="mint-changes">
@@ -422,7 +422,7 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, 
         <Pair label="Value before">{valid ? dollarValue(unit === "eUSD" ? value : underlying) : "—"}</Pair>
         <Pair label="Value after">{valid ? dollarValue(underlying) : "—"}</Pair>
         <p className="help">{unwrap ? `You can keep ${eUSD} or redeem it for your share of the basket tokens.` :
-          `Keep ${weUSD}, unwrap it back to ${eUSD} or use it in Risk split.`}</p>
+          `Keep ${weUSD}, unwrap it back to ${eUSD} or use it in Tranches.`}</p>
       </> : <>
         <div className="zap-receive" aria-live="polite" aria-atomic="true">
           <span>You receive</span>

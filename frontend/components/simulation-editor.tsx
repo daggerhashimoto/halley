@@ -89,7 +89,7 @@ export function SharedPriceEditor({ context, back, done, readings, rules }: {
     {bps && <div role="status">
         {estimatedBreaches && <PriceMoves estimate moves={estimatedBreaches} />}
       {(rules === null || incomplete) && <p className="help">
-        Some price checks are unavailable. A large combined move can pause Risk split deposits.
+        Some price checks are unavailable. A large combined move can pause Tranches deposits.
       </p>}
     </div>}
     {wallet ? <Primary disabled={locked || !bps}

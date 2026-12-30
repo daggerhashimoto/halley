@@ -4,4 +4,6 @@ proptest-regressions/
 .DS_Store
 .env
 .stellar/
-deployments/
+deployments/*
+!deployments/all-weather-testnet.json
+!deployments/omnichain-tranched-testnet.json

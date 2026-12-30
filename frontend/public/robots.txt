@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# LLM-readable protocol summary and documentation index
+# https://halley.finance/llms.txt

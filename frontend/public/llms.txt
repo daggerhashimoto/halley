@@ -1,0 +1,61 @@
+# Halley
+
+> Multi-vault tranched reserve protocol on Stellar Soroban, with LayerZero V2 cross-chain yield vaults and 387 Lean 4 accounting proofs.
+
+Halley deploys four core Soroban contracts (`ElasticVault`, `WeUsd`, `TrancheVault`, `XBasketToken`) plus a single-transaction USDC router (`BasketZapper`) per vault, with per-vault token metadata and configurable senior yield sharing.
+
+Two vaults are live on Stellar Testnet (`Test SDF Network ; September 2015`, RPC `https://soroban-testnet.stellar.org`):
+
+- **All-Weather** (`eUSD`, `weUSD`, `sUSD`, `xBASKET`; 65% senior yield share, 115% coverage floor): 55% `deJAAA` (AAA CLOs), 25% `deJTRSY` (US T-bills), 12% `CETES` (Mexican T-bills), 8% `XAUM` (gold).
+- **Omnichain Yield** (`hyUSD`, `hYIELD`, `syUSD`, `xYIELD`; 75% senior yield share, 115% coverage floor, 0% reward subsidies): 30% `hSUSDAI` (USD.AI sUSDai GPU credit, 8 dec), 25% `hSUSDE` (Ethena sUSDe perp funding, 8 dec), 25% `hSYRUPUSDC` (Maple syrupUSDC institutional loans, 6 dec lossless OFT), 20% `deJAAA` (native Stellar AAA CLOs, 18 dec). EVM legs bridge from Arbitrum Sepolia (LayerZero EID `40231`) to Stellar Testnet (EID `40600`) via `YieldOFTAdapter` / `YieldOFTAdapter6` and `CrossChainOft`; share exchange rates are pushed by `BaseRatePusher` into SEP-40 `CrossChainRateOracle`.
+
+Core accounting conventions:
+- Decimals: `7` for displayed USD / reserve (`eUSD`, `hyUSD`) / senior (`sUSD`, `syUSD`); `13` for internal shares, wrapped (`weUSD`, `hYIELD`), and junior (`xBASKET`, `xYIELD`); `8` for `CrossChainRateOracle`; `14` for `StressOracle`.
+- `ElasticVault` mints and redemptions are proportional in kind and never read oracles; failed collateral transfers during redemption fall back to per-user on-chain `Claim` entries so redemptions never block.
+- `TrancheVault` gives junior first-loss exposure and remaining upside, settles senior yield above the high-water mark before trades while `ElasticVault` is `Live`, enforces a `115%` coverage floor on senior mints, junior exits, and senior rebases, and keeps senior exits open during oracle holds.
+- 387 Lean 4.37.1 theorems (standard axioms only) verify the handwritten accounting models, checked against 1,640 replayed Rust contract calls (480 vault, 600 price sync, 560 tranche pool).
+
+## Live app
+
+- [Halley web app](https://halley.finance): Vaults directory for All-Weather and Omnichain Yield on Stellar Testnet
+- [Omnichain Yield vault](https://halley.finance/?vault=omnichain-yield): Direct link to the LayerZero V2 tranched omnichain yield vault
+- [Risk split](https://halley.finance/#risk): Senior and junior tranche comparison, minting, and redemption
+- [Market simulator](https://halley.finance/#simulator): Local scenario previews and shared Testnet oracle sync
+- [Lean proof explorer](https://halley.finance/#proofs): Interactive guide and theorem library for all 387 Lean 4 proofs
+- [Lean proof archive JSON](https://halley.finance/lean-proofs.json): Machine-readable index of all 387 checked Lean declarations
+
+## Documentation
+
+- [README](https://raw.githubusercontent.com/kimbotai1337/elastic/main/README.md): Protocol overview, token roles, architecture diagram, 60-second walkthrough, and Testnet addresses
+- [Protocol and accounting spec](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/protocol.md): Fixed-point U256 math, rounding rules, locked seed, tranche epoch formulas, storage TTLs, and error codes
+- [Oracles, circuit breakers, and threat model](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/oracles-and-safety.md): SEP-40 reading validation, median filter, 15-minute confirmation state machine, non-Live gating, and security assumptions
+- [Omnichain architecture and LayerZero V2 rails](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/omnichain.md): 100% organic basket rationale, 6-decimal lossless OFT bridging, 154-byte rate wire format, and Mainnet migration path
+- [USDC zapper and Soroban resource budgets](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/zapper-and-budgets.md): Atomic SushiV3/Aquarius exact-out/exact-in routing, WASM sizes, and live Testnet CPU/footprint/fee benchmarks
+- [Lean proofs overview](https://raw.githubusercontent.com/kimbotai1337/elastic/main/proofs/README.md): Proved theorems, 1,640 Rust call replays, assumptions, and known limits
+- [Web app guide](https://raw.githubusercontent.com/kimbotai1337/elastic/main/frontend/README.md): Frontend setup, APY study notes, test suite, and Cloudflare Worker deployment
+
+## Core contracts
+
+- [ElasticVault (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/elastic-vault/src/lib.rs): Rebasing multi-asset reserve, proportional mint/redeem, and claim fallback
+- [ElasticVault oracle module (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/elastic-vault/src/oracle.rs): SEP-40 consumption, deviation/bound checks, and non-reverting circuit breaker
+- [WeUsd wrapper (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/weusd-wrapper/src/lib.rs): Non-rebasing 13-decimal share wrapper (`weUSD` / `hYIELD`)
+- [TrancheVault (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/tranche-vault/src/lib.rs): Senior/junior risk split, configurable yield share, HWM epochs, and 115% coverage gates
+- [XBasketToken (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/xbasket-token/src/lib.rs): Vault-gated junior first-loss SEP-41 token (`xBASKET` / `xYIELD`)
+- [BasketZapper (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/basket-zapper/src/lib.rs): Atomic 1-tx USDC zap-in and zap-out across SushiV3 and Aquarius pools
+- [CrossChainOft (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/cross-chain-oft/src/lib.rs): LayerZero V2 wire-compatible SEP-41 OFT with 6-to-8 decimal support
+- [CrossChainRateOracle (Soroban)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/contracts/cross-chain-oracle/src/lib.rs): LayerZero V2 receiver and SEP-40 PriceFeed composing EVM share rates with Stellar USD
+- [YieldOFTAdapter and YieldOFTAdapter6 (EVM)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/evm/src/YieldOFTAdapter.sol): Lock-and-mint LayerZero V2 adapters for 18-dec and 6-dec ERC-4626 shares
+- [BaseRatePusher (EVM)](https://raw.githubusercontent.com/kimbotai1337/elastic/main/evm/src/BaseRatePusher.sol): Permissionless ERC-4626 and Spark PSM3 share-rate pusher over LayerZero V2
+
+## Testnet deployments
+
+- [All-Weather manifest](https://raw.githubusercontent.com/kimbotai1337/elastic/main/deployments/all-weather-testnet.json): Full Stellar Testnet addresses and seed state (`eUSD`: `CB2TLUBBJ3YTWWW72YZLFH7RZJOZCVHEEXSWAP6QU5D3O65VKNWZSM7B`, `weUSD`: `CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU`, `sUSD`: `CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ`, `xBASKET`: `CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP`, `BasketZapper`: `CAGUVJIF3WX3KPCFBEU6UTBOV2IYFAKYPKJ4ZWEFLUQJW22DGHG6XCZN`)
+- [Omnichain Yield manifest](https://raw.githubusercontent.com/kimbotai1337/elastic/main/deployments/omnichain-tranched-testnet.json): Full Stellar Testnet and Arbitrum Sepolia addresses, LayerZero V2 peers, and verified smoke-test hashes (`hyUSD`: `CBFM4CD4BBLNA5JZHBNBGNGXJCJBSEZDEN5I4VWGYP7N4IKPJO7JIJLT`, `hYIELD`: `CAFO3XVLKCYWLC6YVN7BNHKMG3UEU2GYKDA2PGSYRS7PHNWG3BKI25CN`, `syUSD`: `CBMN7P25PDIQ6SCMYW24ZXY4FF76AHHL2HTAELUI7O4EEZTA57E3HDTD`, `xYIELD`: `CB66HICKUQOP4ZF42RJFRKV6OJZTEKBAKJR4ANSSPA64NTYL25SIS47V`, `BasketZapper`: `CDIAZXMMYOCL2JCFJDKBEYLJHDSIKG2VIS3T7S256BOKI7BJX54LPT2D`, `CrossChainRateOracle`: `CDQRGXOJU6YLXB4XKATAURGZK6JDSS74WE3R4O47ZG7E4KEVZ277WOX5`, `BaseRatePusher`: `0x46d1dFa0E644027Edd3DEf1C066E4cc89f018B4e`)
+- [Frontend vault registry](https://raw.githubusercontent.com/kimbotai1337/elastic/main/frontend/lib/vaults.ts): Typed configuration for both vaults, collateral metadata, oracle decimals, and APY estimates
+
+## Optional
+
+- [Omnichain Yield deployment script](https://raw.githubusercontent.com/kimbotai1337/elastic/main/scripts/deploy-omnichain-tranched-testnet.mjs): Reproducible Arbitrum Sepolia + Stellar Testnet rail deployment, vault initialization, and live cross-chain epoch smoke test
+- [Frontend All-Weather config](https://raw.githubusercontent.com/kimbotai1337/elastic/main/frontend/lib/testnet.json): Client contract config for Vault 1
+- [Frontend Omnichain Yield config](https://raw.githubusercontent.com/kimbotai1337/elastic/main/frontend/lib/omnichain-yield.json): Client contract config for Vault 2
+- [Lean verification report](https://raw.githubusercontent.com/kimbotai1337/elastic/main/frontend/verification/proofs.json): Checked revision hash, theorem count, replay counts, and axiom list

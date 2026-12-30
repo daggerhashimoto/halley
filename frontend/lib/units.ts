@@ -112,7 +112,7 @@ export function mintChanges(vault: Protocol, balances: Balances, shares: bigint,
   };
 }
 
-// A hypothetical move at the current senior claim, before any further epoch accrual.
+// Allocate the moved pool using the supplied claim, including any modeled settlement.
 export function projectSplit(nav: bigint, claim: bigint, percent: number) {
   const total = nav * BigInt(100 + percent) / 100n;
   const senior = total < claim ? total : claim;

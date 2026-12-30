@@ -1,6 +1,6 @@
 import type { TrancheState } from "./read.ts";
-import { coverage, settlementCoverage, seniorShare, type epochs } from "./model.ts";
-import { assetsFor, DOLLAR, projectSplit, type SharePrice } from "./units.ts";
+import { coverage, settlementCoverage, seniorShare, type Action, type Receipt, type epochs } from "./model.ts";
+import { assetsFor, DOLLAR, formatUnits, projectSplit, quantity, type SharePrice } from "./units.ts";
 
 export const epochExplanation: Record<(typeof epochs)[number], string> = {
   "Positive rebase": "Part of the pool’s gain goes to sUSD. The rest stays with xBASKET.",
@@ -12,6 +12,21 @@ export const epochExplanation: Record<(typeof epochs)[number], string> = {
 export const exampleStake = 10n * DOLLAR;
 export type Position = "sUSD" | "xBASKET";
 
+export function riskMintToken(item: Action | Receipt): Position | undefined {
+  if (item.method === "mint_senior") return "sUSD";
+  if (item.method === "mint_junior") return "xBASKET";
+  if (item.method !== "zap_in") return;
+  const token = "target" in item ? item.target : item.token;
+  if (token === "sUSD" || token === "xBASKET") return token;
+}
+
+// A rounded bound must not advertise a lower spending cap or a higher minimum.
+export function displayBound(value: bigint, decimals: number, side: "max" | "min") {
+  const cent = 10n ** BigInt(decimals - 2);
+  const rounded = (value + (side === "max" ? cent - 1n : 0n)) / cent * cent;
+  return formatUnits(value < cent ? value : rounded, decimals);
+}
+
 // Mirror tranche-vault's senior_yield and payable_senior_yield. Only a rise
 // above the paid high counts. A partial payment advances the mark in whole
 // rate units, so it may be a few stroops below the available headroom.
@@ -20,9 +35,10 @@ export function settlement(pool: TrancheState, rate: bigint, backing: bigint) {
   const eligible = (next: bigint) => next > high && high > 0n ? claim * (next - high) * BigInt(seniorShare) / (high * 100n) : 0n;
   const owed = eligible(rate);
   const room = backing * 100n / BigInt(settlementCoverage) - claim;
-  if (!owed || room <= 0n) return { owed, paid: 0n };
-  const mark = high + (rate - high) * room / owed;
-  return { owed, paid: owed <= room ? owed : eligible(mark) };
+  if (!owed || room <= 0n) return { owed, paid: 0n, high };
+  const mark = owed <= room ? rate : high + (rate - high) * room / owed;
+  const paid = eligible(mark);
+  return { owed, paid, high: paid ? mark : high };
 }
 
 function proportional(stake: bigint, after: bigint, before: bigint) {
@@ -54,16 +70,26 @@ export function depositImpact(pool: TrancheState, vault: SharePrice, token: Posi
   amount: bigint, output: bigint, move: number) {
   const deposit = assetsFor(amount, vault);
   const senior = token === "sUSD";
-  // Tranche trades settle eligible gains first, using the incoming backing.
-  const { paid } = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd + deposit);
-  const claim = pool.senior_nav_usd + paid + (senior ? deposit : 0n);
+  // Only a junior deposit can add backing for the entry settlement.
+  const entry = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd + (senior ? 0n : deposit));
+  const claim = pool.senior_nav_usd + entry.paid + (senior ? deposit : 0n);
   const total = assetsFor(pool.weusd_balance + amount, vault);
   const before = projectSplit(total, claim, 0);
-  const after = projectSplit(total, claim, move);
+  // Each scenario starts with just this deposit. Settle the hypothetical
+  // move against the new claim and high, without paying pre-entry gains twice.
+  const factor = BigInt(100 + move);
+  const updated = { ...pool, senior_nav_usd: claim, hwm_rate: entry.high };
+  const { paid } = settlement(updated, pool.current_weusd_rate * factor / 100n, total * factor / 100n);
+  const after = projectSplit(total, claim + paid, move);
   const outstanding = (senior ? pool.total_senior_shares : pool.total_junior_shares) + output;
   const currentValue = (senior ? before.senior : before.junior) * output / outstanding;
   const value = (senior ? after.senior : after.junior) * output / outstanding;
-  return { deposit, before, after, currentValue, value };
+  return { deposit, before, after, currentValue, value, paid };
+}
+
+export function positionAmount(amount: bigint, decimals: number) {
+  return amount > 0n && amount < 10n ** BigInt(decimals - 2) ? quantity(amount, decimals) :
+    formatUnits(amount, decimals, 2);
 }
 
 export function tradePause(pool: TrancheState, token: Position, mint: boolean) {

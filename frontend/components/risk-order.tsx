@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { coverage, type TradeContext, type TrancheMethod } from "@/lib/model";
-import type { TrancheState } from "@/lib/read";
-import { tradePause, type depositImpact, type Position } from "@/lib/risk";
-import { assetsFor, dollarValue, formatUnits as fmt, quantity, inputUnits, parseUnits, SHARES, weight } from "@/lib/units";
+import type { TrancheState, readRisk } from "@/lib/read";
+import { tradePause, depositImpact, positionAmount, type Position } from "@/lib/risk";
+import { assetsFor, dollarValue, formatUnits as fmt, quantity, inputUnits, parseUnits, SHARES, sharesFor, USD } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
 import { Pair } from "./instruments";
-import { AmountField, Submit } from "./trade";
-import { Presets } from "./risk-scenarios";
+import { AmountField, starterRequests, Submit } from "./trade";
+import { useZapQuote, ZapFields } from "./zap";
 
 type Choice = { token: Position; mint: boolean };
 type Impact = ReturnType<typeof depositImpact>;
@@ -55,10 +55,85 @@ export function useRiskQuote(context: TradeContext, choice: Choice | undefined, 
 
 type Quote = ReturnType<typeof useRiskQuote>;
 
-export function RiskOrder({ context, choice, quote, input, setInput, available, loading, retry, pool, impact, prepare, explore }: {
+type RiskState = Awaited<ReturnType<typeof readRisk>>;
+
+export function usePositionTrade(context: TradeContext, state: RiskState | undefined, choice: Choice | undefined,
+  input: string, usdc: boolean, byShares: boolean, slippageBps: number, move: number) {
+  const pool = state?.value;
+  const account = state?.account;
+  const mint = choice?.mint ?? true;
+  const token = choice?.token ?? "sUSD";
+  const available = mint ? context.balances?.wrapped : token === "sUSD" ? account?.shares : account?.junior;
+  const nominal = !mint && token === "sUSD" && !byShares;
+  const typed = nominal ? parseUnits(input, USD) : null;
+  const nominalError = nominal && input && (!typed || (account && typed > account.senior))
+    ? !typed ? "Enter a positive amount with up to 7 decimal places." : "This exceeds your available balance." : undefined;
+  const shares = pool && typed ? sharesFor(typed, { supply: pool.eff_senior_nav_usd, totalShares: pool.total_senior_shares },
+    "redeem", account ? { eusd: account.senior, shares: account.shares } : undefined) : 0n;
+  const normalized = nominal ? (shares && !nominalError ? inputUnits(shares, SHARES) : "") : input;
+  const paused = pool && choice && tradePause(pool, token, mint);
+  const direct = useRiskQuote(context, choice, usdc ? "" : normalized, pool, state?.ledger, available);
+  const position = { token, balance: mint ? undefined : available, pool, ledger: state?.ledger };
+  const draft = { input: usdc && choice && pool && !paused && !direct.changed ? normalized : "", slippageBps, target: token };
+  const zap = useZapQuote({ context, mint, draft, position });
+  const purchase = zap.activeIn?.quote;
+  const amount = usdc ? purchase?.sharesOut : direct.amount;
+  const output = usdc ? purchase?.targetOut : direct.output;
+  const impact = pool && choice && mint && amount && output
+    ? depositImpact(pool, context.vault, token, amount, output, move) : undefined;
+  const other = token === "sUSD" ? "xBASKET" : "sUSD";
+  const alternate = useRiskQuote(context, impact ? { token: other, mint: true } : undefined,
+    impact && amount ? inputUnits(amount, SHARES) : "", pool, state?.ledger);
+  const deposit = impact && pool && amount ? {
+    selected: token, impact, other: alternate.output ? depositImpact(pool, context.vault, other, amount, alternate.output, move) : undefined,
+    otherError: alternate.paused || alternate.error, retry: alternate.paused ? context.refresh : alternate.retry,
+    paid: purchase?.totalUsdcIn,
+    budget: "$" + positionAmount(usdc && zap.parsed ? zap.parsed : impact.deposit, USD),
+  } : undefined;
+  return { direct, position, draft, zap, paused, deposit, impact, nominalError, available, shares,
+    seniorBalance: account?.senior };
+}
+
+type Trade = ReturnType<typeof usePositionTrade>;
+
+export function PositionForm({ context, choice, trade, input, setInput, usdc, byShares, changeUnit, slippage, prepare, retry, loading }: {
+  context: TradeContext; choice: Choice; trade: Trade; input: string; setInput: (input: string) => void;
+  usdc: boolean; byShares: boolean; changeUnit: () => void; slippage: (bps: number) => void;
+  prepare: () => void; retry: () => void; loading: boolean;
+}) {
+  const { token, mint } = choice;
+  const { zap, position, draft, direct, impact, available } = trade;
+  const pool = position.pool!;
+  const senior = !mint && token === "sUSD";
+  const amountField = senior && <>
+    <AmountField label="You redeem" unit={byShares ? "sUSD shares" : "sUSD"} amount={input} presets
+      setAmount={setInput} balance={byShares ? available : trade.seniorBalance}
+      error={trade.nominalError || (usdc ? zap.localError : direct.error)} />
+    <div className="rs-units">
+      <button type="button" className="link" onClick={changeUnit}>Redeem by {byShares ? "sUSD" : "shares"}</button>
+      <details className="more"><summary>What are shares?</summary>
+        <p className="help">Shares track your portion of sUSD. Your balance can change while the number of shares stays the same.</p>
+        {!!trade.shares && !trade.nominalError && <Pair label="Shares to redeem">{fmt(trade.shares, SHARES)}</Pair>}
+      </details>
+    </div>
+  </>;
+  return usdc ? <ZapFields context={context} mint={mint} draft={draft} position={position} quote={zap}
+    setDraft={next => {
+      if (next.slippageBps !== draft.slippageBps) slippage(next.slippageBps);
+      else setInput(next.input);
+    }}
+    faucet={() => context.review(starterRequests.usdc.action, starterRequests.usdc.label, undefined,
+      { label: "Return to mint", go: () => {} })}
+    amountField={senior ? amountField : undefined} disabled={loading}
+    seniorEstimate={mint && token === "sUSD" ? impact?.currentValue ?? null : undefined} /> :
+    <RiskOrder context={context} choice={choice} quote={direct} input={input} setInput={setInput} available={available}
+      loading={loading} retry={retry} pool={pool} impact={impact} prepare={prepare} amountField={senior ? amountField : undefined} />;
+}
+
+function RiskOrder({ context, choice, quote, input, setInput, available, loading, retry, pool, impact, prepare, amountField }: {
   context: TradeContext; choice: Choice; quote: Quote; input: string; setInput: (s: string) => void;
   available?: bigint; loading: boolean; retry: () => void; pool: TrancheState;
-  impact?: Impact; prepare: () => void; explore: () => void;
+  impact?: Impact; prepare: () => void; amountField?: ReactNode;
 }) {
   const { mint, token } = choice;
   const { amount, method, output, error, paused, suggestion } = quote;
@@ -76,16 +151,17 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
       (mint ? "Mint " : "Redeem ") + token + " · " + quantity(amount, SHARES) + " " + (mint ? "weUSD" : unit), () => setInput(""));
   }}>
     <fieldset disabled={context.busy}>
-      <AmountField label={mint ? "You deposit" : "You redeem"} unit={mint ? "weUSD" : unit}
+      {amountField ?? <AmountField presets label={mint ? "You deposit" : "You redeem"} unit={mint ? "weUSD" : unit}
         amount={input} setAmount={setInput} balance={available} error={error}
-        conversion={value !== undefined && !error && <span className="conversion">≈ {dollarValue(value)}</span>} />
+        conversion={value !== undefined && !error && <span className="conversion">≈ {dollarValue(value)}</span>} />}
       <div className="flow-down"><Icon name="vertical" size={22} /></div>
       <div className="receive-value" aria-live="polite">
         <div className="line">You receive
           {estimatedValue !== undefined && <span className="quote-value">≈ {dollarValue(estimatedValue)}</span>}
         </div>
         <strong><Coin symbol={receiving} size={29} />
-          {output ? "≈ " + quantity(output, SHARES) : amount && !error && !context.loadError ? "Checking…" : "—"} {receiving}
+          {mint && token === "sUSD" && impact ? "≈ " + positionAmount(impact.currentValue, USD) + " sUSD" :
+            <>{output ? "≈ " + quantity(output, SHARES) : amount && !error && !context.loadError ? "Checking…" : "—"} {receiving}</>}
         </strong>
       </div>
       {output && <details className="more"><summary>Exact quote and minimum</summary>
@@ -95,9 +171,6 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
       {mint && <p className="help">{token === "sUSD" ?
         "Each share represents part of the pool’s sUSD. Your share count stays fixed as your sUSD balance changes." :
         "Your token count stays fixed. The price reflects the gains left after sUSD and absorbs losses first."}</p>}
-      {impact && <div className="compact-impact">
-        <button type="button" className="link" onClick={explore}>Try a price change with my deposit <Icon name="right" size={17} /></button>
-      </div>}
       {!mint && <p className="help">Keep the weUSD or unwrap it to get eUSD. Redeeming eUSD for the basket is a separate step.</p>}
       <Submit context={context} enabled={usable}>
         {mint ? "Review " + token + " mint" : "Review " + token + " redemption"}
@@ -113,35 +186,6 @@ export function RiskOrder({ context, choice, quote, input, setInput, available, 
         onClick={() => { quote.retry(); retry(); }}>Refresh quote</button>}
     </fieldset>
   </form>;
-}
-
-export function DepositScenario({ pool, impact, token, move, change, back, returnToOrder }: {
-  pool: TrancheState; impact: Impact; token: Position;
-  move: number; change: (n: number) => void; back: () => void; returnToOrder: () => void;
-}) {
-  const { before, deposit, value } = impact;
-  const junior = token === "xBASKET";
-  return <section className="deposit-scenario">
-    <button className="link back-link" onClick={back}><Icon name="arrow" />Back to positions</button>
-    <h1 tabIndex={-1}>Your {token} deposit</h1>
-    <p className="intro-copy">{move === 0 ? "Try a price change to see how your position could move." :
-      "Example if the pool " + (move < 0 ? "falls " : "rises ") + Math.abs(move) + "% after your deposit."}</p>
-    <div className="gain-amount" aria-live="polite">
-      <span>{dollarValue(deposit)}<small>Deposit value</small></span>
-      <Icon name="arrow" size={40} />
-      <span data-symbol={token}>{dollarValue(value)}<small>{move < 0 ? "After the drop" : "Estimated value"}</small></span>
-    </div>
-    <Presets move={move} change={change} />
-    <h2>How your deposit changes the pool</h2>
-    <p className="lesson-copy">The pool grows from {dollarValue(pool.total_nav_usd)} to {dollarValue(before.total)}.
-      {" "}xBASKET would absorb the first {dollarValue(before.junior)} of losses
-      {" "}({weight(before.junior, before.total).toFixed(1)}% of the new pool).</p>
-    <p className="pause-note"><Icon name="caution" />{junior ?
-      "You could lose the full " + dollarValue(deposit) + ". Withdrawals can pause even when your position still has value." :
-      "sUSD can lose value once xBASKET runs out. You could lose your entire deposit."}</p>
-    <p className="example-label">Estimate for this deposit only, before future settlement.</p>
-    <button className="link phone-only return-order" onClick={returnToOrder}>Back to your deposit <Icon name="vertical" /></button>
-  </section>;
 }
 
 export function Paused({ reason, pool, refresh, loading, choice, value }: {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOLLAR, ONE_SHARE, money } from "../lib/units.ts";
-import { compareHoldings, depositImpact, firstSeniorLoss, settlement, tradePause } from "../lib/risk.ts";
+import { compareHoldings, depositImpact, displayBound, firstSeniorLoss, positionAmount, riskMintToken, settlement, tradePause } from "../lib/risk.ts";
 
 const usd = n => BigInt(n) * DOLLAR;
 const shares = n => BigInt(n) * ONE_SHARE;
@@ -68,6 +68,49 @@ test("a deposit changes the pool before a shock and uses actual quoted shares", 
   assert.equal(money(senior.value), "$8.73");
   const half = depositImpact(pool, vault, "xBASKET", shares(10), shares(5), -20);
   assert.equal(half.value, usd(28) / 11n);
+});
+
+test("each mint scenario settles gains against the pool with only that deposit", () => {
+  const s = depositImpact(pool, vault, "sUSD", shares(10), shares(10), 10);
+  const x = depositImpact(pool, vault, "xBASKET", shares(10), shares(10), 10);
+  assert.equal(s.before.total, usd(160));
+  assert.equal(x.before.total, usd(160));
+  assert.equal(money(s.value), "$10.65");
+  assert.equal(money(x.value), "$11.58");
+  assert.equal(money(s.paid), "$7.15");
+  assert.equal(money(x.paid), "$6.50");
+  assert.equal(x.after.senior + x.after.junior, x.after.total);
+  assert.equal(depositImpact(pool, vault, "sUSD", shares(10), shares(10), -100).value, 0n);
+});
+
+test("an entry settlement advances the previous paid price only as far as it paid", () => {
+  const due = { ...pool, hwm_rate: usd(1) / 2n };
+  const partial = settlement(due, usd(1), usd(140));
+  assert.ok(partial.high > due.hwm_rate && partial.high < usd(1));
+  assert.equal(settlement(due, usd(1), usd(115)).high, due.hwm_rate);
+  const funded = { ...due, total_nav_usd: usd(200), weusd_balance: shares(200), junior_nav_usd: usd(100) };
+  const impact = depositImpact(funded, vault, "xBASKET", shares(10), shares(10), 0);
+  assert.equal(impact.before.senior, usd(165));
+  assert.equal(impact.paid, 0n);
+  assert.equal(impact.value, impact.currentValue);
+});
+
+test("review limits round outward and never display a nonzero amount as zero", () => {
+  assert.equal(displayBound(123_400_001n, 7, "max"), "12.35");
+  assert.equal(displayBound(123_499_999n, 7, "min"), "12.34");
+  assert.equal(displayBound(10_999_999_999_999n, 13, "min"), "1.09");
+  assert.equal(displayBound(1n, 13, "min"), "0.0000000000001");
+  assert.equal(positionAmount(1n, 13), "<0.000001");
+  assert.equal(positionAmount(10_999_999_999_999n, 13), "1.1");
+});
+
+test("risk mint receipts include USDC and direct entries but never redemptions", () => {
+  assert.equal(riskMintToken({ method: "zap_in", target: "sUSD" }), "sUSD");
+  assert.equal(riskMintToken({ method: "zap_in", token: "xBASKET" }), "xBASKET");
+  assert.equal(riskMintToken({ method: "mint_junior" }), "xBASKET");
+  assert.equal(riskMintToken({ method: "mint_senior" }), "sUSD");
+  assert.equal(riskMintToken({ method: "zap_in", target: "eUSD" }), undefined);
+  assert.equal(riskMintToken({ method: "zap_out", token: "sUSD" }), undefined);
 });
 
 test("coverage gates and unavailable pricing do not block eligible sUSD exits", () => {

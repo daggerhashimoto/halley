@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { priceActions, symbols, type SymbolName, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
 import { shortId } from "@/lib/units";
+import { riskMintToken } from "@/lib/risk";
 import { WalletPanel } from "./wallet";
 import { Activity, ReceiptNotice, ReceiptPanel } from "./receipts";
 import { Review, currentOrder, type Order } from "./orders";
@@ -38,6 +39,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   const [asset, setAsset] = useState(-1);
   const [shared, setShared] = useState(false);
   const [tranche, setTranche] = useState<RiskTarget>({});
+  const [riskVisit, setRiskVisit] = useState(0);
   const [prefill, setPrefill] = useState<{ mode: TradeTarget; amount: bigint }>();
   // Guided amounts and callbacks belong to the wallet that opened them.
   useEffect(() => {
@@ -70,6 +72,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   useEffect(() => {
     function onHash(event?: HashChangeEvent) {
       const target = window.location.hash;
+      if (target !== "#risk") setTranche({});
       const sharedSimulator = target === "#simulator/shared";
       setShared(sharedSimulator);
       setView(sharedSimulator ? "Simulator" : views.find(item => "#" + item.toLowerCase() === target) || "Overview");
@@ -107,6 +110,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
 
   function risk(token?: RiskTarget["token"], redeemShares?: bigint) {
     setTranche({ token, redeemShares });
+    setRiskVisit(n => n + 1);
     go("Risk");
   }
 
@@ -151,8 +155,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   // Tranche redemptions and unwraps each return one exact amount.
   // Pre-fill only that output, leaving any previous holdings alone.
   const returned = receipt?.returned?.length === 1 ? BigInt(receipt.returned[0]) : undefined;
-  const guided = view === "Risk" && receipt && ["mint_basket_pack", "mint_shares", "wrap_amount"].includes(receipt.method);
-  const zapRisk = receipt?.method === "zap_in" && (receipt.token === "sUSD" || receipt.token === "xBASKET") ? receipt.token : undefined;
+  const guided = view === "Risk" && receipt && ["mint_basket_pack", "mint_shares", "wrap_amount", "wrap_shares"].includes(receipt.method);
   const next = continuation ? { label: continuation.label, go: () => { close(); continuation.go(); } } :
     receipt?.claimsCreated?.length ? { label: "View claims", go: () => go("Portfolio") } :
     receipt?.method === "sync_rebase" ?
@@ -160,7 +163,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
         { label: "Check price sync", go: () => go("Simulator", true) } :
     guided ? { label: "Continue in Risk split", go: close } :
     receipt?.method === "faucet_usdc" ? { label: "Mint with USDC", go: () => trade("MintUSDC") } :
-    zapRisk ? { label: "Go to Risk split", go: () => risk(zapRisk) } :
+    receipt && riskMintToken(receipt) ? { label: "View my position", go: () => risk() } :
     receipt?.method === "mint_basket_pack" ? { label: "Go to mint", go: () => trade("Mint") } :
     receipt?.method === "mint_shares" ? { label: "Wrap eUSD", go: () => trade("Wrap",
       receipt.mintedShares ? BigInt(receipt.mintedShares) : undefined) } :
@@ -217,7 +220,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
         {view === "Portfolio" && <Portfolio context={context} trade={trade} risk={risk} claim={claim} activity={() => open("activity")} />}
         {view === "Simulator" && <Simulator context={context} last={lastShock} details={details}
           initialAsset={asset} shared={shared} changeMode={next => go("Simulator", next)} />}
-        {view === "Risk" && <Risk key={String(tranche.token) + tranche.redeemShares} context={context}
+        {view === "Risk" && <Risk key={riskVisit} context={context}
           initial={tranche} portfolio={() => go("Portfolio")} />}
       </> : loadError ? <section className="load-failure" role="alert">
         <h1>Testnet data unavailable</h1>

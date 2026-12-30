@@ -16,8 +16,13 @@ pnpm build && pnpm start  # production build
 If file watching fails, use `WATCHPACK_POLLING=1200 pnpm dev --webpack`.
 
 To use the app, connect the browser wallet or [Varial](https://stellar.org/blog/foundation-news/freighter-is-now-varial)
-(formerly Freighter) set to Test Net, then choose **Get starter basket**. The browser wallet keeps
-its key unencrypted in the browser and is for test tokens only.
+(formerly Freighter) set to Test Net. The browser wallet keeps its key unencrypted in the browser
+and is for test tokens only.
+
+Open **Risk split** and choose **sUSD** or **xBASKET**. USDC is the default. If your wallet has
+none, choose **Request 1,000 USDC**. Enter a budget to compare both positions and review a mint.
+Choose **Mint with weUSD** to deposit wrapped eUSD directly. You can redeem either position for
+USDC or weUSD.
 
 ## Test
 
@@ -39,14 +44,17 @@ pnpm test:recovery   # failed reads and blocked storage
 None of these sign anything. This one does, with throwaway wallets and test tokens:
 
 ```sh
-TESTNET_ROUNDTRIP=1 pnpm test:roundtrip [starter|reload|guided|sync]
+TESTNET_ROUNDTRIP=1 pnpm test:roundtrip [starter|reload|guided|risk|sync]
 ```
 
-`sync` also updates prices and settles the pool for everyone. A fifth mode, `prices`, edits the
+`risk` requests test USDC, mints sUSD and xBASKET with 10 USDC each, then redeems both back to USDC.
+`sync` also updates prices and settles the pool for everyone. A separate mode, `prices`, edits the
 shared oracle. Use it only on a new, unpublished vault.
 
-[These 85 Testnet transactions](verification/all-weather-testnet.csv) were signed by the browser
-tests against the current deployment.
+[These 97 Testnet transactions](verification/all-weather-testnet.csv) were signed by the browser
+tests against the current deployment. The `risk-1` run covers the USDC request, the sUSD mint and
+redemption, then the xBASKET mint and redemption. The `guided-2` run follows a fresh mobile wallet
+from a starter basket through eUSD and weUSD to xBASKET and back to the four basket tokens.
 
 ## Deploy
 

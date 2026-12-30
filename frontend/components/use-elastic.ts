@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeWalletKey, contracts, epochs, outcomes, symbols, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
+import { riskMintToken } from "@/lib/risk";
 
 function errorText(error: unknown) {
   if (error instanceof Error && error.message.length < 240) return error.message;
@@ -34,6 +35,8 @@ function savedActivity(address: string): Receipt[] {
       (r.minted === undefined || rawAmount(r.minted)) &&
       (r.input === undefined || rawAmount(r.input)) &&
       (r.nominal === undefined || rawAmount(r.nominal)) &&
+      (r.positionBefore === undefined || rawAmount(r.positionBefore)) &&
+      (r.positionAfter === undefined || rawAmount(r.positionAfter)) &&
       (r.mintedShares === undefined || rawAmount(r.mintedShares)) &&
       (r.unwrapped === undefined || rawAmount(r.unwrapped)) &&
       (r.claimsCreated === undefined || (Array.isArray(r.claimsCreated) &&
@@ -219,8 +222,25 @@ export function useElastic(initial: Protocol | null) {
     update({});
     try {
       const { execute } = await import("@/lib/transactions");
-      update(await execute(wallet, action, update));
-      await refresh();
+      const position = riskMintToken(action);
+      // An optional balance read must never make a confirmed mint look failed.
+      const snapshot = () => position ? import("@/lib/read")
+        .then(api => api.readPositionBalance(wallet.address, position)).catch(() => undefined) : undefined;
+      const before = snapshot();
+      const result = await execute(wallet, action, update);
+      update(result);
+      const refreshed = refresh();
+      if (position && result.phase === "Confirmed" && result.ledger) {
+        const [previous, current] = await Promise.all([before, snapshot()]);
+        const patch = {
+          positionBefore: previous && previous.ledger < result.ledger ? String(previous.value) : undefined,
+          positionAfter: current && current.ledger >= result.ledger ? String(current.value) : undefined,
+        };
+        const withBalances = (item: Receipt) => item.hash === record.hash ? { ...item, ...patch } : item;
+        setReceipt(item => item && withBalances(item));
+        setActivity(items => items.map(withBalances));
+      }
+      await refreshed;
       return record.phase === "Confirmed";
     } catch (err) {
       update({ phase: err instanceof WalletCanceled && !record.hash ? "Canceled" : "Failed", error: errorText(err) });

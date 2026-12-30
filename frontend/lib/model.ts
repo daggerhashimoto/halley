@@ -127,6 +127,8 @@ export type Receipt = {
   // for eUSD and sUSD. A nominal amount comes only from the transfer event.
   input?: string;
   nominal?: string;
+  positionBefore?: string;
+  positionAfter?: string;
   // These are amounts recorded at execution. Today's balances may have rebased.
   minted?: string;
   mintedShares?: string;

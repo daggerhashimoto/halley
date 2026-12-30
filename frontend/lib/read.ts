@@ -144,6 +144,11 @@ export type TrancheState = {
   weusd_balance: bigint;
 };
 
+export function readPositionBalance(user: string, token: "sUSD" | "xBASKET") {
+  const id = token === "sUSD" ? riskSplit.trancheVault : riskSplit.xBasket;
+  return read<bigint>(id, "balance", address(user));
+}
+
 export async function readRisk(user?: string) {
   const { trancheVault, xBasket } = riskSplit;
   const [state, account] = await Promise.all([

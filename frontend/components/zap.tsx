@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { symbols, zapper, zapTargets, type TradeContext, type ZapTarget } from "@/lib/model";
 import type { ZapInQuote, ZapOutQuote } from "@/lib/zapper";
+import { positionAmount } from "@/lib/risk";
 import type { TrancheState } from "@/lib/read";
 import { assetsFor, formatUnits as fmt, parseUnits, quantity, SHARES, sharesFor, USD } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
@@ -31,17 +32,23 @@ function targetDecimals(target: ZapTarget) {
   return target === "eUSD" ? USD : SHARES;
 }
 
-export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet, position }: {
+type ZapProps = {
   context: TradeContext;
   mint: boolean;
   payWith?: ReactNode;
   faucet: () => void;
   draft: ZapDraft;
   setDraft: (next: ZapDraft) => void;
-  position?: { token: ZapTarget; balance?: bigint; pool?: TrancheState };
-}) {
-  const { wallet, balances, vault, review } = context;
-  const slippageGroupId = useId();
+  position?: { token: ZapTarget; balance?: bigint; pool?: TrancheState; ledger?: number };
+};
+
+export function ZapForm(props: ZapProps) {
+  const quote = useZapQuote(props);
+  return <ZapFields {...props} quote={quote} />;
+}
+
+export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapProps, "context" | "mint" | "draft" | "position">) {
+  const { wallet, balances, vault } = context;
   const [retry, setRetry] = useState(0);
   const [quoteIn, setQuoteIn] = useState<{ key: string; quote?: ZapInQuote; error?: string }>();
   const [quoteOut, setQuoteOut] = useState<{ key: string; quote?: ZapOutQuote; error?: string }>();
@@ -83,7 +90,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
                 ? "Amount is too small to redeem eUSD shares."
                 : undefined;
 
-  const poolKey = [vault.totalShares, ...vault.basket.map(r => r.pool_balance)].join("/");
+  const poolKey = [wallet?.address, position?.ledger, vault.totalShares, ...vault.basket.map(r => r.pool_balance)].join("/");
   const inKey = [target, parsed, draft.slippageBps, vault.rate, poolKey, retry].join("|");
   const outKey = [target, outAmountIn, draft.slippageBps, poolKey, retry].join("|");
 
@@ -123,11 +130,27 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
   const quoteError = isIn ? activeIn?.error : activeOut?.error;
   const checking = !localError && ((isIn && !!parsed && parsed > 0n && !activeIn) || (!isIn && outAmountIn > 0n && !activeOut));
 
+  return {
+    target, parsed, available, inputDecimals, outAmountIn, activeIn, activeOut, holdings, emptyUsdc,
+    emptyWallet, waitingForBalance, risk, localError, quoteError, checking, retry: () => setRetry(n => n + 1),
+  };
+}
+
+export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, faucet, position, quote,
+  amountField, seniorEstimate, disabled }: ZapProps & {
+  quote: ReturnType<typeof useZapQuote>; amountField?: ReactNode; seniorEstimate?: bigint | null; disabled?: boolean;
+}) {
+  const { wallet, balances, vault, review } = context;
+  const slippageGroupId = useId();
+  const { target, parsed, available, inputDecimals, outAmountIn, activeIn, activeOut, holdings, emptyUsdc,
+    emptyWallet, waitingForBalance, risk, localError, quoteError, checking, retry } = quote;
+  const receiveUnit = isIn ? seniorEstimate !== undefined ? "sUSD" : targetUnitLabel(target) : "USDC";
   // Format headline receive readout.
   const receiveDisplay = isIn && activeIn?.quote
     ? (target === "eUSD"
         ? quantity(assetsFor(activeIn.quote.sharesOut, vault), USD)
-        : quantity(activeIn.quote.targetOut, SHARES))
+        : seniorEstimate === null ? "" : seniorEstimate !== undefined ? positionAmount(seniorEstimate, USD) :
+          target === "xBASKET" ? positionAmount(activeIn.quote.targetOut, SHARES) : quantity(activeIn.quote.targetOut, SHARES))
     : !isIn && activeOut?.quote
       ? quantity(activeOut.quote.totalUsdcOut, USD)
       : "";
@@ -138,7 +161,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
     ? seniorShares * position.pool.eff_senior_nav_usd / position.pool.total_senior_shares : undefined;
 
   function submitZap() {
-    if (!wallet || !balances || emptyUsdc || waitingForBalance || context.busy || localError) return;
+    if (disabled || !wallet || !balances || emptyUsdc || waitingForBalance || context.busy || localError) return;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 240);
     if (isIn) {
       const q = activeIn?.quote;
@@ -193,7 +216,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
       {holdings && risk.failed && <p className="help" role="status">
         Couldn’t load your sUSD and xBASKET balances. <button type="button" className="link" onClick={risk.retry}>Retry</button>
       </p>}
-      <AmountField
+      {amountField ?? <AmountField
         presets={!!position}
         label={isIn ? "Pay up to" : "You redeem"}
         unit={isIn ? "USDC" : targetUnitLabel(target)}
@@ -202,21 +225,25 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
         setAmount={input => setDraft({ ...draft, target, input })}
         balance={available}
         error={localError}
-      />
+      />}
 
       {isIn && picker}
       <div className="zap-receive" aria-live="polite" aria-atomic="true">
         <span>You receive</span>
         <strong>
-          {receiveDisplay ? <>≈ {receiveDisplay} {isIn ? targetUnitLabel(target) : "USDC"}</>
+          {receiveDisplay ? <>≈ {receiveDisplay} {receiveUnit}</>
             : checking ? <span className="zap-quoting">Getting quote…</span>
-            : <>— {isIn ? targetUnitLabel(target) : "USDC"}</>}
+            : <>— {receiveUnit}</>}
         </strong>
       </div>
 
-      {!!seniorShares && seniorValue !== undefined && <p className="help pf-share-value" aria-live="polite">
+      {!amountField && seniorEstimate === undefined && !!seniorShares && seniorValue !== undefined && <p className="help pf-share-value" aria-live="polite">
         {quantity(seniorShares, SHARES)} shares ≈ {quantity(seniorValue)} sUSD at today’s rate
       </p>}
+      {isIn && target === "sUSD" && seniorEstimate != null && !!seniorShares &&
+        <details className="more rs-share-help"><summary>How sUSD shares work</summary>
+          <p className="help">You receive about {positionAmount(seniorShares, SHARES)} shares. They track your portion of sUSD. Your balance can change while your share count stays the same.</p>
+        </details>}
       <details className="more zap-details">
         <summary>Route and slippage ({(draft.slippageBps / 100).toFixed(draft.slippageBps % 100 === 0 ? 0 : 1)}%)</summary>
         <div className="slippage-row" role="radiogroup" aria-label="Slippage tolerance" id={slippageGroupId}>
@@ -278,7 +305,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
 
       {quoteError && !localError && (
         <p className="field-error" role="alert">
-          {quoteError} <button type="button" className="link" onClick={() => setRetry(n => n + 1)}>Retry</button>
+          {quoteError} <button type="button" className="link" onClick={retry}>Retry</button>
         </p>
       )}
 
@@ -291,7 +318,7 @@ export function ZapForm({ context, mint: isIn, draft, setDraft, payWith, faucet,
       ) : emptyWallet ? (
         <p className="help" role="status">You have no positions to redeem yet. Mint a token to get started.</p>
       ) : (
-        <Submit context={context} enabled={!waitingForBalance && !!(isIn ? activeIn?.quote : activeOut?.quote) && !localError && !quoteError}>
+        <Submit context={context} enabled={!disabled && !waitingForBalance && !!(isIn ? activeIn?.quote : activeOut?.quote) && !localError && !quoteError}>
           {checking ? "Checking quote…" : isIn ? "Review mint" : "Review redemption"}
         </Submit>
       )}

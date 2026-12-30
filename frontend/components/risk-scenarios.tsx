@@ -1,26 +1,15 @@
-import { settlementCoverage, seniorShare } from "@/lib/model";
-import { useRef } from "react";
+import { useState, type ReactNode } from "react";
+import { settlementCoverage, seniorShare, assets, symbols } from "@/lib/model";
 import type { TrancheState } from "@/lib/read";
-import { compareHoldings, exampleStake, firstSeniorLoss } from "@/lib/risk";
+import { compareHoldings, exampleStake, firstSeniorLoss, type depositImpact, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits as fmt, quantity, weight } from "@/lib/units";
-import { Delta, Pair, Scale } from "./instruments";
-import { Coin, Icon, Primary, Ticket } from "./ui";
+import { Scale } from "./instruments";
+import { Coin, Icon } from "./ui";
+import { Constellation, PositionButton, positions, RiskSeal, type Choices } from "./risk-positions";
 
-type Scenario = { pool: TrancheState; move: number; change: (move: number) => void };
 type Result = ReturnType<typeof compareHoldings>;
-
-export function Presets({ move, change }: Omit<Scenario, "pool">) {
-  return <div className="shock-tools">
-    <div className="shock-presets" role="group" aria-label="Pool change">
-      {[-10, 0, 10].map(n => <button type="button" key={n} aria-pressed={move === n} onClick={() => change(n)}>
-        {n === 0 ? "No change" : n < 0 ? "−10%" : "+10%"}
-      </button>)}
-    </div>
-    <details className="more custom-move"><summary>Custom change</summary>
-      <Scale label="Pool change" range={100} value={move} change={change} />
-    </details>
-  </div>;
-}
+type Scenario = { pool: TrancheState; move: number; change: (move: number) => void };
+type Impact = ReturnType<typeof depositImpact>;
 
 const riskTokens = [
   ["sUSD", "First claim"], ["xBASKET", "Remaining value"], ["weUSD", "Follows basket"],
@@ -56,119 +45,138 @@ export function StakeValues({ result, bars = false, stake = exampleStake }: {
   </div>;
 }
 
-export function PositionExample({ pool, move, change, back, gains }: Scenario & {
-  back: () => void; gains: () => void;
-}) {
-  const result = compareHoldings(pool, move);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const { after } = result;
-  const juniorLoss = pool.junior_nav_usd - after.junior;
-  const seniorLoss = pool.eff_senior_nav_usd - after.senior;
-  const threshold = firstSeniorLoss(pool);
-  function poolValue(from: bigint, to: bigint) {
-    return from === to ? dollarValue(to) : <Delta from={dollarValue(from)} to={dollarValue(to)} />;
-  }
-  return <div className="spread workspace-view risk lesson-view position-example">
-    <section>
-      <button className="link back-link" onClick={back}><Icon name="arrow" />Back to positions</button>
-      <h1>What happens to $10?</h1>
-      <p className="intro-copy">Compare $10 in each position with keeping $10 in weUSD. Try a change in the pool’s value.</p>
-      <Presets move={move} change={change} />
-      <h2 ref={heading} tabIndex={-1}>{move === 0 ? "At the current pool value" :
-        <>If the pool {move > 0 ? "rises" : "falls"} <em>{Math.abs(move)}%</em></>}</h2>
-      <StakeValues result={result} />
-      <p className="ticket-note">Local example · Before settlement · No transaction</p>
-    </section>
-    <Ticket title="Pool breakdown">
-      <h2>How the split works</h2>
-      <p className="lesson-copy" aria-live="polite">
-        {!move ? "sUSD has the first claim on the pool. xBASKET holds the rest. Keeping weUSD means you follow the basket directly." :
-          seniorLoss > 0n ? <>{juniorLoss > 0n && <>xBASKET absorbs {dollarValue(juniorLoss)}. </>}
-            The remaining {dollarValue(seniorLoss)} comes from sUSD.</> :
-          juniorLoss > 0n ? <>xBASKET absorbs the {dollarValue(juniorLoss)} drop, so sUSD keeps its value.</> :
-          move > 0 ? <>{seniorLoss < 0n && <>sUSD first recovers {dollarValue(-seniorLoss)}. </>}
-            {juniorLoss < 0n ? <>xBASKET gains {dollarValue(-juniorLoss)} before settlement. </>
-              : "The pool is still covering the sUSD claim. "}
-            Settlement can share new gains with sUSD.</> : "The pool’s value has not changed."}
-      </p>
-      <Pair label="Entire pool">{poolValue(pool.total_nav_usd, after.total)}</Pair>
-      <Pair label={<span className="token-name"><Coin symbol="sUSD" />sUSD</span>}>
-        {poolValue(pool.eff_senior_nav_usd, after.senior)}
-      </Pair>
-      <Pair label={<span className="token-name"><Coin symbol="xBASKET" />xBASKET</span>}>
-        {poolValue(pool.junior_nav_usd, after.junior)}
-      </Pair>
-      {threshold !== null && <details className="more">
-        <summary>When would sUSD lose value?</summary>
-        <p className="help">{pool.junior_nav_usd > 0n ?
-          <>In today’s pool, xBASKET can absorb {dollarValue(pool.junior_nav_usd)}. Any further loss reduces sUSD.</> :
-          "xBASKET has no value left, so any further loss reduces sUSD."}</p>
-        <button className="link" onClick={() => {
-          change(threshold);
-          requestAnimationFrame(() => {
-            heading.current?.focus({ preventScroll: true });
-            heading.current?.scrollIntoView({ block: "center" });
-          });
-        }}>Try a {Math.abs(threshold)}% drop <Icon name="right" /></button>
-      </details>}
-      <Primary onClick={gains}>How gains are shared <Icon name="arrow" /></Primary>
-    </Ticket>
+function Movement({ move, change }: Omit<Scenario, "pool">) {
+  return <div className="rs-changes" role="group" aria-label="Basket change">
+    {[10, -10].map(n => <button type="button" key={n} aria-pressed={move === n} onClick={() => change(n)}>
+      <Icon name={n > 0 ? "up" : "crash"} />
+      {n > 0 ? "Basket grows 10%" : "Basket falls 10%"}
+    </button>)}
   </div>;
 }
 
-function signedChange(value: bigint) {
-  return value < 0n ? "−" + dollarValue(-value) : value > 0n ? "+" + dollarValue(value) : "$0.00";
+function story(result: Result, token: Position) {
+  const value = result[token];
+  if (value === null) return "A comparison needs a positive starting value.";
+  if (token === "sUSD") {
+    if (value < exampleStake) return "The drop exceeds xBASKET’s value. sUSD covers the difference.";
+    if (value > exampleStake) return result.paid ? "Your balance grows as sUSD shares in gains above the previous paid price." :
+      "The basket recovers, restoring part of the value owed to sUSD.";
+    return result.weUSD !== null && result.weUSD < exampleStake ? "xBASKET covers this drop. Your sUSD balance stays the same." :
+      "No new gains are paid to sUSD at this price.";
+  }
+  if (value === 0n) return "The drop uses all of xBASKET’s value.";
+  if (value < exampleStake) return "xBASKET covers losses first, so the token price falls.";
+  return value > exampleStake ? "The token price rises with the gains left after sUSD gets its share." : "The value left for xBASKET stays the same.";
 }
 
-export function Gains({ pool, move, change, back, details }: Scenario & { back: () => void; details: () => void }) {
+function Change({ from, to }: { from: bigint; to: bigint }) {
+  const diff = to - from;
+  return <span className="rs-change">{diff === 0n ? "No change" :
+    (diff > 0n ? "+" : "−") + dollarValue(diff > 0n ? diff : -diff)}</span>;
+}
+
+export function Comparison({ pool, move, change, deposit, ...choices }: Scenario & Choices & {
+  deposit?: {
+    selected: Position; impact: Impact; other?: Impact; otherError?: string; retry: () => void;
+    budget: string; paid?: bigint;
+  };
+}) {
   const result = compareHoldings(pool, move, true);
-  const { after, paid, owed } = result;
-  const gain = after.total - pool.total_nav_usd;
-  const senior = after.senior - pool.eff_senior_nav_usd;
-  const junior = after.junior - pool.junior_nav_usd;
-  return <div className="spread workspace-view risk lesson-view">
-    <section>
-      <button className="link back-link" onClick={back}><Icon name="arrow" />Back to positions</button>
-      <h1>How are gains shared?</h1>
-      <p className="intro-copy">Example if weUSD rises {move}% and the pool settles.</p>
-      <div className="shock-presets" role="group" aria-label="Price increase">
-        {[5, 10, 20].map(p => <button key={p} aria-pressed={move === p} onClick={() => change(p)}>+{p}%</button>)}
-      </div>
-      <div className="gain-amount" aria-live="polite">
-        <span>{dollarValue(pool.total_nav_usd)}</span><Icon name="arrow" size={32} /><span>{dollarValue(after.total)}</span>
-      </div>
-      <h2>Where the {dollarValue(gain)} goes</h2>
-      {gain > 0n && junior >= 0n && <div className="split-gain" aria-hidden="true">
-        <div style={{ width: weight(senior, gain) + "%" }} />
-      </div>}
-      <div className="gain-key">
-        <span><Coin symbol="sUSD" />sUSD <b>{signedChange(senior)}</b></span>
-        <span><Coin symbol="xBASKET" />xBASKET <b>{signedChange(junior)}</b></span>
-      </div>
-      <p className="lesson-copy">
-        {senior > paid && <>sUSD first recovers {dollarValue(senior - paid)} of its shortfall. </>}
-        {owed ? <>sUSD can earn {seniorShare}% of the growth on its own {dollarValue(pool.senior_nav_usd)} portion above the previous paid price.
-          {paid < owed && " Only part can settle while keeping " + settlementCoverage + "% backing."} </> :
-          "There are no new gains to settle above the previous paid price. "}
-        {junior < 0n ? "Settlement also transfers previously earned gains from xBASKET to sUSD." : "xBASKET gets the rest."}
-      </p>
-      <button className="link detail-link" onClick={details}>How settlement works <Icon name="right" /></button>
-    </section>
-    <Ticket title="Gains example">
-      <h2>If you started with $10</h2>
-      <p className="intro-copy">Value after settlement</p>
-      <StakeValues result={result} />
-      <p className="lesson-copy">sUSD only shares in new highs when the pool has enough backing. xBASKET takes losses first.</p>
-      <details className="more"><summary>Calculation details</summary>
-        <Pair label="Previous paid price">{quantity(pool.hwm_rate)} eUSD</Pair>
-        <Pair label="Example weUSD price">{quantity(result.rate)} eUSD</Pair>
-        <Pair label="Eligible for sUSD">{dollarValue(owed)}</Pair>
-        <Pair label="Paid to sUSD">{dollarValue(paid)}</Pair>
-        <p className="help">Assumes a live valuation, no deposits or withdrawals and at least {settlementCoverage}% backing after any payment.</p>
-        <p className="help">Calculations use unrounded amounts. Displayed totals can differ by a cent.</p>
+  const selected = deposit?.selected;
+  const rising = move >= 0;
+  return <>
+    <h1 tabIndex={-1}>{deposit ? <>How could your {deposit.budget} {rising ? "grow" : "change"}?</> : "Compare $10 in each"}</h1>
+    {deposit ? <p className="rs-intro">Starting value of your position · {dollarValue(deposit.impact.currentValue)}</p> :
+      <p className="rs-intro">See how the same $10 in each position could change after settlement.</p>}
+    <Movement move={move} change={change} />
+    {!deposit && <details className="more rs-custom"><summary>Custom change{Math.abs(move) !== 10 && " (" + (move > 0 ? "+" : "") + move + "%)"}</summary>
+      <Scale label="Basket change" range={100} value={move} change={change} />
+    </details>}
+    <Constellation stake={deposit ? <>{move > 0 ? "+" : "−"}{Math.abs(move)}%<small>basket</small></> : <>$10<small>in each</small></>} move={move} />
+    <div className="rs-branches rs-simulation" aria-live="polite" aria-atomic="true">
+      {positions.map(token => {
+        const impact = token === selected ? deposit?.impact : deposit?.other;
+        const value = deposit ? impact?.value : result[token];
+        return <section className="rs-option" data-symbol={token} key={token} aria-label={token}>
+          <h2><RiskSeal token={token} size={56} />{token}</h2>
+          <strong className="rs-result">{value != null ? dollarValue(value) : "—"}</strong>
+          {deposit ? impact ? <Change from={impact.currentValue} to={impact.value} /> :
+            <span className="rs-change">{deposit.otherError ? "Unavailable" : "Checking…"}</span> :
+            <p className="rs-description">{story(result, token)}</p>}
+          <PositionButton token={token} selected={selected} {...choices} />
+        </section>;
+      })}
+    </div>
+    {deposit ? <>
+      <p className="rs-note">Estimated value after settlement</p>
+      {deposit.otherError && <p className="rs-note" role="status">{deposit.otherError}
+        {" "}<button className="link" onClick={deposit.retry}>Retry</button></p>}
+      <details className="more rs-math"><summary>How are these calculated?</summary>
+        <p>Each example puts the whole deposit into one position. The pool starts at {dollarValue(pool.total_nav_usd)}, with {dollarValue(pool.senior_nav_usd)} owed to sUSD.</p>
+        <p>{deposit.paid !== undefined ? <>The quote spends about {quantity(deposit.paid)} USDC for </> : "You deposit "}
+          {dollarValue(deposit.impact.deposit)} of weUSD. The change shown is relative to the value of your new position, excluding any positions you already own.</p>
+        <p>{rising ? "sUSD shares in eligible gains above the previous paid price. xBASKET receives what remains." :
+          "xBASKET covers losses first. Once its value runs out, sUSD also loses value."} Actual prices and settlement can differ.</p>
       </details>
-      <Primary onClick={back}>Back to positions</Primary>
-      <p className="ticket-note">Example only · No transaction</p>
-    </Ticket>
+    </> : <>
+      {result.weUSD !== null && <p className="rs-reference"><Coin symbol="weUSD" size={23} />
+        <span>Keeping $10 in weUSD would give you <b>{dollarValue(result.weUSD)}</b>.</span></p>}
+      <p className="rs-note">Based on the {pool.underlying_status ? "last accepted" : "current"} pool. These examples show existing holdings after settlement.</p>
+    </>}
+  </>;
+}
+
+const chapters = ["The basket", "Sharing gains", "Covering losses"] as const;
+
+function Outcome({ token, value, children }: { token: Position; value: bigint | null; children: ReactNode }) {
+  return <section className="rs-option" data-symbol={token}>
+    <RiskSeal token={token} />
+    <h2>{token}</h2>
+    <strong className="rs-result">{value === null ? "—" : dollarValue(value)}</strong>
+    <p className="rs-description">{children}</p>
+  </section>;
+}
+
+export function Walkthrough({ pool, details, compare }: { pool: TrancheState; details: () => void; compare: () => void }) {
+  const [chapter, setChapter] = useState(0);
+  const gain = chapter === 1;
+  const move = gain ? 10 : -10;
+  const result = compareHoldings(pool, move, true);
+  const threshold = firstSeniorLoss(pool);
+  return <div className="rs-walk">
+    <h1 tabIndex={-1}>How the pool works</h1>
+    <div className="rs-chapters" role="group" aria-label="How the pool works">
+      {chapters.map((title, i) => <button key={title} onClick={() => setChapter(i)} aria-pressed={chapter === i}>
+        <span>{i + 1}</span>{title}
+      </button>)}
+    </div>
+    <div aria-live="polite">
+      {!chapter ? <>
+        <p className="rs-intro">Both positions share a pool of weUSD. Its price follows the four assets in the All-Weather basket.</p>
+        <Constellation />
+        <div className="rs-branches">
+          <Outcome token="sUSD" value={pool.eff_senior_nav_usd}>sUSD has first claim on the pool. Your balance can change as the pool shares gains.</Outcome>
+          <Outcome token="xBASKET" value={pool.junior_nav_usd}>xBASKET holds the rest. Your token count stays fixed while the price changes.</Outcome>
+        </div>
+        <p className="rs-note">Current pool value · {dollarValue(pool.total_nav_usd)}</p>
+        <div className="rs-assets">{symbols.map(symbol => <span key={symbol}>
+          <Coin symbol={symbol} size={28} /><b>{symbol}</b>{assets[symbol].name}
+        </span>)}</div>
+      </> : <>
+        <p className="rs-intro">If the basket {gain ? "grows" : "falls"} 10%, here’s how $10 in each position could look after settlement.</p>
+        <Constellation stake={<>$10<small>in each</small></>} move={move} />
+        <div className="rs-branches rs-simulation">
+          {positions.map(token => <Outcome key={token} token={token} value={result[token]}>{story(result, token)}</Outcome>)}
+        </div>
+        <p className="rs-explanation">{gain ? <>sUSD can earn {seniorShare}% of the growth on its portion above the previous paid price of {quantity(pool.hwm_rate)} eUSD per weUSD. The pool must keep at least {(settlementCoverage / 100).toFixed(2)}× coverage after payment.</> :
+          <>xBASKET currently covers the first {dollarValue(pool.junior_nav_usd)} of losses.{threshold !== null && <> At a {Math.abs(threshold)}% drop, the pool would no longer cover the full value of sUSD.</>}</>}</p>
+      </>}
+    </div>
+    <div className="rs-steps">
+      <button className="link" onClick={details}>Pool details <Icon name="right" /></button>
+      <button className="rs-go" onClick={chapter < 2 ? () => setChapter(chapter + 1) : compare}>
+        {chapters[chapter + 1] ?? "Compare $10 in each"} <Icon name="arrow" />
+      </button>
+    </div>
   </div>;
 }

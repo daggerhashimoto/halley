@@ -5,7 +5,8 @@ import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { scValToNative, TransactionBuilder } from "@stellar/stellar-sdk/base";
-import { assets, contracts, symbols, reference, epochs, explorer, networkPassphrase, outcomes, rpcUrl, riskSplit } from "../lib/model.ts";
+import { assets, contracts, symbols, reference, epochs, explorer, networkPassphrase, outcomes, rpcUrl, riskSplit, zapper } from "../lib/model.ts";
+import { targetCodes } from "../lib/zapper.ts";
 import { previewEpoch, previewSync, readBalances, readMarket, readProtocol, readRisk } from "../lib/read.ts";
 import { address as stellarAddress, rpc } from "../lib/rpc.ts";
 import { receiptDetails } from "../lib/transactions.ts";
@@ -54,8 +55,12 @@ async function inspectExit(page) {
   await page.locator(".token-steps").getByText(/Receive ≈ .* weUSD/).waitFor();
 }
 async function pickPosition(page, token) {
-  if (await btn(page, "Change position").isVisible()) await btn(page, "Change position").click();
-  await btn(page.locator(".tranche-options"), new RegExp(token)).click();
+  if (await btn(page, "Change").isVisible()) {
+    await btn(page, "Change").click();
+    await btn(page.locator(".rs-picker"), new RegExp(token)).click();
+  } else {
+    await btn(page, "Choose " + token).click();
+  }
 }
 async function checkUI(page, step) {
   const issues = await page.evaluate(async () => {
@@ -153,6 +158,10 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   await btn(panel, /^Confirm /).waitFor();
   const full = btn(panel, "Show exact amounts");
   const roundedReview = await panel.innerText();
+  if (method === "zap_in") {
+    assert.ok(roundedReview.includes("Review " + token + " mint"));
+    assert.equal(await panel.locator(".rs-purchases[open] dt").count(), symbols.length);
+  }
   await checkUI(page, step + "-review");
   if (await full.isVisible()) await full.click();
   const preview = await panel.innerText();
@@ -168,14 +177,14 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
     await btn(panel, "Minimize").click();
     await page.locator(".receipt-brief").click();
   }
-  await panel.locator(".receipt-title strong").filter({ hasText: /Confirmed|failed|Check confirmation/ }).waitFor({ timeout: 110000 });
+  await panel.locator(".receipt-title strong, .rs-success .good").filter({ hasText: /confirmed|failed|Check confirmation/i }).waitFor({ timeout: 110000 });
   await checkUI(page, step + "-result");
   const roundedReceipt = await panel.innerText();
   const detailsToggle = panel.locator("details:not([open]) > summary").filter({ hasText: "Transaction details" });
   if (await detailsToggle.isVisible()) await detailsToggle.click();
   if (await full.isVisible()) await full.click();
   const result = await panel.innerText();
-  assert.ok(result.includes("Confirmed"), result);
+  assert.match(result, /confirmed/i);
   const href = await panel.locator("a").getAttribute("href");
   assert.ok(href.startsWith(explorer + "/tx/"));
   const hash = href.split("/").at(-1);
@@ -191,6 +200,7 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   const invocation = tx.operations[0].func.invokeContract;
   assert.equal(new TextDecoder().decode(invocation.functionName.bytes), method);
   const contract = method === "mint_basket_pack" ? contracts.basketFaucet :
+    method === "faucet_mint" ? zapper.usdc : method === "zap_in" || method === "zap_out" ? zapper.contract :
     method === "move_asset" || method === "demo_reset" ? contracts.stressOracle :
     method === "sync_epoch" || /_(senior|junior)$/.test(method) ? riskSplit.trancheVault :
     method.startsWith("wrap_") || method === "unwrap" ? contracts.weUsd : contracts.elasticVault;
@@ -215,7 +225,8 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   }
   if (method === "mint_shares" || method === "mint_senior") {
     const received = formatUnits(BigInt(details.minted)) + (method === "mint_shares" ? " eUSD" : " sUSD");
-    await panel.locator(".pair").filter({ hasText: "Received" }).getByText(received, { exact: true }).waitFor();
+    if (method === "mint_senior") assert.equal(await panel.locator(".rs-success h3").textContent(), received);
+    else await panel.locator(".pair").filter({ hasText: "Received" }).getByText(received, { exact: true }).waitFor();
     if (method === "mint_shares") {
       assert.equal(BigInt(details.mintedShares), args[1]);
       assert.ok(result.includes(formatUnits(args[1], SHARES)), "show exact minted shares");
@@ -224,7 +235,23 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   if (method === "unwrap") {
     assert.ok(result.includes(formatUnits(BigInt(details.unwrapped)) + " eUSD"), "show both eUSD and returned shares");
   }
-  if (sync) {
+  if (method === "zap_in" || method === "zap_out") {
+    assert.equal(args[1], targetCodes[token]);
+    assert.equal(actual.usdc_per_leg.length, symbols.length);
+    assert.equal(actual.usdc_per_leg.reduce((sum, n) => sum + n, 0n), actual.usdc_spent ?? actual.usdc_out);
+    if (method === "zap_in") {
+      assert.equal(actual.usdc_spent + actual.usdc_refunded, args[3]);
+      assert.ok(actual.target_out >= args[5]);
+      assert.ok(result.includes(formatUnits(actual.usdc_spent, USD) + " USDC"));
+      assert.ok(result.includes(formatUnits(actual.usdc_refunded, USD) + " USDC"));
+      assert.ok(result.includes(formatUnits(actual.target_out, SHARES)));
+    } else {
+      assert.ok(actual.usdc_out >= args[3]);
+      assert.ok(result.includes(formatUnits(actual.usdc_out, USD) + " USDC"));
+    }
+  } else if (method === "faucet_mint") {
+    assert.equal(args[1], 1_000n * 10_000_000n);
+  } else if (sync) {
     assert.equal(typeof actual, "number");
     assert.equal((method === "sync_epoch" ? epochs : outcomes)[actual], expectedOutcome);
     assert.ok(result.includes(expectedOutcome), "receipt must show the recorded sync outcome");
@@ -247,7 +274,7 @@ async function confirm(owner, method, { minimize = false, reload = false, token,
   hashes.push(hash);
   console.log(record.ledger, method, hash, JSON.stringify(actual, (_, n) => typeof n === "bigint" ? n.toString() : n));
   await panel.getByText("Refreshing balances…", { exact: true }).waitFor({ state: "hidden" });
-  await btn(panel, next || "Done").click();
+  await btn(panel, next || (method === "mint_senior" || method === "mint_junior" ? "View my position" : "Done")).click();
   await page.locator("header .history:not(.pending)").waitFor();
   await panel.waitFor({ state: "hidden" });
   if (next === "Unwrap weUSD" || next === "Redeem eUSD") {
@@ -359,6 +386,7 @@ async function syncAndSettle(owner) {
 
   await btn(page, "Pool details").click();
   const epoch = await previewEpoch();
+  await dialog(page).getByText("Settlement details", { exact: true }).click();
   await btn(dialog(page), "Sync epoch").click();
   await dialog(page).getByText("Epoch preview").waitFor();
   await confirm(owner, "sync_epoch", { expectedOutcome: epochs[epoch.outcome] });
@@ -479,6 +507,53 @@ async function starterJourney() {
   console.log("Verified", hashes.length, "confirmed operations, starter review and exact second-mint wrapping.");
 }
 
+// Exercise both one-step routes with a new demo wallet. No price or sync calls.
+async function riskJourney() {
+  const [vault, { value: pool }] = await Promise.all([readProtocol(), readRisk()]);
+  assert.ok(zapper && !vault.mintPaused && vault.status === "Live");
+  assert.ok(!pool.underlying_status && pool.mint_senior_allowed && pool.redeem_junior_allowed);
+  const owner = await wallet(1180);
+  const { page, address } = owner;
+  await checkExited(address);
+  assert.equal((await readBalances(address)).usdc, 0n);
+  await nav(page, "Risk");
+  await btn(page, "Choose sUSD").click();
+  await btn(page, "Request 1,000 USDC").click();
+  await confirm(owner, "faucet_mint", { next: "Return to mint" });
+  let balance = 1_000n * 10_000_000n;
+  for (const token of ["sUSD", "xBASKET"]) {
+    if (token === "xBASKET") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await btn(page, "Choose xBASKET").click();
+    }
+    const budget = page.getByLabel("Pay up to", { exact: true });
+    await budget.fill("10");
+    await page.locator(".rs-personal .rs-change").last().filter({ hasText: /^\+/ }).waitFor();
+    await checkUI(page, token + "-quote");
+    await btn(page, "Review mint").click();
+    const entry = await confirm(owner, "zap_in", { token, next: "View my position" });
+    assert.ok(entry.usdc_spent > 0n && entry.usdc_spent <= 10n * 10_000_000n);
+    balance -= entry.usdc_spent;
+    const { account } = await readRisk(address);
+    assert.equal(token === "sUSD" ? account.shares : account.junior, entry.target_out);
+    assert.equal((await readBalances(address)).usdc, balance);
+    await btn(page, "Redeem " + token).waitFor();
+    await checkUI(page, token + "-position");
+    await btn(page, "Redeem " + token).click();
+    await btn(page, "Max").click();
+    await btn(page, "Review redemption").click();
+    const exit = await confirm(owner, "zap_out", { token });
+    balance += exit.usdc_out;
+    assert.equal((await readBalances(address)).usdc, balance);
+    await checkExited(address);
+    await btn(page, "Back to positions").click();
+    await btn(page, "Choose " + token).waitFor();
+  }
+  await verifyEmpty(owner, 5);
+  assert.deepEqual(faults, []);
+  console.log("Verified both risk positions from USDC and back, including exact receipts and zero remaining shares.");
+}
+
 async function guidedJourney(syncFirst = false) {
   const owner = await wallet(390);
   const { page } = owner;
@@ -487,9 +562,9 @@ async function guidedJourney(syncFirst = false) {
     await btn(page, "Choose xBASKET").click();
   } else {
     await nav(page, "Risk");
-    await btn(page, "Choose a position").click();
     await pickPosition(page, "xBASKET");
   }
+  await btn(page, "Mint with weUSD").click();
   await btn(page, "Get started").click();
   await page.locator(".entry-path").waitFor();
   await checkUI(page, "get-started");
@@ -503,22 +578,21 @@ async function guidedJourney(syncFirst = false) {
   await btn(page, "Max").click();
   await btn(page, "Review wrap").click();
   const wrapped = await confirm(owner, "wrap_amount", proceed);
-  await page.locator(".order-heading h2").filter({ hasText: "Mint xBASKET" }).waitFor();
+  await page.locator(".rs-order-head h2").filter({ hasText: "Mint xBASKET" }).waitFor();
   await btn(page, "Max").click();
   assert.equal(parseUnits(await amount(page).inputValue(), SHARES), wrapped);
-  await page.locator(".compact-impact").waitFor();
+  await page.locator(".rs-personal").waitFor();
   await checkUI(page, "deposit");
   if (syncFirst) {
-    await btn(page, "Try a price change with my deposit").click();
-    assert.equal(await btn(page, "No change").getAttribute("aria-pressed"), "true");
-    await btn(page, "+10%").click();
-    await page.locator(".deposit-scenario").getByText(/rises 10%/).waitFor();
+    assert.equal(await btn(page, "Basket grows 10%").getAttribute("aria-pressed"), "true");
+    await btn(page, "Basket falls 10%").click();
+    await page.locator(".rs-personal").getByText("Estimated value after settlement").waitFor();
     await checkUI(page, "local-deposit-example");
-    await btn(page, "Back to your deposit").click();
     assert.equal(parseUnits(await amount(page).inputValue(), SHARES), wrapped);
   }
   await btn(page, "Review xBASKET mint").click();
-  const junior = await confirm(owner, "mint_junior", { next: "View portfolio" });
+  const junior = await confirm(owner, "mint_junior", { next: "View my position" });
+  await btn(page, "View full portfolio").click();
   await inspectExit(page);
   await checkUI(page, "exit");
   await btn(page, "Redeem for weUSD").click();
@@ -626,9 +700,10 @@ async function vaultJourney() {
   await nav(page, "Risk");
   for (const token of ["sUSD", "xBASKET"]) {
     await pickPosition(page, token);
+    await btn(page, "Mint with weUSD").click();
     await amount(page).fill("1");
-    await page.locator(".compact-impact").waitFor();
-    assert.equal(await page.locator(".deposit-scenario").count(), 0);
+    await page.locator(".rs-personal").waitFor();
+    assert.equal(await page.locator(".rs-personal .rs-result").count(), 2);
     await checkUI(page, "deposit-" + token);
     await btn(page, "Review " + token + " mint").click();
     await confirm(a, token === "sUSD" ? "mint_senior" : "mint_junior");
@@ -660,10 +735,11 @@ async function vaultJourney() {
     else await page.keyboard.press("Escape");
   }
   await page.locator(".risk.ordering .ticket").waitFor();
-  await page.locator(".order-heading h2").filter({ hasText: "Redeem xBASKET" }).waitFor();
+  await page.locator(".rs-order-head h2").filter({ hasText: "Redeem xBASKET" }).waitFor();
   await amount(page).waitFor();
   assert.equal(parseUnits(await amount(page).inputValue(), SHARES), account.junior);
   await btn(page, /Pool details/).click();
+  await dialog(page).getByText("Settlement details", { exact: true }).click();
   await btn(dialog(page), "Sync epoch").click();
   await dialog(page).getByText("Epoch preview").waitFor();
   await page.keyboard.press("Escape");
@@ -709,6 +785,7 @@ try {
   else if (process.argv[2] === "reload") await reloadJourney();
   else if (process.argv[2] === "starter") await starterJourney();
   else if (process.argv[2] === "guided") await guidedJourney();
+  else if (process.argv[2] === "risk") await riskJourney();
   else if (process.argv[2] === "sync") await guidedJourney(true);
   else if (!process.argv[2]) await vaultJourney();
   else throw new Error("Unknown Testnet journey");

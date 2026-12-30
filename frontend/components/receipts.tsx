@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { assets, priceActions, symbols, type FollowUp, type Receipt } from "@/lib/model";
 import { formatUnits, quantity, SHARES, shortId, USD } from "@/lib/units";
-import { epochExplanation } from "@/lib/risk";
+import { epochExplanation, riskMintToken } from "@/lib/risk";
+import { RiskMintReceipt } from "./risk-confirmation";
 import { groupActivity, inputLabel, recordLabel } from "@/lib/activity";
 import { Archive } from "@/velorum/components/ui/stock";
 import { PositionSeal } from "./vault-positions";
@@ -150,6 +151,11 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
   const follow = done && next && <Primary disabled={app.busy} onClick={next.go}>
     {app.busy ? "Refreshing balances…" : next.label} <Icon name="arrow" />
   </Primary>;
+  const minted = done && riskMintToken(item);
+  if (minted) return <Panel title="Mint receipt" close={close} back={back ? { label: "Activity", go: back } : undefined}>
+    <RiskMintReceipt item={item} token={minted} follow={follow} time={<LocalTime date={date} detailed />}
+      wallet={app.wallet ? shortId(app.wallet.address) : undefined} />
+  </Panel>;
   return <Panel title="Transaction receipt" close={close} back={back ? { label: "Activity", go: back } : undefined}>
     <section className="receipt">
       <div className="receipt-title vault-positions" data-position={token} role="status">

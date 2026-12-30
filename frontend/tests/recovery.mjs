@@ -131,23 +131,23 @@ try {
   blocked.add("tranche_state");
   delayPool = true;
   await open("Risk");
-  await see(page.getByText("Reading the Testnet pool…"));
+  await see(page.getByText("Reading the pool…"));
   assert.equal(await page.locator(".waiting-ticket").isVisible(), false);
   await button("Token map").press("Enter");
   const map = page.getByRole("dialog", { name: "How the tokens connect" });
   await see(map);
   delayPool = false;
   releasePool();
-  await see(page.getByText(/Couldn’t load the Testnet pool/));
+  await see(page.getByText(/Couldn’t load the pool/));
   assert.ok(await map.isVisible(), "the token map stays open across a delayed pool read");
   await page.keyboard.press("Escape");
   await gone(map);
-  await see(page.locator(".position-guide h1"));
+  await see(page.locator(".risk-main h1"));
   assert.ok(await button("Choose sUSD").isDisabled());
-  assert.equal(await page.locator(".tranche-options").count(), 0);
+  assert.equal(await page.locator(".risk-task").count(), 0);
   blocked.clear();
   await button("Retry").click();
-  await see(page.locator(".position-guide .lesson-links"));
+  await see(page.locator(".rs-learn"));
   assert.ok(await button("Choose sUSD").isEnabled());
   console.log("Independent market, sync and tranche retry paths passed.");
 

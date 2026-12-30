@@ -34,6 +34,12 @@ try {
     }));
     Object.assign(activity[0], { method: "redeem_all", label: "Redeem all eUSD", ledger: 1,
       returned: ["1234567800000000000", "1256012300000000000", "789123456", "2500000"], claimsCreated: ["deJAAA", "deJTRSY"] });
+    Object.assign(activity[2], { method: "zap_in", token: "sUSD", ledger: 3, nominal: "9934700000",
+      positionBefore: "1254000000", positionAfter: "11188700000",
+      zap: { kind: "in", usdc: "9950200000", refunded: "49800000", targetOut: "9934700000000001",
+        perLeg: ["5474000000", "2486400000", "1194000000", "795800000"] } });
+    Object.assign(activity[4], { method: "mint_senior", ledger: 4, returned: ["10000000000001"] });
+    Object.assign(activity[6], { method: "mint_junior", ledger: 5, input: "20400000000000", returned: ["20000000000001"] });
     localStorage.setItem("elastic.testnet.receipts." + vault + "." + address, JSON.stringify(activity));
   }, { vault: contracts.elasticVault, seed: fixture.secret(), address: fixture.publicKey(), walletKey: activeWalletKey, origin: base.origin });
 
@@ -45,6 +51,7 @@ try {
   let pending;
   const holdings = new Map();
   let paused = false;
+  let seniorClosed = false;
   let openPool;
   const ids = [zapper.usdc, contracts.elasticVault, contracts.weUsd, riskSplit.trancheVault, riskSplit.xBasket, ...Object.values(contracts.tokens)];
   const changed = new Set(["valuation_status", "snapshot_info", "mint_paused", "pending_snapshot", "claim_of"]);
@@ -111,14 +118,14 @@ try {
       const fields = Object.fromEntries(state.map.map(({ key, val }) => [scValToNative(key), val]));
       const pool = scValToNative(state);
       openPool = !status && pool.underlying_status !== 0 ? { pool, result: json.result } : undefined;
-      if (!paused && !openPool && !status) return route.fulfill({ response });
+      if (!paused && !seniorClosed && !openPool && !status) return route.fulfill({ response });
       value = paused ? nativeToScVal({
         ...fields, cr_bps: u32(11000), underlying_status: u32(0), mint_senior_allowed: nativeToScVal(false),
         redeem_junior_allowed: nativeToScVal(false), total_nav_usd: integer(110n * DOLLAR),
         senior_nav_usd: integer(100n * DOLLAR), eff_senior_nav_usd: integer(100n * DOLLAR),
         junior_nav_usd: integer(10n * DOLLAR),
       }) : nativeToScVal({
-        ...fields, underlying_status: u32(status), mint_senior_allowed: nativeToScVal(!status),
+        ...fields, underlying_status: u32(status), mint_senior_allowed: nativeToScVal(!status && !seniorClosed),
         redeem_junior_allowed: nativeToScVal(!status),
       });
     }
@@ -187,6 +194,28 @@ try {
   await lastReceipt.waitFor();
   assert.equal(await panel.locator(".history-item").count(), 12);
   await audit("activity");
+  await panel.getByRole("button", { name: /Minted 993.47 sUSD/ }).click();
+  await panel.getByText("Mint confirmed").waitFor();
+  await panel.getByText("1,118.87 sUSD").waitFor();
+  await panel.getByText("125.4 sUSD").waitFor();
+  await panel.getByText("4.98 USDC").waitFor();
+  await audit("risk-receipt");
+  await panel.getByText("How your USDC was spent").click();
+  assert.equal(await panel.locator(".rs-purchases dt").count(), 4);
+  await panel.getByText("Transaction details").click();
+  await btn("Show exact amounts", panel).click();
+  await panel.getByText("993.4700000000001 sUSD shares").waitFor();
+  assert.ok((await panel.getByRole("link").getAttribute("href")).endsWith("2".repeat(64)));
+  await audit("risk-receipt-exact");
+  await btn("Back to activity", panel).click();
+  await panel.locator(".history-item").nth(4).click();
+  await panel.locator(".rs-success h3").filter({ hasText: "1 sUSD shares" }).waitFor();
+  assert.equal(await panel.getByText("New balance").count(), 0);
+  await btn("Back to activity", panel).click();
+  await panel.getByRole("button", { name: /Minted 2 xBASKET/ }).click();
+  await panel.getByText("2.04 weUSD").waitFor();
+  await audit("risk-junior-receipt");
+  await btn("Back to activity", panel).click();
   await panel.getByRole("button", { name: /Redeemed eUSD Tokens set aside/ }).click();
   await panel.getByText("Confirmed · Claim available", { exact: true }).waitFor();
   await panel.getByText("Set aside at redemption").waitFor();
@@ -486,7 +515,7 @@ try {
   syncOutcome = 2;
   await refresh();
   await page.locator('[data-do="Risk"]').click();
-  await page.locator(".position-guide .lesson-links").waitFor();
+  await page.locator(".rs-learn").waitFor();
   assert.equal(await page.locator(".risk-notice").getAttribute("href"), "#simulator/shared");
   await audit("risk-frozen");
   await btn("Choose sUSD").click();
@@ -549,14 +578,17 @@ try {
   status = 0;
   const open = view => page.locator('[data-do="' + view + '"]').click();
   const pick = async token => {
-    if (await btn("Change position").isVisible()) await btn("Change position").click();
-    await btn(new RegExp(token), page.locator(".tranche-options")).click();
+    await btn("Change").click();
+    await btn(new RegExp(token), page.locator(".rs-picker")).click();
   };
   const position = token => page.locator('.pf-entry[data-symbol="' + token + '"]');
   await refresh();
   await open("Risk");
-  await btn("Choose a position").click();
-  await pick("xBASKET");
+  await btn("Choose xBASKET").click();
+  await btn("Request 1,000 USDC").click();
+  await btn("Confirm USDC request", panel).waitFor();
+  await escape();
+  await btn("Mint with weUSD").click();
   await btn("Get started").click();
   await btn("Get starter basket").waitFor();
   await audit("starter");
@@ -578,33 +610,28 @@ try {
   await btn("Review wrap").waitFor();
   await audit("from-eUSD");
   await escape();
-  await btn("Continue with xBASKET").waitFor();
+  await page.locator(".rs-order-head h2").filter({ hasText: "Mint xBASKET" }).waitFor();
   holdings.set(contracts.weUsd, { balance: 12n * ONE_SHARE + 2345678901234n });
   holdings.set(riskSplit.trancheVault, { balance: 6n * DOLLAR, shares_of: 6n * ONE_SHARE + 1n });
   holdings.set(riskSplit.xBasket, { balance: 2n * ONE_SHARE + 1n });
   await refresh();
-  await btn("Continue with xBASKET").click();
+  await page.locator(".rs-order-head").waitFor();
   await amount.fill("15");
   assert.ok(await btn("Review xBASKET mint").isDisabled());
   await btn("Get more weUSD").click();
   await btn("Review wrap").waitFor();
   await escape();
-  await btn("Continue with xBASKET").click();
+  await page.locator(".rs-order-head").waitFor();
   assert.equal(await amount.inputValue(), "15");
   await btn("Max").click();
   assert.equal(await amount.inputValue(), "12.2345678901234");
-  await page.locator(".compact-impact").waitFor();
-  assert.equal(await page.locator(".deposit-scenario").count(), 0);
+  await page.locator(".rs-personal").waitFor();
   await audit("risk-deposit");
-  await btn("Try a price change with my deposit").click();
-  await page.locator(".deposit-scenario h1:focus").waitFor();
-  assert.equal(await btn("No change").getAttribute("aria-pressed"), "true");
-  await btn("+10%").click();
-  await page.locator(".deposit-scenario").getByText(/rises 10%/).waitFor();
+  await btn("Basket falls 10%").click();
+  assert.equal(await btn("Basket falls 10%").getAttribute("aria-pressed"), "true");
+  await page.locator(".rs-math summary").click();
   await audit("risk-example");
-  await btn("Back to your deposit").click();
-  await page.locator(".order-heading h2:focus").waitFor();
-  assert.equal(await page.locator(".deposit-scenario").count(), 0);
+  await btn("Basket grows 10%").click();
   assert.equal(await amount.inputValue(), "12.2345678901234");
   await btn("Review xBASKET mint").click();
   await panel.getByText("Minimum return").waitFor();
@@ -613,16 +640,13 @@ try {
   await panel.getByText(owner, { exact: true }).waitFor();
   await audit("risk-review");
   await escape();
-  await btn("Change position").click();
-  await btn("Redeem").click();
+  await btn("Change").click();
   await escape();
   assert.equal(await amount.inputValue(), "12.2345678901234");
   await pick("sUSD");
-  assert.equal(await amount.inputValue(), "");
-  assert.equal(await page.locator(".deposit-scenario").count(), 0);
+  assert.equal(await amount.inputValue(), "12.2345678901234");
   await amount.fill("1");
-  await page.locator(".compact-impact").waitFor();
-  assert.equal(await page.locator(".deposit-scenario").count(), 0);
+  await page.locator(".rs-personal").waitFor();
   await audit("risk-senior-deposit");
   await btn("Review sUSD mint").click();
   await panel.getByText(/You can lose your entire deposit/).waitFor();
@@ -630,18 +654,79 @@ try {
   await escape();
   await pick("xBASKET");
   await amount.fill("1");
-  await page.locator(".compact-impact").waitFor();
+  await page.locator(".rs-personal").waitFor();
+  // Retrying a paused comparison must reread the pool while retaining the draft.
+  seniorClosed = true;
+  await refresh();
+  const comparison = page.locator(".rs-personal");
+  await btn("Retry", comparison).waitFor();
+  seniorClosed = false;
+  await btn("Retry", comparison).click();
+  await comparison.locator('[data-symbol="sUSD"] .rs-result').filter({ hasText: "$" }).waitFor();
+  assert.equal(await amount.inputValue(), "1");
   // Simulate a pool value that no longer matches the accepted vault price.
   paused = true;
   await refresh();
   await btn("Refresh prices").waitFor();
-  assert.ok(await btn("Review xBASKET mint").isDisabled());
-  assert.equal(await page.locator(".deposit-scenario").count(), 0);
+  assert.equal(await btn("Review xBASKET mint").count(), 0);
+  assert.equal(await page.locator(".rs-personal").count(), 0);
   paused = false;
   await btn("Refresh prices").click();
-  await page.locator(".compact-impact").waitFor();
+  await page.locator(".rs-personal").waitFor();
   assert.equal(await amount.inputValue(), "1");
-  await open("Portfolio");
+  await btn("Back to positions").click();
+  await btn("Mint more sUSD").waitFor();
+  assert.equal(await page.locator(".rs-holding").count(), 2);
+  await audit("risk-holdings");
+  holdings.set(zapper.usdc, { balance: 120n * DOLLAR });
+  await refresh();
+  await btn("Mint more sUSD").click();
+  await btn("25%").click();
+  assert.equal(await amount.inputValue(), "30");
+  if (!openPool) {
+    await btn("Review mint").click();
+    await btn("Confirm sUSD mint", panel).waitFor();
+    assert.equal(await panel.locator(".rs-purchases[open] dt").count(), 4);
+    await panel.getByText("At most").waitFor();
+    await panel.getByText("At least").waitFor();
+    await audit("risk-usdc-review");
+    await btn("What are sUSD shares?", panel).click();
+    await panel.getByText(/Shares track your portion/).waitFor();
+    await btn("Show exact amounts", panel).click();
+    await audit("risk-usdc-exact");
+    await escape();
+    assert.equal(await amount.inputValue(), "30");
+    await btn("Switch to xBASKET").click();
+    await btn("Review mint").click();
+    await btn("Confirm xBASKET mint", panel).waitFor();
+    await panel.getByText(/Withdrawals can pause/).waitFor();
+    await audit("risk-junior-review");
+    await escape();
+  }
+  await btn("Back to positions").click();
+  await btn("Redeem sUSD").click();
+  await btn("Max").click();
+  assert.equal(await amount.inputValue(), "6");
+  await page.locator(".rs-units summary").click();
+  await page.locator(".rs-units").getByText("6.0000000000001").waitFor();
+  await page.locator(".rs-units summary").click();
+  if (!openPool) {
+    await btn("Review redemption").click();
+    await btn("Confirm redemption to USDC", panel).waitFor();
+    await btn("Show exact amounts", panel).click();
+    await panel.getByText(/6\.0000000000001 sUSD shares/).waitFor();
+    await escape();
+  }
+  await btn("Redeem by shares").click();
+  await btn("Max").click();
+  assert.equal(await amount.inputValue(), "6.0000000000001");
+  await btn("Redeem for weUSD").click();
+  assert.equal(await amount.inputValue(), "6.0000000000001");
+  await btn("Review sUSD redemption").click();
+  await btn("Confirm sUSD redemption", panel).waitFor();
+  await escape();
+  await btn("Back to positions").click();
+  await btn("View full portfolio").click();
   await position("xBASKET").waitFor();
   await audit("portfolio");
   for (const token of ["eUSD", "weUSD", "sUSD", "xBASKET"]) {
@@ -700,12 +785,15 @@ try {
   assert.equal(await btn("Review xBASKET redemption").count(), 0);
   await audit("paused");
   await pick("sUSD");
+  await btn("Redeem for USDC").waitFor();
+  await btn("Redeem by shares").click();
   await btn("Max").click();
   assert.equal(await amount.inputValue(), "6.0000000000001");
   await audit("senior-exit");
   paused = false;
   await pick("xBASKET");
   await btn("Refresh pool").click();
+  await btn("Redeem for USDC").waitFor();
   await btn("Max").click();
   await btn("Review xBASKET redemption").click();
   await btn("Confirm xBASKET redemption", panel).waitFor();

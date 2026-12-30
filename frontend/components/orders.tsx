@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { assets, symbols, type Action, type Balances, type FollowUp, type Protocol, type TradeContext, type Wallet } from "@/lib/model";
 import { assetsFor, dollarValue, formatUnits, quantity, SHARES, sharesFor, shortId, USD, wrapOutput } from "@/lib/units";
 import { syncExplanation } from "@/lib/simulation";
-import { epochExplanation } from "@/lib/risk";
+import { epochExplanation, riskMintToken } from "@/lib/risk";
+import { RiskMintReview } from "./risk-confirmation";
 import { Breakdown, Pair, PrecisionToggle } from "./instruments";
 import { Coin, Icon, Panel, Primary } from "./ui";
 import { RebaseImpact } from "./simulation-results";
@@ -180,6 +181,7 @@ function Summary({ order, exact }: { order: Order; exact: boolean }) {
 // Re-check the inputs that gave the review its meaning, independent of the ledger clock.
 export function currentOrder(order: Order, context: TradeContext) {
   const { wallet, balances, vault } = context;
+  if ("deadline" in order.action && Number(order.action.deadline) * 1000 <= Date.now()) return false;
   if (!balances || !wallet || context.loadError || order.wallet.address !== wallet.address ||
     order.wallet.kind !== wallet.kind || balances.address !== wallet.address) return false;
   if (order.action.method === "sync_rebase") {
@@ -205,10 +207,19 @@ export function Review({ order, context, confirm, close }: {
   const { action } = order;
   const hasAmounts = "limits" in action || "minimum" in action || (action.method === "sync_rebase" && !!action.rebase) ||
     ["claim", "wrap_amount", "wrap_shares", "unwrap", "mint_basket_pack", "faucet_usdc", "zap_in", "zap_out"].includes(action.method);
-  const title = names[order.action.method];
+  const position = action.method === "zap_in" && riskMintToken(action);
+  const title = position ? position + " mint" : names[order.action.method];
+  const deadline = "deadline" in action ? Number(action.deadline) * 1000 : undefined;
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [deadline]);
   const current = currentOrder(order, context);
-  return <Panel title={"Review " + title} close={close}>
-    <Summary order={order} exact={exact} />
+  const contents = <>
+    {position && action.method === "zap_in" ? <RiskMintReview action={action} token={position} exact={exact} /> :
+      <Summary order={order} exact={exact} />}
     {hasAmounts && <PrecisionToggle exact={exact} setExact={setExact} />}
     <div className="signer">
       <Icon name="wallet" />
@@ -216,11 +227,15 @@ export function Review({ order, context, confirm, close }: {
         <small>{order.wallet.kind === "demo" ? "Your browser signs on Stellar Testnet" : "Sign in Varial on Stellar Testnet"}</small>
       </span>
     </div>
-    {current ? <Primary onClick={confirm} disabled={context.busy}>
-      Confirm {title} <Icon name="arrow" />
+    {current && !expired ? <Primary onClick={confirm} disabled={context.busy}>
+      {position && order.wallet.kind === "freighter" ? "Continue to Varial" : "Confirm " + title} <Icon name="arrow" />
     </Primary> : <>
-      <p role="alert" className="warning">The vault or your balance changed. Check the latest amounts before signing.</p>
+      <p role="alert" className="warning">{expired ? "This quote expired. Check the latest amounts before signing." :
+        "The vault or your balance changed. Check the latest amounts before signing."}</p>
       <button className="secondary large" onClick={close}>Back to latest amounts</button>
     </>}
+  </>;
+  return <Panel title={"Review " + title} close={close}>
+    {position ? <div className="rs-confirm rs-review" data-symbol={position}>{contents}</div> : contents}
   </Panel>;
 }

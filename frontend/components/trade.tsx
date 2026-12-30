@@ -23,7 +23,7 @@ export const starterRequests = {
   basket: { action: { method: "mint_basket_pack", multiplier: 1 }, label: "Get starter basket" },
   usdc: { action: { method: "faucet_usdc", amount: 1_000n * DOLLAR }, label: "Request 1,000 USDC" },
 } as const;
-type Unit = "eUSD" | "Shares" | "weUSD" | "Full balance" | "sUSD shares" | "xBASKET" | "USDC";
+type Unit = "eUSD" | "Shares" | "weUSD" | "Full balance" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC";
 
 function ShareHelp({ action }: { action: TradeMode }) {
   const id = useId();
@@ -72,7 +72,7 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
 }) {
   const id = useId();
   const denomination = unit === "Full balance" ? "eUSD" : unit;
-  const decimals = denomination === "eUSD" || denomination === "USDC" ? USD : SHARES;
+  const decimals = denomination === "eUSD" || denomination === "USDC" || denomination === "sUSD" ? USD : SHARES;
   const unitsValue = amount && !error ? parseUnits(amount, decimals) : null;
   const rounded = unitsValue === null ? "" : quantity(unitsValue, decimals);
   const atLimit = mint && unitsValue !== null && unitsValue === balance;

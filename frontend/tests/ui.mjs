@@ -196,6 +196,8 @@ try {
   for (const [token, phrase] of [["weUSD", "price"], ["sUSD", "new highs"], ["xBASKET", "outpace the basket"], ["eUSD", "balance"]]) {
     await unit(token).check();
     assert.ok((await lesson.locator("em").innerText()).includes(phrase));
+    assert.ok(await lesson.locator(".cover-frame").isVisible());
+    assert.equal(await lesson.locator(".cover-frame svg:visible").count(), 0, "skip beams with reduced motion");
     assert.equal(await budget.inputValue(), "24.50");
     assert.equal(await buttonTop(), submitTop);
   }

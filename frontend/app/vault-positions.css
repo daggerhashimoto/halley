@@ -62,16 +62,31 @@
 .position-lesson { display: flex; align-items: center; margin-top: 1px; padding-block: 16px; }
 .position-explanations { flex: 1; min-width: 0; display: grid; align-items: center; }
 .position-explanations > div { grid-area: 1 / 1; }
-.position-explanations [aria-hidden=true] { visibility: hidden; }
+.position-explanations > [aria-hidden=true] { visibility: hidden; }
 .ticket .position-explanations h2 {
-  font: 480 clamp(1.25rem, 6cqw, 1.625rem)/1.13 var(--face); margin: 0;
+  font: 480 clamp(1.25rem, 6cqw, 1.625rem)/1.21 var(--face); margin: 0;
   letter-spacing: -.028em; text-wrap: balance; overflow-wrap: anywhere;
 }
-.position-explanations em { display: inline-block; position: relative; max-width: 100%; color: var(--tone); font-style: normal; }
-.position-explanations em::after {
-  content: ""; position: absolute; inset: auto -3px -1px; height: 3px;
-  background: linear-gradient(90deg, transparent, rgba(var(--chroma), .78) 5%, rgba(var(--chroma), .5) 82%, transparent);
-  transform: skewX(-25deg) rotate(-1deg); transform-origin: left; border-radius: 60% 0 35% 5%; opacity: .74;
+.word-cover {
+  display: inline-block; position: relative; max-width: 100%; padding-inline: .21em;
+  font-style: normal; isolation: isolate;
+}
+.cover-frame {
+  position: absolute; inset: 0 0 -.01em; pointer-events: none; z-index: -1;
+  color: var(--tone); background: rgba(var(--chroma), .055);
+  box-shadow: inset 0 0 0 1px rgba(var(--chroma), .26);
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.cover-frame::before, .cover-frame::after {
+  content: ""; position: absolute; inset-inline: -1.5px; height: 3px;
+  --dot: radial-gradient(circle closest-side, currentColor 80%, transparent);
+  background: var(--dot) left no-repeat, var(--dot) right no-repeat;
+  background-size: 3px 3px;
+}
+.cover-frame::before { top: -1px; }
+.cover-frame::after { bottom: -1px; }
+@media (prefers-reduced-motion: reduce) {
+  .cover-frame svg { display: none; }
 }
 .position-explanations p { color: var(--ink2); font: 450 var(--detail)/1.37 var(--body); margin-top: 6px; text-wrap: pretty; }
 .position-explanations b { color: var(--tone); font-weight: 570; white-space: nowrap; }
@@ -85,12 +100,8 @@
 .seal-orbit { transform: rotate(-57deg); transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) {
   .seal-orbit { animation: seal-sweep .68s cubic-bezier(.16,.64,.2,1); }
-  .position-explanations [aria-hidden=false] { animation: lesson-in .24s ease-out; }
-  .position-explanations [aria-hidden=false] em::after { animation: lesson-mark .42s .04s var(--move) backwards; }
 }
 @keyframes seal-sweep { from { transform: rotate(-417deg); } }
-@keyframes lesson-in { from { opacity: .78; } }
-@keyframes lesson-mark { from { transform: skewX(-25deg) rotate(-1deg) scaleX(.03); opacity: 0; } }
 
 .zap-receive {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 5px;
@@ -148,5 +159,5 @@
 }
 @media (forced-colors: active) {
   .vault-option input:checked + span { outline: 2px solid Highlight; outline-offset: -3px; }
-  .position-explanations em { text-decoration: underline; }
+  .cover-frame { outline: 1px solid CanvasText; }
 }

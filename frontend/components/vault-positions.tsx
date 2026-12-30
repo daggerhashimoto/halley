@@ -1,4 +1,6 @@
 import { useId, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { Cover } from "@/velorum/components/ui/cover";
 import { zapTargets, type ZapTarget, type SymbolName } from "@/lib/model";
 import { quantity, SHARES, USD } from "@/lib/units";
 import { TokenArt } from "@/velorum/marks";
@@ -9,44 +11,44 @@ const positions = {
   eUSD: {
     purpose: "Hold tokens that target $1 each",
     mint: <>
-      <h2>Your <em>balance</em> follows the basket.</h2>
+      <h2>Your <Cover>balance</Cover> follows the basket.</h2>
       <p>If the basket grows by 10%, <b>100 eUSD</b> becomes <b>110 eUSD</b>. If the basket dips, your balance follows.</p>
     </>,
     redeem: <>
-      <h2>Turn <em>eUSD</em> into USDC.</h2>
+      <h2>Turn <Cover>eUSD</Cover> into USDC.</h2>
       <p>Choose how much eUSD to redeem. The vault exchanges your share of the basket for <b>USDC</b> in one step.</p>
     </>,
   },
   weUSD: {
     purpose: "Keep the same number of tokens",
     mint: <>
-      <h2>The <em>price</em> follows the basket.</h2>
+      <h2>The <Cover>price</Cover> follows the basket.</h2>
       <p>If the basket grows by 10%, a <b>$1</b> token rises to <b>$1.10</b>. If the basket dips, the price follows.</p>
     </>,
     redeem: <>
-      <h2>Unwrap and redeem <em>in one step.</em></h2>
+      <h2>Unwrap and redeem <Cover>in one step.</Cover></h2>
       <p>Enter the number of <b>weUSD</b> tokens to redeem. The vault unwraps them at the current rate and pays you in USDC.</p>
     </>,
   },
   sUSD: {
     purpose: "Share in growth with less risk",
     mint: <>
-      <h2>You can earn at <em>new highs.</em></h2>
+      <h2>You can earn at <Cover>new highs.</Cover></h2>
       <p>You share in gains when the pool has enough backing. <b>xBASKET</b> covers losses first, up to its value.</p>
     </>,
     redeem: <>
-      <h2>Redeem your <em>sUSD shares.</em></h2>
+      <h2>Redeem your <Cover>sUSD shares.</Cover></h2>
       <p>Your shares track your portion of sUSD. Choose how many to redeem and see their current value in <b>USDC</b>.</p>
     </>,
   },
   xBASKET: {
     purpose: "Aim for higher gains with more risk",
     mint: <>
-      <h2>Your gains can <em>outpace the basket.</em></h2>
+      <h2>Your gains can <Cover>outpace the basket.</Cover></h2>
       <p>You share in growth beyond what the pool owes <b>sUSD</b>. In return, xBASKET absorbs losses first.</p>
     </>,
     redeem: <>
-      <h2>Turn <em>xBASKET</em> into USDC.</h2>
+      <h2>Turn <Cover>xBASKET</Cover> into USDC.</h2>
       <p>Each token represents a share of the pool after sUSD is covered. Your quote reflects that share’s value in <b>USDC</b>.</p>
     </>,
   },
@@ -112,6 +114,7 @@ function PositionPicker({ label, choices, target, onChange, hideLabel, estimates
   estimates?: boolean;
 }) {
   const id = useId();
+  const reduce = useReducedMotion();
   return <div className="vault-positions" data-position={target}>
     <div className={hideLabel ? "sr-only" : "position-label"}>
       <span id={id}>{label}</span>
@@ -136,9 +139,10 @@ function PositionPicker({ label, choices, target, onChange, hideLabel, estimates
     <div className="position-lesson">
       {/* Size the shared space to the longest explanation, keeping the quote and submit button still. */}
       <div className="position-explanations" aria-live="polite" aria-atomic="true">
-        {choices.map(({ token, explanation }) => <div key={token} aria-hidden={target !== token}>
+        {choices.map(({ token, explanation }) => <motion.div key={token} aria-hidden={target !== token}
+          initial="idle" animate={!reduce && target === token ? "sweep" : "idle"}>
           {explanation}
-        </div>)}
+        </motion.div>)}
       </div>
       <PositionSeal token={target} />
     </div>
@@ -171,7 +175,7 @@ const directions: PositionChoice[] = [
     name: "Wrap",
     description: <>eUSD <Icon name="arrow" size={15} /><span className="sr-only">to</span> weUSD</>,
     explanation: <>
-      <h2>Your <em>token count</em> stays fixed.</h2>
+      <h2>Your <Cover>token count</Cover> stays fixed.</h2>
       <p>You keep the same share of the basket. As it rises or falls, the value of each <b>weUSD</b> changes.</p>
     </>,
   },
@@ -180,7 +184,7 @@ const directions: PositionChoice[] = [
     name: "Unwrap",
     description: <>weUSD <Icon name="arrow" size={15} /><span className="sr-only">to</span> eUSD</>,
     explanation: <>
-      <h2>Your <em>balance</em> follows the basket.</h2>
+      <h2>Your <Cover>balance</Cover> follows the basket.</h2>
       <p>Each <b>eUSD</b> targets <b>$1</b>. As the basket rises or falls, the number of eUSD in your wallet changes.</p>
     </>,
   },

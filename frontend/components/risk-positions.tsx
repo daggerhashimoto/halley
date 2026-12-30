@@ -1,62 +1,48 @@
 import { useId, type ReactNode } from "react";
-import { symbols } from "@/lib/model";
+import { tokenLabel } from "@/lib/vaults";
 import type { readRisk } from "@/lib/read";
 import { positionAmount, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits, SHARES, USD } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Coin, Icon } from "./ui";
 import { ApyButton } from "./apy";
 
 export const positions = ["sUSD", "xBASKET"] as const;
 export const roles = { sUSD: "More protection", xBASKET: "Higher growth potential" };
-const descriptions = {
-  sUSD: "Your balance can grow at new basket highs. xBASKET covers losses first.",
-  xBASKET: "Your token price can rise faster than the basket. It falls before sUSD loses value.",
-};
 
 export function RiskSeal({ token, size = 88 }: { token: Position; size?: number }) {
-  return <img className="rs-seal" src={"/tokens/velorum/" + token + "-seal.svg"} width={size} height={size} alt="" />;
+  return <img className="rs-seal" src={token === "sUSD" ? "/optical/chrome.webp" : "/optical/blue.webp"} width={size} height={size} alt="" />;
 }
 
 function Basket() {
-  return <div className="rs-source" role="img" aria-label={"Backed by " + symbols.join(", ")}>
-    <svg viewBox="0 0 400 102" fill="none" aria-hidden="true">
-      <ellipse cx="200" cy="50" rx="191" ry="29" transform="rotate(-6 200 50)" stroke="#edd19c" strokeWidth=".73" opacity=".5" />
-      <ellipse cx="200" cy="50" rx="173" ry="33" transform="rotate(7 200 50)" stroke="#bbcfff" strokeWidth=".7" opacity=".48" />
-      <path d="M16 50H384" stroke="#e9c58c" opacity=".36" strokeWidth=".8" strokeDasharray="1 4" />
-      <circle cx="200" cy="50" r="39" stroke="#ffd09b" strokeDasharray="1 4.1" opacity=".69" />
-      <circle cx="200" cy="50" r="31" fill="#0e172b" stroke="#e2b270" strokeWidth=".95" />
-      <path d="m28 46 1 6 6 1-6 1-1 6-1-6-6-1 6-1Z" fill="#ffe3ac" />
-      <path d="m370 35 1 6 6 1-6 1-1 6-1-6-6-1 6-1Z" fill="#c7dcff" />
-      <circle cx="91" cy="22" r="2" fill="#ffdda1" />
-      <circle cx="322" cy="17" r="1.5" fill="#d8e7ff" />
-      <image href="/halley.svg" x="178" y="28" width="44" height="44" />
+  const cfg = useVault();
+  return <div className="rs-source" role="img" aria-label={"Backed by " + cfg.symbols.join(", ")}>
+    <svg viewBox="160 11 80 80" fill="none" aria-hidden="true">
+      <image href="/halley.svg" x="166" y="17" width="68" height="68" />
     </svg>
-    {symbols.map(symbol => <Coin key={symbol} symbol={symbol} size={40} />)}
+    {cfg.symbols.map(symbol => <Coin key={symbol} symbol={symbol} size={30} />)}
   </div>;
 }
 
 export function Constellation({ stake, move, active }: {
   stake?: ReactNode; move?: number; active?: Position;
 }) {
+  const cfg = useVault();
   const id = useId();
   const comparing = stake !== undefined;
   return <div className={"rs-figure" + (comparing ? " is-flow" : "")}>
     {!comparing && <Basket />}
     <div className="rs-linkage">
       <svg viewBox="0 0 800 110" preserveAspectRatio="none" fill="none" aria-hidden="true" key={move}>
-        <defs><path id={id} d={comparing ? "M400 37 C340 102 229 4 200 94" : "M402 7 C354 58 241 7 200 100"} /></defs>
+        <defs><path id={id} pathLength="1" d={comparing ? "M400 37 C340 102 229 4 200 94" : "M402 7 C354 58 241 7 200 100"} /></defs>
         {positions.map((token, i) => <g key={token} data-symbol={token}
           className={"rs-branch" + (active && token !== active ? " dim" : "")}
           transform={i ? "translate(800 0) scale(-1 1)" : undefined}>
-          <use href={"#" + id} className="rs-glow" />
           <use href={"#" + id} className="rs-wire" />
-          <use href={"#" + id} className="rs-spark" />
-          <path fill="currentColor" d="M0-9Q1-1 9 0 1 1 0 9-1 1-9 0-1-1 0-9Z"
-            transform={comparing ? "translate(279 55)" : "translate(295 38)"} />
-          {!comparing && <circle cx="230" cy="61" r="2" fill="currentColor" />}
+          <use href={"#" + id} className="rs-pulse" />
         </g>)}
       </svg>
-      {comparing ? <span className="rs-stake">{stake}</span> : <span>All-Weather basket</span>}
+      {comparing ? <span className="rs-stake">{stake}</span> : <span>{cfg.name} basket</span>}
     </div>
   </div>;
 }
@@ -67,21 +53,49 @@ export type Choices = {
   busy: boolean;
 };
 
-export function PositionButton({ token, selected, select, busy, owned }: Choices & { token: Position; owned?: boolean }) {
+export function PositionButton({ token, selected, select, busy, owned, compact }: Choices & { token: Position; owned?: boolean; compact?: boolean }) {
+  const cfg = useVault();
+  const shown = tokenLabel(cfg, token);
   const active = token === selected;
   return <button type="button" className="rs-go" aria-pressed={selected ? active : undefined}
-    aria-label={active ? token + " selected" : owned ? "Mint more " + token : undefined}
+    aria-label={active ? shown + " selected" : owned ? "Mint more " + shown : compact ? "Choose " + shown : undefined}
     disabled={busy} onClick={() => select(token, true)}>
-    {active ? "Selected" : owned ? "Mint more" : (selected ? "Switch to " : "Choose ") + token}
+    {active ? "Selected" : owned ? "Mint more" : compact ? "Choose" : (selected ? "Switch to " : "Choose ") + shown}
     <Icon name={active ? "check" : "arrow"} size={17} />
   </button>;
 }
 
 type Account = Awaited<ReturnType<typeof readRisk>>["account"];
 
+const compactAmount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
+
+export function PositionHolding({ account, token, juniorValue, compact }: {
+  account: NonNullable<Account>; token: Position; juniorValue: bigint; compact?: boolean;
+}) {
+  const shown = tokenLabel(useVault(), token);
+  const senior = token === "sUSD";
+  const amount = senior ? account.senior : account.junior;
+  const decimals = senior ? USD : SHARES;
+  const value = senior ? amount : juniorValue;
+  const dollars = dollarValue(value);
+  const units = positionAmount(amount, decimals);
+  const short = (n: bigint, d: number) => compactAmount.format(n / 10n ** BigInt(d));
+  return <div className="rs-holding">
+    <span>Your position</span>
+    <strong title={dollars}>{compact && dollars.length > 11 ? "$" + short(value, USD) : dollars}</strong>
+    <span title={formatUnits(amount, decimals) + " " + shown}>{compact && units.length > 10 ? short(amount, decimals) : units} {shown}</span>
+  </div>;
+}
+
 export function PositionGuide({ account, juniorValue, portfolio, ...choices }: Choices & {
   account?: Account; juniorValue: bigint; portfolio: () => void;
 }) {
+  const cfg = useVault();
+  const { sUSD, xBASKET } = cfg.tokens;
+  const descriptions: Record<Position, string> = {
+    sUSD: `Your balance can grow at new basket highs. ${xBASKET} covers losses first.`,
+    xBASKET: `Your token price can rise faster than the basket. It falls before ${sUSD} loses value.`,
+  };
   const id = useId();
   return <>
     <h1 tabIndex={-1}>How much risk suits you?</h1>
@@ -89,22 +103,18 @@ export function PositionGuide({ account, juniorValue, portfolio, ...choices }: C
     <Constellation active={choices.selected} />
     <div className="rs-branches">
       {positions.map(token => {
+        const shown = tokenLabel(cfg, token);
         const senior = token === "sUSD";
         const owned = !choices.selected && account && !!(senior ? account.shares : account.junior);
-        const amount = account && (senior ? account.senior : account.junior);
-        const decimals = senior ? USD : SHARES;
         return <section key={token} className="rs-option" data-symbol={token} aria-labelledby={id + token}>
           <RiskSeal token={token} />
-          <h2 id={id + token}>{token}</h2>
+          <h2 id={id + token}>{shown}</h2>
           <ApyButton token={token} />
           <p className="rs-role">{roles[token]}</p>
-          {owned && amount != null ? <div className="rs-holding">
-            <span>Your position</span>
-            <strong>{dollarValue(senior ? amount : juniorValue)}</strong>
-            <span title={formatUnits(amount, decimals) + " " + token}>{positionAmount(amount, decimals)} {token}</span>
-          </div> : <p className="rs-description">{descriptions[token]}</p>}
+          {owned ? <PositionHolding account={account} token={token} juniorValue={juniorValue} /> :
+            <p className="rs-description">{descriptions[token]}</p>}
           <PositionButton token={token} owned={!!owned} {...choices} />
-          {owned && <button className="link rs-redeem" disabled={choices.busy} aria-label={"Redeem " + token}
+          {owned && <button className="link rs-redeem" disabled={choices.busy} aria-label={"Redeem " + shown}
             onClick={() => choices.select(token, false)}>Redeem</button>}
         </section>;
       })}

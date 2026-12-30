@@ -36,15 +36,15 @@
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
 [data-symbol="sUSD"], [data-symbol="eUSD"] { --tone: var(--senior); }
-[data-symbol="weUSD"] { --tone: #fff5df; }
+[data-symbol="weUSD"] { --tone: var(--ink3); }
 [data-symbol="xBASKET"] { --tone: var(--junior); }
 .risk-meta { gap: 4px clamp(15px, 1.55vw, 25px); margin-top: 18px; }
 .workspace-view .amount-field { margin-top: 22px; }
 .workspace-view .amount-label { color: var(--ink2); }
 .workspace-view .amount-label label { font-size: 17px; font-weight: 520; }
 .workspace-view .amount-line, .receive-value strong {
-  border-radius: 11px;
-  background: #060c1a80;
+  border-radius: var(--r);
+  background: var(--light);
   border: 1px solid #abc7fc63;
   padding-inline: 14px;
   min-height: 62px;
@@ -99,7 +99,7 @@
 dialog:has(.token-map) { width: min(92vw,1280px); max-height: 93dvh; }
 dialog:has(.token-map) .panel {
   --inset: clamp(20px,3vw,48px);
-  background: linear-gradient(#071125dc,#0b1425eb), var(--galaxy) center/cover;
+  background: var(--surface);
 }
 dialog:has(.token-map) .section-title { margin-bottom: 0; }
 dialog:has(.token-map) .section-title h2 { font-size: clamp(26px, 3vw, 46px); }

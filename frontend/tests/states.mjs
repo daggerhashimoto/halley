@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
 import { Keypair, nativeToScVal, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { activeWalletKey, assets, contracts, networkPassphrase, rpcUrl, riskSplit, zapper } from "../lib/model.ts";
+import { omnichainYieldVault as omni } from "../lib/vaults.ts";
 import { address, integer } from "../lib/rpc.ts";
 import { readProtocol, readRisk } from "../lib/read.ts";
 import { assetsFor, dollarValue, DOLLAR, ONE_SHARE, portfolioValue } from "../lib/units.ts";
@@ -54,10 +55,14 @@ try {
   let seniorClosed = false;
   let openPool;
   const ids = [zapper.usdc, contracts.elasticVault, contracts.weUsd, riskSplit.trancheVault, riskSplit.xBasket, ...Object.values(contracts.tokens)];
+  const otherIds = [omni.contracts.elasticVault, omni.contracts.weUsd, omni.riskSplit.trancheVault,
+    omni.riskSplit.xBasket, ...Object.values(omni.contracts.tokens)].filter(id => !ids.includes(id));
+  ids.push(...otherIds);
   const changed = new Set(["valuation_status", "snapshot_info", "mint_paused", "pending_snapshot", "claim_of"]);
   const u32 = n => nativeToScVal(n, { type: "u32" });
   let prices;
   let historyError = false;
+  let loseWalletRead = false;
   await page.route(rpcUrl + "/**", async route => {
     const request = route.request();
     if (request.method() !== "POST") return route.continue();
@@ -90,6 +95,10 @@ try {
     const tx = TransactionBuilder.fromXDR(data.params.transaction, networkPassphrase);
     const { functionName, args, contractAddress } = tx.operations[0].func.invokeContract;
     const method = new TextDecoder().decode(functionName.bytes);
+    if (loseWalletRead && method === "shares_of") return route.abort();
+    const otherVault = otherIds.some(id => isDeepStrictEqual(address(id).address, contractAddress));
+    // A simulated All-Weather price hold or redemption claim must stay in that vault.
+    if (otherVault && method !== "balance" && method !== "shares_of") return route.continue();
     // An open-pool UI fixture must work even while Testnet prices are frozen.
     // Reuse the RPC envelope with a proportional test quote. No signatures.
     if (openPool && !paused && ["preview_mint_senior", "preview_mint_junior", "preview_redeem_junior"].includes(method)) {
@@ -194,7 +203,8 @@ try {
     }
     assert.deepEqual(result, [], state && state + " " + JSON.stringify(result));
   };
-  await page.goto(base.href);
+  const chooseAllWeather = () => page.locator('.vault-card[data-vault="all-weather"] a').click();
+  await page.goto(new URL("?vault=all-weather", base).href);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   // On a short screen the previous receipt must still be visible when the list reopens.
   await page.getByRole("link", { name: "View claims" }).waitFor();
@@ -205,6 +215,7 @@ try {
   await audit("activity");
   await panel.getByRole("button", { name: /Minted 993.47 sUSD/ }).click();
   await panel.getByText("Mint confirmed").waitFor();
+  assert.equal(await panel.locator(".receipt-title .receipt-value").textContent(), "993.47 sUSD");
   await panel.getByText("1,118.87 sUSD").waitFor();
   await panel.getByText("125.4 sUSD").waitFor();
   await panel.getByText("4.98 USDC").waitFor();
@@ -212,6 +223,7 @@ try {
   await panel.getByText("How your USDC was spent").click();
   assert.equal(await panel.locator(".rs-purchases dt").count(), 4);
   await panel.getByText("Transaction details").click();
+  await panel.getByText("All-Weather", { exact: true }).waitFor();
   await btn("Show exact amounts", panel).click();
   await panel.getByText("993.4700000000001 sUSD shares").waitFor();
   assert.ok((await panel.getByRole("link").getAttribute("href")).endsWith("2".repeat(64)));
@@ -234,6 +246,7 @@ try {
   await btn("Back to activity", panel).click();
   await lastReceipt.press("Enter");
   await panel.getByText("Transaction failed").first().waitFor();
+  assert.equal(await panel.locator(".receipt-value").textContent(), "12 eUSD");
   await audit("failed-receipt");
   await btn("Back to activity", panel).press("Enter");
   await panel.locator(".history-item:focus").waitFor();
@@ -318,6 +331,13 @@ try {
   await refresh();
   await page.locator(".pf-picker").waitFor();
   await audit("funded-portfolio");
+  const switcher = root => root.getByRole("group", { name: "Choose a vault" });
+  await btn(omni.name, switcher(page)).click();
+  await btn("Mint hyUSD").waitFor();
+  await route("hYIELD").check();
+  await btn("Mint hYIELD").waitFor();
+  await btn("All-Weather", switcher(page)).click();
+  await btn("Mint eUSD").waitFor();
   await btn("About APY").click();
   await panel.locator(".apy-study").waitFor();
   await escape();
@@ -397,6 +417,7 @@ try {
   await refresh();
   await page.getByText("No positions yet").waitFor();
   await page.locator('[data-do="Overview"]').click();
+  await chooseAllWeather();
   assert.ok(await route("USDC").isChecked());
   await btn("Request 1,000 USDC").click();
   await btn("Confirm USDC request", panel).waitFor();
@@ -529,6 +550,11 @@ try {
   syncOutcome = 2;
   await refresh();
   await page.locator('[data-do="Risk"]').click();
+  const weatherRisk = page.locator('.risk-card[data-vault="all-weather"]');
+  const omniRisk = page.locator('.risk-card[data-vault="omnichain-yield"]');
+  await weatherRisk.locator(".risk-notice").waitFor();
+  await audit("risk-comparison-frozen");
+  await btn("Pool guide for All-Weather").click();
   await page.locator(".rs-learn").waitFor();
   assert.equal(await page.locator(".risk-notice").getAttribute("href"), "#simulator/shared");
   await audit("risk-frozen");
@@ -581,6 +607,7 @@ try {
   manualPause = true;
   await page.setViewportSize({ width: 320, height: 640 });
   await page.locator('[data-do="Overview"]').click();
+  await chooseAllWeather();
   console.log("Price hold, ready preview and changed pending snapshot passed without signing.");
   pending = undefined;
   await refresh();
@@ -691,8 +718,38 @@ try {
   assert.equal(await amount.inputValue(), "1");
   await btn("Back to positions").click();
   await btn("Mint more sUSD").waitFor();
-  assert.equal(await page.locator(".rs-holding").count(), 2);
+  assert.equal(await weatherRisk.locator(".rs-holding").count(), 2);
+  await omniRisk.locator(".rs-go:enabled").last().waitFor();
+  assert.ok(await btn("Choose syUSD", omniRisk).isEnabled());
+  assert.equal(await omniRisk.locator(".risk-balance button").count(), 0);
+  assert.deepEqual(await omniRisk.locator(".rs-holding strong").allInnerTexts(), ["$0.00", "$0.00"]);
   await audit("risk-holdings");
+  const { value: omniPool } = await readRisk(undefined, omni);
+  const omniShares = 9n * ONE_SHARE;
+  const seniorBalance = omniShares * omniPool.eff_senior_nav_usd / omniPool.total_senior_shares;
+  holdings.set(omni.riskSplit.trancheVault, { balance: seniorBalance, shares_of: omniShares });
+  holdings.set(omni.riskSplit.xBasket, { balance: 3n * ONE_SHARE });
+  await refresh();
+  await btn("Redeem xYIELD", omniRisk).waitFor();
+  assert.deepEqual(await omniRisk.locator(".rs-holding strong").allInnerTexts(), [
+    dollarValue(seniorBalance), dollarValue(3n * ONE_SHARE * omniPool.junior_nav_usd / omniPool.total_junior_shares),
+  ]);
+  assert.equal(await page.locator(".risk-balance button").count(), 4);
+  await audit("risk-both-vaults");
+  await btn("Redeem syUSD", omniRisk).click();
+  await page.locator(".rs-order-head h2").filter({ hasText: "Redeem syUSD" }).waitFor();
+  assert.equal(await page.locator(".vault-list [aria-current]").innerText(), omni.name);
+  await page.locator(".risk-task :is(.rs-route, .pause-notice)").first().waitFor();
+  if (!await page.locator(".risk-task .pause-notice").count()) {
+    await btn("Redeem by shares").click();
+    await btn("Max").click();
+    assert.equal(await amount.inputValue(), "9");
+    await btn("Redeem for hYIELD").waitFor();
+  }
+  await btn("Back to positions").click();
+  await btn("Mint more sUSD").waitFor();
+  holdings.delete(omni.riskSplit.trancheVault);
+  holdings.delete(omni.riskSplit.xBasket);
   holdings.set(zapper.usdc, { balance: 120n * DOLLAR });
   await refresh();
   await btn("Mint more sUSD").click();
@@ -806,8 +863,10 @@ try {
   await btn("Max").click();
   assert.equal(await amount.inputValue(), "6.0000000000001");
   await audit("senior-exit");
-  paused = false;
   await pick("xBASKET");
+  // Keep the simulated pool paused through selection and any automatic refresh.
+  await btn("Refresh pool").waitFor();
+  paused = false;
   await btn("Refresh pool").click();
   await btn("Redeem for USDC").waitFor();
   await btn("Max").click();
@@ -825,7 +884,7 @@ try {
   await audit("sim-mismatch");
   holdings.clear();
   await btn("Refresh balances").click();
-  await page.getByText("Your wallet has no Halley holdings yet.").waitFor();
+  await page.getByText("Your wallet has no All-Weather holdings yet.").waitFor();
   await audit("sim-empty");
 
   // Give the synthetic account exact contract-consistent shares in all four
@@ -869,11 +928,91 @@ try {
   }, vault.basket, senior * pool.eff_senior_nav_usd / pool.total_senior_shares,
     (2n * ONE_SHARE + 1n) * pool.junior_nav_usd / pool.total_junior_shares);
   assert.equal(await page.locator(".pf-total").innerText(), dollarValue(expected.positions));
+  assert.deepEqual(await page.locator(".pf-money.optical-cover > .optical-vault").evaluateAll(nodes => nodes.map(n => n.dataset.vault)),
+    ["all-weather", "omnichain-yield"]);
   assert.equal(total, dollarValue(expected.total));
   await claimButton.waitFor();
   await page.locator(".pf-funds").filter({ hasText: dollarValue(expected.collateral) }).waitFor();
   await audit("full-portfolio");
   console.log("Portfolio shows positions, claims and collateral separately. Simulator includes all three.");
+
+  const omniPrices = await readProtocol(true, omni);
+  const omniBase = { balance: assetsFor(48n * ONE_SHARE, omniPrices), shares_of: 48n * ONE_SHARE };
+  const previousCash = holdings.get(zapper.usdc);
+  holdings.set(omni.contracts.elasticVault, omniBase);
+  holdings.set(omni.contracts.weUsd, { balance: 12n * ONE_SHARE });
+  holdings.set(zapper.usdc, { balance: 100n * DOLLAR });
+  holdings.set(contracts.tokens.deJAAA, { balance: 1_500_000_000_000_000_000n });
+  await refresh();
+  const combined = expected.positions + omniBase.balance + assetsFor(12n * ONE_SHARE, omniPrices);
+  const allocation = id => page.locator('.pf-allocation-list > [data-vault="' + id + '"] > strong');
+  const omniRow = page.locator('.pf-list[data-vault="omnichain-yield"] .pf-entry[data-symbol=eUSD]');
+  await omniRow.waitFor();
+  assert.equal(await page.locator(".pf-total").innerText(), dollarValue(combined));
+  assert.equal(await allocation("all-weather").innerText(), dollarValue(expected.positions));
+  assert.equal(await allocation(omni.id).innerText(), dollarValue(combined - expected.positions));
+  assert.equal(await page.locator(".pf-funds").filter({ hasText: "100.00 USDC" }).count(), 1);
+  assert.equal(await claimButton.count(), 1);
+  assert.equal(await page.locator(".pf-overview .pf-ranges").count(), 1);
+  await audit("both-vaults");
+  const sharedToken = panel.locator(".breakdown tbody tr").filter({ hasText: "deJAAA" }).locator("td").first();
+  const basketFunds = page.locator(".pf-funds").filter({ hasText: "Basket tokens in your wallet" });
+  await basketFunds.click();
+  assert.equal(await sharedToken.innerText(), "1.5");
+  await btn(omni.name, switcher(panel)).click();
+  await panel.locator(".breakdown").getByText("hSUSDAI").waitFor();
+  assert.equal(await sharedToken.innerText(), "1.5");
+  await audit("shared-token-omnichain");
+  await btn("All-Weather", switcher(panel)).click();
+  await escape();
+  await omniRow.click();
+  await page.locator(".pf-summary h2").filter({ hasText: "hyUSD" }).waitFor();
+  assert.match(page.url(), /vault=omnichain-yield#portfolio/);
+  await btn("Mint more").click();
+  await page.locator(".pf-editor h2").filter({ hasText: "Mint hyUSD" }).waitFor();
+  await btn("25%").click();
+  assert.equal(await amount.inputValue(), "25");
+  await escape();
+  await escape();
+  await page.locator(".pf-activity").click();
+  await panel.getByText("No activity in this browser").waitFor();
+  await btn("All-Weather", switcher(panel)).click();
+  await panel.locator(".history-item").last().waitFor();
+  assert.equal(await panel.locator(".history-item").count(), 12);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key),
+    "elastic.testnet.receipts." + omni.contracts.elasticVault + "." + fixture.publicKey()), null);
+  await escape();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await audit("both-vaults-320");
+  await omniRow.click();
+  await btn("Wrap hyUSD").waitFor();
+  await escape();
+  await page.locator('.pf-list[data-vault="all-weather"] .pf-entry[data-symbol=eUSD]').click();
+  await btn("Wrap eUSD").waitFor();
+  loseWalletRead = true;
+  await refresh();
+  await btn("Refresh balances").waitFor();
+  assert.equal(await page.locator(".pf-total").innerText(), "—");
+  await audit("wallet-unavailable-on-phone");
+  loseWalletRead = false;
+  await btn("Refresh balances").click();
+  await omniRow.waitFor();
+  assert.equal(await page.locator(".pf-total").innerText(), dollarValue(combined));
+  holdings.set(omni.contracts.elasticVault, { ...omniBase, balance: omniBase.balance + 1n });
+  await refresh();
+  await page.getByText(/Prices changed while your balances loaded/).waitFor();
+  assert.equal(await page.locator(".pf-total").innerText(), "—");
+  assert.equal(await allocation(omni.id).innerText(), "—");
+  assert.equal(await allocation("all-weather").innerText(), dollarValue(expected.positions));
+  holdings.delete(omni.contracts.elasticVault);
+  holdings.delete(omni.contracts.weUsd);
+  holdings.delete(contracts.tokens.deJAAA);
+  if (previousCash) holdings.set(zapper.usdc, previousCash);
+  else holdings.delete(zapper.usdc);
+  await refresh();
+  assert.equal(await page.locator(".pf-total").innerText(), dollarValue(expected.positions));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  console.log("Both vaults share one wallet total and USDC balance. History, mint and recovery stay scoped.");
 
   await open("Simulator");
   await btn("Shared Testnet").click();
@@ -928,6 +1067,7 @@ try {
   assert.equal(await btn("Send").count(), 0);
   await audit("wrapped-only-portfolio");
   await open("Overview");
+  await chooseAllWeather();
   assert.equal(await page.getByRole("tab", { name: "Send" }).count(), 0);
   await tab("Wrap").click();
   assert.ok(await route("Unwrap").isChecked());

@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { symbols, zapper, type Action, type TradeContext } from "@/lib/model";
+import { zapper, type Action, type TradeContext } from "@/lib/model";
+import { tokenLabel, type VaultConfig } from "@/lib/vaults";
 import {
   assetsFor, basketValue, quantity, dollarValue, estimateBasket, formatUnits as fmt, inputUnits, MAX_I128,
   DOLLAR, mintCapacity, mintChanges, mintEstimate, parseUnits, SHARES, sharesFor, USD, wrapOutput,
 } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Coin, Icon, Panel, Primary } from "./ui";
 import { Breakdown, Pair, PrecisionToggle } from "./instruments";
 import { ZapForm, type ZapDraft } from "./zap";
@@ -26,6 +28,7 @@ export const starterRequests = {
 type Unit = "eUSD" | "Shares" | "weUSD" | "Full balance" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC";
 
 function ShareHelp({ action }: { action: TradeMode }) {
+  const cfg = useVault();
   const id = useId();
   const host = useRef<HTMLSpanElement>(null);
   const [trigger, setTrigger] = useState<"hover" | "focus" | "click" | null>(null);
@@ -58,7 +61,7 @@ function ShareHelp({ action }: { action: TradeMode }) {
     </button>
     {open && <span id={id} role="tooltip">
       <strong>What are shares?</strong>
-      Shares track your portion of the vault. As the basket changes in value, your eUSD balance adjusts but your share count stays the same.
+      Shares track your portion of the vault. As the basket changes in value, your {cfg.tokens.eUSD} balance adjusts but your share count stays the same.
       {" "}{action} by shares to specify an exact share count.
     </span>}
   </span>;
@@ -70,14 +73,14 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
   amount: string; setAmount: (s: string) => void;
   balance?: bigint; readOnly?: boolean; mint?: boolean; error?: string; conversion?: ReactNode;
 }) {
+  const cfg = useVault();
   const id = useId();
   const denomination = unit === "Full balance" ? "eUSD" : unit;
+  const shownUnit = denomination === "Shares" ? "Shares" : tokenLabel(cfg, denomination);
   const decimals = denomination === "eUSD" || denomination === "USDC" || denomination === "sUSD" ? USD : SHARES;
   const unitsValue = amount && !error ? parseUnits(amount, decimals) : null;
   const rounded = unitsValue === null ? "" : quantity(unitsValue, decimals);
   const atLimit = mint && unitsValue !== null && unitsValue === balance;
-  // Keep the editable string intact across Max, 50%, unit switches and receipt
-  // handoffs. At rest a short label replaces only insignificant trailing digits.
   const display = atLimit ? mintEstimate(unitsValue, decimals) : rounded;
   const compact = amount.length <= 27 && unitsValue !== null && display !== fmt(unitsValue, decimals)
     ? (atLimit || display.startsWith("<") ? display : "≈ " + display) : "";
@@ -89,16 +92,15 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
       canFill && <button className="max" type="button" onClick={() => setAmount(inputUnits(balance, decimals))}>Max</button>}
   </span>;
   const unitLabel = <div className="unit" id={id + "-unit"}>
-    {denomination === "Shares" ? <Icon name="layers" size={20} /> : <Coin symbol={denomination} size={24} />}{denomination}
+    {denomination === "Shares" ? <Icon name="layers" size={20} /> : <Coin symbol={denomination} size={24} />}{shownUnit}
   </div>;
   return <div className={"amount-field" + (shareAction ? " share-field" : "")}>
     <div className="amount-label">
       <label htmlFor={id}>{label}</label>
       {unitAbove ? unitLabel : !unitControl && shortcuts}
-      {unitControl && <span id={id + "-unit"} hidden>{denomination}</span>}
+      {unitControl && <span id={id + "-unit"} hidden>{shownUnit}</span>}
     </div>
     <div className="amount-line">
-      {/* Reserve room for each digit at the minimum text size before wrapping the unit. */}
       <div className="number-slot" style={{ flexBasis: amount.length * 11 }}>
         <input type="text" id={id} inputMode="decimal" autoComplete="off" maxLength={55}
           aria-describedby={id + "-unit" + (error ? " " + id + "-error" : "")}
@@ -115,13 +117,13 @@ export function AmountField({ label, shareAction, unit, unitControl, unitAbove =
       {conversion}
       {shareAction && !readOnly && <span className="share-choice">
         <button type="button" onClick={() => changeUnit?.(unit === "Shares" ? "eUSD" : "Shares")}>
-          {shareAction} by {unit === "Shares" ? "eUSD" : "shares"}
+          {shareAction} by {unit === "Shares" ? cfg.tokens.eUSD : "shares"}
         </button>
         <ShareHelp action={shareAction} />
       </span>}
     </div>}
     {balance !== undefined && !readOnly && <div className="capacity">
-      <span title={fmt(balance, decimals) + " " + unit}>{mint ? "Mintable" : "Available"} <b>{mint ? mintEstimate(balance, decimals) : quantity(balance, decimals)} {unit === "Shares" ? "shares" : unit}</b></span>
+      <span title={fmt(balance, decimals) + " " + shownUnit}>{mint ? "Mintable" : "Available"} <b>{mint ? mintEstimate(balance, decimals) : quantity(balance, decimals)} {unit === "Shares" ? "shares" : shownUnit}</b></span>
       {unitControl && shortcuts}
     </div>}
     {presets && canFill && <div className="pf-presets" role="group" aria-label="Amount shortcuts">
@@ -154,9 +156,9 @@ function amountError(input: string, value: bigint | null, decimals: number, max?
   if (max !== undefined && value > max) return "This exceeds your available balance.";
 }
 
-function useQuote(mode: "mint" | "redeem", shares: bigint, pool: string) {
+function useQuote(mode: "mint" | "redeem", shares: bigint, pool: string, cfg: VaultConfig) {
   const [retry, setRetry] = useState(0);
-  const key = [mode, shares, pool, retry].join("-");
+  const key = [cfg.id, mode, shares, pool, retry].join("-");
   const [result, setResult] = useState<{ key: string; amounts?: bigint[]; error?: string }>();
   useEffect(() => {
     if (shares <= 0n || shares > MAX_I128) return;
@@ -164,22 +166,20 @@ function useQuote(mode: "mint" | "redeem", shares: bigint, pool: string) {
     const timer = setTimeout(async () => {
       try {
         const { preview } = await import("@/lib/read");
-        const amounts = await preview(mode, shares);
+        const amounts = await preview(mode, shares, cfg);
         if (!ignore) setResult({ key, amounts });
       } catch (err) {
         if (!ignore) setResult({ key, error: err instanceof Error ? err.message : "Couldn’t load this quote." });
       }
     }, 260);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [key, mode, shares]);
+  }, [key, mode, shares, cfg]);
   return { ...(result?.key === key ? result : {}), retry: () => setRetry(n => n + 1) };
 }
 
 type Draft = { input: string; unit: Unit; alternate?: { input: string; snapshot: string } };
 type BasketDraft = Draft & { fullBalance?: boolean };
 
-// Keep the exact typed digits on a round trip. A rebase, balance change or
-// edit invalidates the pair, so the next switch uses the current quote.
 function changeDenomination(draft: Draft, unit: Unit, shares: bigint, { vault, balances }: TradeContext): Draft {
   const paired = (unit === "eUSD" && draft.unit === "Shares") || (unit === "Shares" && draft.unit === "eUSD");
   if (!paired) return { unit, input: "" };
@@ -196,7 +196,7 @@ type BasketView = (Selection & { summary?: never }) | { summary: MintSummary; se
 function BeforeAfterMint({ context, shares, deposits, total }: MintSummary & {
   context: TradeContext; shares: bigint; deposits?: bigint[];
 }) {
-  const { vault, balances } = context;
+  const { config: cfg, vault, balances } = context;
   if (!balances) return null;
   const collateral = basketValue(balances.collateral, vault.basket);
   const after = deposits && mintChanges(vault, balances, shares, deposits);
@@ -206,9 +206,9 @@ function BeforeAfterMint({ context, shares, deposits, total }: MintSummary & {
   const risk = total === undefined ? undefined : total - collateral - balances.eusd - balances.underlying - claims;
   const rows: [string, bigint | undefined, bigint | undefined][] = [
     ["Basket tokens", collateral, after?.collateral],
-    ["eUSD", balances.eusd, after?.eusd],
+    [cfg.tokens.eUSD, balances.eusd, after?.eusd],
   ];
-  if (balances.wrapped) rows.push(["weUSD", balances.underlying, after?.underlying]);
+  if (balances.wrapped) rows.push([cfg.tokens.weUSD, balances.underlying, after?.underlying]);
   if (risk) rows.push(["Risk split", risk, risk]);
   if (claims) rows.push(["Unclaimed", claims, claims]);
   rows.push(["Combined value", total, nextTotal]);
@@ -231,10 +231,13 @@ export function MintPreview({ context, total, faucet }: MintSummary & { context:
     setDraft={setDraft} faucet={faucet} summary={{ total }} />;
 }
 
-function BasketForm({ context, mint, selected, setSelected, draft, setDraft, faucet, summary }: BasketView & {
-  context: TradeContext; mint: boolean; draft: BasketDraft; setDraft: (draft: BasketDraft) => void; faucet: () => void;
+function BasketForm({ context, mint, selected, setSelected, draft, setDraft, faucet, useUsdc, summary }: BasketView & {
+  context: TradeContext; mint: boolean; draft: BasketDraft; setDraft: (draft: BasketDraft) => void;
+  faucet: () => void; useUsdc?: () => void;
 }) {
-  const { wallet, balances, vault, review } = context;
+  const { config: cfg, wallet, balances, vault, review } = context;
+  const { eUSD } = cfg.tokens;
+  const hasFaucet = !!cfg.contracts.basketFaucet;
   const [breakdown, setBreakdown] = useState<"rounded" | "exact" | null>(null);
   const all = !!draft.fullBalance;
   const unit = all ? "Full balance" : draft.unit;
@@ -254,32 +257,31 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
   const capacity = mint && balances ? mintCapacity(vault, balances.collateral) : undefined;
   const maxShares = capacity?.shares;
   const max = !mint ? balance : maxShares == null ? undefined : exact ? maxShares : assetsFor(maxShares, vault);
-  // Only the pool and share supply affect a proportional quote.
   const pool = [vault.totalShares, ...pools].join("/");
-  const quote = useQuote(mode, shares > MAX_I128 - (mint ? vault.totalShares : 0n) ? 0n : shares, pool);
+  const quote = useQuote(mode, shares > MAX_I128 - (mint ? vault.totalShares : 0n) ? 0n : shares, pool, cfg);
   const limits = quote.amounts;
   const display = limits ?? (quote.error ? undefined : estimateBasket(pools, shares, vault.totalShares, mint));
   const amounts = display?.map((value, i) => quantity(value, vault.basket[i].token_decimals));
   const short = mint && balances ? limits?.findIndex((a, i) => a > balances.collateral[i]) : undefined;
-  const key = [wallet?.address, unit, amount, shares, pool, limits].join("|");
+  const key = [cfg.id, wallet?.address, unit, amount, shares, pool, limits].join("|");
   let error = all ? (balances && !shares ? "You have no shares to redeem." : undefined)
     : amountError(amount, value, decimals, mint ? undefined : balance);
   if (mint && vault.mintPaused) error = "Minting is paused. You can still redeem.";
   else if (shares > MAX_I128 - (mint ? vault.totalShares : 0n)) error = "This share amount is too large.";
-  else if (short !== undefined && short >= 0) error = "Insufficient " + symbols[short] +
-    (max ? ". Choose Max to use the exact amount you can mint." : ". Get a starter basket to mint.");
+  else if (short !== undefined && short >= 0) error = "Insufficient " + cfg.symbols[short] +
+    (max ? ". Choose Max to use the exact amount you can mint." : hasFaucet ? ". Get a starter basket to mint." : ". Use USDC to mint in one step.");
   else if (!mint && limits?.every(n => n === 0n)) error = "Too small to return any collateral.";
   else if (!all && value && !shares) error = "The vault can’t convert this amount. Try entering an exact number of shares.";
 
   const empty = mint && maxShares === 0n && !vault.mintPaused;
-  const equivalent = exact ? quantity(assetsFor(shares, vault)) + " eUSD" : dollarValue(all ? balances?.eusd ?? 0n : value ?? 0n);
+  const equivalent = exact ? quantity(assetsFor(shares, vault)) + " " + eUSD : dollarValue(all ? balances?.eusd ?? 0n : value ?? 0n);
   function exchange() {
     if (!wallet || !limits || !shares || error || context.busy || !balances || empty) return;
     const action: Action = mint ? { method: "mint_shares", amount: shares, limits }
       : all ? { method: "redeem_all", limits }
       : exact ? { method: "redeem_shares", amount: shares, limits }
       : { method: "redeem_amount", amount: value!, limits };
-    const label = (mint ? "Mint " : "Redeem ") + (all ? "all eUSD" : quantity(value!, decimals) + " " + (exact ? "shares" : "eUSD"));
+    const label = (mint ? "Mint " : "Redeem ") + (all ? "all " + eUSD : quantity(value!, decimals) + " " + (exact ? "shares" : eUSD));
     review(action, label, () => setDraft({ input: "", unit: all ? "eUSD" : unit }));
   }
 
@@ -300,7 +302,7 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
       {summary ? <>
         <BeforeAfterMint context={context} shares={shares} deposits={display} total={summary.total} />
         {capacity && capacity.limiting >= 0 && !empty &&
-          <p className="help">Your {symbols[capacity.limiting]} balance sets the mint limit.</p>}
+          <p className="help">Your {cfg.symbols[capacity.limiting]} balance sets the mint limit.</p>}
         <button type="button" className="link detail-link" disabled={!limits} onClick={() => setBreakdown("exact")}>
           See exact deposits <Icon name="right" size={16} />
         </button>
@@ -311,7 +313,7 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
         </div>
         <div className={amounts?.some(value => value.length > 12) ? "flow long" : "flow"} aria-busy={!!display && !limits}>
           <div className="items" onPointerLeave={() => setSelected(null)}>
-            {symbols.map((sym,i) => <button key={sym} type="button" className="ingredient"
+            {cfg.symbols.map((sym, i) => <button key={sym} type="button" className="ingredient"
               disabled={!limits} aria-haspopup="dialog" data-current={selected === i} onFocus={() => setSelected(i)} onBlur={() => setSelected(null)}
               onPointerEnter={event => { if (event.pointerType !== "touch") setSelected(i); }} onClick={() => { setSelected(null); if (limits) setBreakdown("rounded"); }}>
               <Coin symbol={sym} size={26} />{sym}
@@ -332,9 +334,12 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
         </> : <p>Waiting for a current quote…</p>}
       </Panel>}
       {quote.error && <p className="field-error" role="alert">{quote.error} <button type="button" className="link" onClick={quote.retry}>Retry</button></p>}
-      {empty ? <>
-        <p className="help">You need all {symbols.length} tokens to mint eUSD. A starter basket includes each one.</p>
+      {empty ? hasFaucet ? <>
+        <p className="help">You need all {cfg.symbols.length} tokens to mint {eUSD}. A starter basket includes each one.</p>
         <Primary onClick={faucet}><Icon name="faucet" />Get starter basket</Primary>
+      </> : <>
+        <p className="help">You need all {cfg.symbols.length} bridged basket tokens to mint directly. Use USDC to mint {eUSD} in one transaction instead.</p>
+        {useUsdc && <Primary onClick={useUsdc}>Mint with USDC <Icon name="arrow" size={18} /></Primary>}
       </> : <Submit context={context} enabled={!!limits && shares > 0n && !error}>
         {display && !limits ? "Checking quote…" : mint ? "Review mint" : "Review redemption"}
       </Submit>}
@@ -342,8 +347,6 @@ function BasketForm({ context, mint, selected, setSelected, draft, setDraft, fau
   </form>;
 }
 
-// Use the friendly eUSD amount when the conversion is exact. Otherwise carry
-// the new shares, so a second mint never pulls in a prior holding or drops dust.
 function wrapDeposit(context: TradeContext, shares: bigint): Draft {
   const { vault, balances } = context;
   const amount = assetsFor(shares, vault);
@@ -368,7 +371,8 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, 
   context: TradeContext; draft: Draft; setDraft: (draft: Draft) => void;
   onDirection?: (unwrap: boolean) => void; mintInstead?: () => void; minted?: bigint; portfolio?: boolean;
 }) {
-  const { balances, vault, review } = context;
+  const { config: cfg, balances, vault, review } = context;
+  const { eUSD, weUSD } = cfg.tokens;
   const guided = !onDirection && !portfolio;
   const { unit, input: amount } = draft;
   const setAmount = (input: string) => setDraft({ unit, input });
@@ -381,17 +385,17 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, 
   const error = amountError(amount, value, decimals, mintInstead ? undefined : balance) ||
     (value && !shares ? "Too small to wrap a share unit." : undefined);
   const valid = !!value && !error;
-  const output = unwrap ? "eUSD" : "weUSD";
-  const estimate = valid ? wrapOutput(shares, vault, unwrap) : "— " + output;
-  const exact = valid ? wrapOutput(shares, vault, unwrap, true) : undefined;
-  const conversion = unit === "Shares" ? wrapOutput(shares, vault, true) :
+  const output = unwrap ? eUSD : weUSD;
+  const estimate = valid ? wrapOutput(shares, vault, unwrap, false, cfg.tokens) : "— " + output;
+  const exact = valid ? wrapOutput(shares, vault, unwrap, true, cfg.tokens) : undefined;
+  const conversion = unit === "Shares" ? wrapOutput(shares, vault, true, false, cfg.tokens) :
     unwrap && !underlying ? "<$0.01" : dollarValue(unwrap ? underlying : value ?? 0n);
   const change = (unit: Unit) => setDraft(changeDenomination(draft, unit, shares, context));
 
   function wrap() {
     if (!value || error || mintInstead || context.busy) return;
     const method = unwrap ? "unwrap" : unit === "Shares" ? "wrap_shares" : "wrap_amount";
-    const label = (unwrap ? "Unwrap " : "Wrap ") + quantity(value, decimals) + " " + (unit === "Shares" ? "shares" : unit);
+    const label = (unwrap ? "Unwrap " : "Wrap ") + quantity(value, decimals) + " " + (unit === "Shares" ? "shares" : tokenLabel(cfg, unit));
     review({ method, amount: value }, label, () => setAmount(""));
   }
 
@@ -400,7 +404,7 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, 
       {onDirection && <WrapDirections unwrap={unwrap} onChange={onDirection} />}
       {minted && !unwrap && shares === minted && !error && balances && minted < balances.shares &&
         <p className="help wrap-prefill">{unit === "Shares" ? "These shares match your latest mint exactly." :
-          "This amount matches your latest mint."} Your previous eUSD stays in your wallet.</p>}
+          "This amount matches your latest mint."} Your previous {eUSD} stays in your wallet.</p>}
       <AmountField label={unwrap ? "You unwrap" : "You wrap"}
         presets={portfolio}
         shareAction={unwrap || (guided && !minted) ? undefined : "Wrap"}
@@ -417,23 +421,23 @@ function WrapForm({ context, draft, setDraft, onDirection, mintInstead, minted, 
         </div>
         <Pair label="Value before">{valid ? dollarValue(unit === "eUSD" ? value : underlying) : "—"}</Pair>
         <Pair label="Value after">{valid ? dollarValue(underlying) : "—"}</Pair>
-        <p className="help">{unwrap ? "You can keep eUSD or redeem it for your share of the basket tokens." :
-          "Keep weUSD, unwrap it back to eUSD or use it in Risk split."}</p>
+        <p className="help">{unwrap ? `You can keep ${eUSD} or redeem it for your share of the basket tokens.` :
+          `Keep ${weUSD}, unwrap it back to ${eUSD} or use it in Risk split.`}</p>
       </> : <>
         <div className="zap-receive" aria-live="polite" aria-atomic="true">
           <span>You receive</span>
           <strong title={exact}>{estimate}</strong>
         </div>
         <details className="more wrap-rate">
-          <summary>Exchange rate <span>1 weUSD ≈ {quantity(vault.rate)} eUSD</span></summary>
-          <p className="help">One weUSD represents one vault share. The rate tells you how much eUSD that share is worth.</p>
-          <Pair label="Rate per weUSD">{fmt(vault.rate)} eUSD</Pair>
+          <summary>Exchange rate <span>1 {weUSD} ≈ {quantity(vault.rate)} {eUSD}</span></summary>
+          <p className="help">One {weUSD} represents one vault share. The rate tells you how much {eUSD} that share is worth.</p>
+          <Pair label={`Rate per ${weUSD}`}>{fmt(vault.rate)} {eUSD}</Pair>
           {valid && <Pair label="Estimated output">{exact}</Pair>}
           {valid && unwrap && <Pair label="Vault shares returned">{fmt(shares, SHARES)}</Pair>}
         </details>
       </>}
       {mintInstead ? <>
-        <p className="help" role="status">You have no {unwrap ? "weUSD to unwrap" : "eUSD to wrap"}. You can mint {output} directly with USDC.</p>
+        <p className="help" role="status">You have no {unwrap ? `${weUSD} to unwrap` : `${eUSD} to wrap`}. You can mint {output} directly with USDC.</p>
         <Primary onClick={mintInstead}>Mint {output} with USDC <Icon name="arrow" size={18} /></Primary>
       </> : <Submit context={context} enabled={valid}>{unwrap ? "Review unwrap" : "Review wrap"}</Submit>}
     </fieldset>
@@ -462,6 +466,10 @@ function TradeRoute({ mint, usdc, disabled, onChange }: {
 export function Trade({ context, mode, setMode, initialAmount, ...selection }: Selection & {
   context: TradeContext; mode: TradeTarget; setMode: (mode: TradeTarget) => void; initialAmount?: bigint;
 }) {
+  const cfg = context.config;
+  const { eUSD, weUSD } = cfg.tokens;
+  const hasZapper = !!cfg.zapper;
+  const hasFaucet = !!cfg.contracts.basketFaucet;
   const [deposit, setDeposit] = useState<Draft>({ input: "50", unit: "eUSD" });
   const [buy, setBuy] = useState<ZapDraft>({ target: "eUSD", input: "50", slippageBps: 50 });
   const [sell, setSell] = useState<ZapDraft>({ input: "", slippageBps: 50 });
@@ -475,7 +483,7 @@ export function Trade({ context, mode, setMode, initialAmount, ...selection }: S
   }));
   const activeMode = mode === "MintUSDC" ? "Mint" : mode === "RedeemUSDC" ? "Redeem" : mode === "Unwrap" ? "Wrap" : mode;
   const mint = activeMode === "Mint";
-  const usdc = !!zapper && (mode === "MintUSDC" || mode === "RedeemUSDC");
+  const usdc = hasZapper && (mode === "MintUSDC" || mode === "RedeemUSDC");
   const body = useRef<HTMLDivElement>(null);
   const focusAfterSwitch = useRef<"route" | "position" | null>(null);
   useEffect(() => {
@@ -485,7 +493,7 @@ export function Trade({ context, mode, setMode, initialAmount, ...selection }: S
       ?.focus({ preventScroll: route });
     focusAfterSwitch.current = null;
   }, [mode]);
-  const route = zapper && activeMode !== "Wrap" && <TradeRoute mint={mint} usdc={usdc} disabled={context.busy}
+  const route = hasZapper && activeMode !== "Wrap" && <TradeRoute mint={mint} usdc={usdc} disabled={context.busy}
     onChange={next => {
       focusAfterSwitch.current = "route";
       selection.setSelected(null);
@@ -503,14 +511,13 @@ export function Trade({ context, mode, setMode, initialAmount, ...selection }: S
   const needsBasket = mint && !usdc && !context.vault.mintPaused && context.balances?.collateral.some(n => n === 0n);
   const needsUsdc = mint && usdc && !!context.wallet && context.balances?.usdc === 0n && !context.vault.mintPaused;
   const canUnwrap = onlyWrapped && activeMode === "Redeem" && !usdc;
-  const emptyWrapper = !!zapper && !context.vault.mintPaused && (
+  const emptyWrapper = hasZapper && !context.vault.mintPaused && (
     (mode === "Wrap" && context.balances?.shares === 0n) || (mode === "Unwrap" && context.balances?.wrapped === 0n)
   );
   const exitToUsdc = mode === "Unwrap" && !emptyWrapper;
   function openUsdc() {
     focusAfterSwitch.current = "position";
     if (exitToUsdc) {
-      // Carry only weUSD into an exit. A wrap input is never a USDC budget.
       setSell({ ...sell, target: "weUSD", input: unwrap.input || (sell.target === "weUSD" ? sell.input : "") });
       changeTab("Redeem", "RedeemUSDC");
     } else {
@@ -529,6 +536,7 @@ export function Trade({ context, mode, setMode, initialAmount, ...selection }: S
           setDraft={mode === "Unwrap" ? setUnwrap : setWrap} onDirection={reverse => setMode(reverse ? "Unwrap" : "Wrap")}
           mintInstead={emptyWrapper ? openUsdc : undefined} minted={mode === "Wrap" ? initialAmount : undefined} /> :
         <BasketForm {...selection} key={activeMode} context={context} mint={mint} faucet={faucet}
+          useUsdc={hasZapper ? () => setMode("MintUSDC") : undefined}
           draft={mint ? deposit : redeem} setDraft={mint ? setDeposit : setRedeem} />}
     </div>
     </Tabs>
@@ -539,21 +547,23 @@ export function Trade({ context, mode, setMode, initialAmount, ...selection }: S
           onClick={usdcFaucet}><Icon name="faucet" size={17} />Request 1,000 USDC</button>
       </> : usdc ? <>
         <button className="link" disabled={context.busy} onClick={() => setMode("MintUSDC")}>Mint with USDC <Icon name="arrow" size={16} /></button>
-      </> : mint ? <>
+      </> : mint ? hasFaucet ? <>
         <span>Need tokens?</span>
         <button className="link" disabled={context.busy || (!!context.wallet && !context.balances)}
           onClick={faucet}><Icon name="faucet" size={17} />Get starter basket</button>
-      </> : activeMode === "Wrap" && zapper ? <>
+      </> : <>
+        <button className="link" disabled={context.busy} onClick={() => setMode("MintUSDC")}>Mint with USDC instead <Icon name="arrow" size={16} /></button>
+      </> : activeMode === "Wrap" && hasZapper ? <>
         <button className="link" disabled={context.busy} onClick={openUsdc}>
-          {exitToUsdc ? "Redeem weUSD for USDC" : "Mint weUSD with USDC"} <Icon name="arrow" size={16} />
+          {exitToUsdc ? `Redeem ${weUSD} for USDC` : `Mint ${weUSD} with USDC`} <Icon name="arrow" size={16} />
         </button>
       </> : canUnwrap ? <>
-        <span>Need eUSD?</span>
+        <span>Need {eUSD}?</span>
         <button className="link" disabled={context.busy} onClick={() => changeTab("Wrap", "Unwrap")}>
-          Unwrap weUSD <Icon name="arrow" size={16} />
+          Unwrap {weUSD} <Icon name="arrow" size={16} />
         </button>
       </> : <>
-        <span>Need eUSD?</span>
+        <span>Need {eUSD}?</span>
         <button className="link" disabled={context.busy} onClick={() => changeTab("Mint")}>Go to mint <Icon name="arrow" size={16} /></button>
       </>}
     </div>}

@@ -18,9 +18,7 @@
 :is(.zap-form, .wrap-form) .primary { margin-top: 3px; }
 .zap-form .help .link, .zap-form .field-error .link { min-height: var(--target); padding-inline: 5px; }
 
-.vault-positions, .vault-option { --tone: #ffd898; --chroma: 255, 214, 148; }
-.vault-positions[data-position=weUSD], .vault-option[data-position=weUSD] { --tone: #e2e9ff; --chroma: 211, 229, 255; }
-.vault-positions[data-position=xBASKET], .vault-option[data-position=xBASKET] { --tone: #b1cdff; --chroma: 151, 188, 255; }
+.vault-positions, .vault-option { --tone: var(--accent); --chroma: 16, 22, 237; }
 .position-label { margin: 10px 0 7px; color: var(--ink); font: 545 var(--text)/1.3 var(--body); }
 .zap-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .vault-option { display: flex; position: relative; isolation: isolate; }
@@ -30,7 +28,7 @@
 }
 .option-content {
   position: relative; flex: 1; min-width: 0; min-height: var(--target); padding: 8px 11px 9px;
-  border: 1px solid #a3baf22e; background-color: #070d1a59; border-radius: 11px;
+  border: 1px solid var(--rule); background-color: var(--light); border-radius: var(--r);
   display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere;
 }
 .option-name { display: flex; align-items: center; gap: 7px; color: var(--ink); font: 600 1rem/1.26 var(--body); }
@@ -95,13 +93,7 @@
   aspect-ratio: 1; margin: -14px -8px -14px 1px; position: relative; color: var(--tone);
   background: radial-gradient(closest-side, rgba(var(--chroma), .21), transparent);
 }
-.position-seal svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .position-seal .token-art { position: relative; width: 32%; height: auto; aspect-ratio: 1; }
-.seal-orbit { transform: rotate(-57deg); transform-origin: center; }
-@media (prefers-reduced-motion: no-preference) {
-  .seal-orbit { animation: seal-sweep .68s cubic-bezier(.16,.64,.2,1); }
-}
-@keyframes seal-sweep { from { transform: rotate(-417deg); } }
 
 .zap-receive {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 5px;

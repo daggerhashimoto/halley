@@ -1,0 +1,175 @@
+.risk-directory { padding-top: clamp(26px, 5.5svh, 76px); }
+.risk-directory h1 { margin-bottom: 9px; }
+.risk-intro {
+  color: var(--ink2);
+  font-size: clamp(16px, 1.36vw, 21px);
+  letter-spacing: -.012em;
+  margin-bottom: clamp(20px, 3.3svh, 34px);
+  text-wrap: pretty;
+}
+/* Share the header and both position tracks across the pair, even when
+   only one vault has a balance, a warning or a longer name. */
+.risk-directory .vault-grid { row-gap: 0; container-type: inline-size; }
+.risk-card {
+  container-type: normal;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  overflow: hidden;
+  --pad: clamp(14px, 2.5cqw, 40px);
+}
+.risk-cover {
+  container-type: inline-size;
+  border: none;
+  border-radius: 0;
+  --inset: 5.1cqw;
+}
+.risk-cover .vault-identity { min-height: 30cqw; }
+.risk-cover .vault-identity h2 { font-size: 5.9cqw; max-width: 62%; }
+.risk-cover .vault-collateral { margin-top: 2.6cqw; --coin: 5cqw; }
+.risk-cover > .optical-vault > svg { left: 54%; width: 57%; transform: translateY(-44%); }
+.risk-cover > .optical-orbit > svg { left: 57%; width: 51%; transform: translateY(-50%); }
+.risk-row {
+  display: grid;
+  align-items: center;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr) 22% 23%;
+  column-gap: 1.5cqw;
+  padding: clamp(18px, 2.05cqw, 32px) var(--pad);
+  border-top: 1px solid var(--line);
+}
+/* Highlight the matching tier in both vaults without moving the figures. */
+.risk-directory .vault-grid:has(.risk-row[data-symbol="sUSD"]:is(:focus-within, :hover)) .risk-row[data-symbol="sUSD"],
+.risk-directory .vault-grid:has(.risk-row[data-symbol="xBASKET"]:is(:focus-within, :hover)) .risk-row[data-symbol="xBASKET"] {
+  background: var(--light);
+}
+.risk-row + .risk-row { position: relative; border: none; }
+.risk-row + .risk-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--pad) auto;
+  border-top: 1px solid var(--line);
+}
+.risk-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 1cqw;
+}
+.risk-name .rs-seal {
+  grid-row: span 2;
+  width: 5.5cqw;
+  height: auto;
+  margin-left: -0.5cqw;
+  aspect-ratio: 1.78;
+}
+.risk-name h3, .risk-row .apy-button b { font: 660 2.375cqw/1.12 var(--face); letter-spacing: -.035em; }
+.risk-name p, .risk-row .apy-button, .risk-no-apy {
+  font: 500 clamp(14px, 1.25cqw, 18px)/1.35 var(--body);
+  color: var(--ink2);
+  letter-spacing: -.012em;
+}
+.risk-row .apy-button {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 5px;
+  justify-self: start;
+}
+.risk-row .apy-button b { grid-column: 1 / -1; color: var(--accent); }
+.risk-row .rs-go {
+  margin: 0;
+  width: 100%;
+  min-height: clamp(44px, 3.75cqw, 54px);
+  padding-inline: 6px;
+  font-size: clamp(15px, 1.35cqw, 18px);
+}
+.risk-row .rs-go:disabled {
+  background: var(--light);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--ink3);
+}
+.risk-balance, .risk-links, .risk-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.risk-balance { grid-column: 1 / -1; min-height: var(--target); margin: 10px 0 -8px; }
+.risk-balance .rs-holding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: clamp(14px, 1.225cqw, 16px);
+  overflow-wrap: anywhere;
+}
+.risk-balance .rs-holding strong { font-size: 1.16em; font-weight: 640; }
+.risk-balance .rs-holding span:last-child { color: var(--ink3); }
+.risk-links {
+  border-top: 1px solid var(--line);
+  padding: 0.725cqw var(--pad);
+}
+.risk-card .link { font-size: clamp(14px, 1.275cqw, 17px); }
+.risk-links .link:last-child { color: var(--ink2); }
+.risk-foot { margin-top: 16px; }
+.risk-foot .vault-note { margin-top: 0; }
+.risk-availability { align-self: center; padding-inline: var(--pad); }
+.risk-availability > * { margin: 0 0 10px; font-size: var(--detail); }
+.risk-availability [role="alert"], .risk-availability .risk-notice, .risk-paused { color: var(--amber); }
+.risk-paused { grid-column: 1 / -1; margin-top: 8px; }
+@container (max-width: 972px) {
+  .risk-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px; }
+  .risk-name h3, .risk-row .apy-button b { font-size: 3.25cqw; }
+  .risk-name .rs-seal { width: 7cqw; }
+  .risk-row .rs-go { grid-column: 1 / -1; }
+  .risk-balance { margin-top: 0; }
+}
+@media (max-width: 700px) {
+  .risk-directory { padding-top: 20px; }
+  .risk-intro { font-size: 15px; line-height: 1.38; margin-bottom: 15px; text-wrap: balance; }
+  .risk-card { --pad: clamp(10px, 3.4cqw, 20px); }
+  .risk-cover { --inset: clamp(10px, 7cqw, 20px); grid-template-rows: auto 1fr; background: linear-gradient(18deg, var(--surface) 30%, var(--tint)); }
+  .risk-cover > .optical-vault { height: min(64cqw, 164px); }
+  .risk-cover > .optical-vault > svg { inset-inline: 0; width: min(74cqw, 190px); margin-inline: auto; transform: translateY(-43%); }
+  .risk-cover > .optical-orbit > svg { width: min(59cqw, 152px); transform: translateY(-46%); }
+  .risk-cover .vault-identity { min-height: auto; padding-top: 2cqw; }
+  .risk-cover .vault-identity h2 { max-width: none; font-size: min(11cqw, 26px); }
+  .risk-cover .vault-collateral { display: none; }
+}
+@container (max-width: 600px) {
+  .risk-row { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-block: 14px; }
+  .risk-name { gap: 3px 0.75cqw; grid-template-columns: auto 1fr; }
+  .risk-name .rs-seal { width: min(10.5cqw, 52px); grid-row: 1; }
+  .risk-name h3 { font-size: clamp(15px, 5.3cqw, 23px); }
+  .risk-name p { grid-column: 1 / -1; font-size: clamp(13px, 3.95cqw, 16px); }
+  .risk-row .apy-button { font-size: 13px; gap: 1px 4px; }
+  .risk-row .apy-button b { font-size: clamp(23px, 7.65cqw, 32px); }
+  .risk-row .rs-go { font-size: clamp(14px, 4.25cqw, 16px); gap: 5px; }
+  .risk-balance .rs-holding { display: grid; justify-items: start; font-size: 13px; line-height: 1.28; }
+  .risk-balance .rs-holding strong { font-size: 1.45em; }
+  .risk-links { padding-block: 4px; }
+  .risk-card .link { gap: 5px; }
+}
+@media (max-width: 480px) and (max-height: 735px) {
+  .risk-directory { padding-top: 14px; }
+  .risk-cover > .optical-vault { height: 74px; }
+  .risk-cover > .optical-vault > svg { width: 86px; }
+  .risk-cover > .optical-orbit > svg { width: 68px; }
+  .risk-row { row-gap: 6px; padding-block: 11px; }
+}
+@media (max-width: 359px) {
+  main:has(.risk) .vault-list .vault-back { display: inline-flex; }
+  main:has(.risk) .vault-list:has(.vault-back) button:not(.vault-back) svg { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .risk-row { transition: background-color .18s; }
+  .risk-card:is(:hover, :focus-within) .optical-vault { --close: .06; }
+  .risk-name .rs-seal { transition: transform .32s var(--move), filter .32s; }
+  .risk-row:is(:hover, :focus-within) .rs-seal { transform: translateY(-3px) rotate(-5deg); filter: brightness(1.16); }
+}

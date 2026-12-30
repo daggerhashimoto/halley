@@ -19,10 +19,18 @@ To use the app, connect the browser wallet or [Varial](https://stellar.org/blog/
 (formerly Freighter) set to Test Net. The browser wallet keeps its key unencrypted in the browser
 and is for test tokens only.
 
-Open **Risk split** and choose **sUSD** or **xBASKET**. USDC is the default. If your wallet has
-none, choose **Request 1,000 USDC**. Enter a budget to compare both positions and review a mint.
-Choose **Mint with weUSD** to deposit wrapped eUSD directly. You can redeem either position for
-USDC or weUSD.
+Open [Risk split](http://localhost:3000/#risk) to compare both vaults side by side. The top row
+shows **sUSD** and **syUSD**. The bottom row shows **xBASKET** and **xYIELD**, which absorb losses
+first in their respective vaults. Select an APY to see its assumptions, or use **Compare $10**
+to try different basket moves. **Pool guide** opens the individual vault’s risk breakdown.
+
+Choose a position to mint with USDC. If your wallet has none, choose **Request 1,000 USDC**.
+Enter a budget to compare both positions and review a mint. Choose **Mint with weUSD** or
+**Mint with hYIELD** to deposit the wrapped token directly. Connected wallets can redeem their
+positions for USDC or the wrapped token from the same comparison.
+
+Use the top vault switcher (or `?vault=omnichain-yield`) to switch between **All-Weather** and
+**Omnichain Yield**. Omnichain Yield has no starter basket faucet; use USDC zaps to mint or redeem.
 
 ## Estimated APY
 
@@ -120,14 +128,17 @@ If vault creation was interrupted, check the pending file and add `--resume`.
 
 ## Code
 
-- `lib/testnet.json`: contract addresses, generated from the [manifest](../deployments/all-weather-testnet.json)
-- `lib/read.ts`: contract reads, refreshed every 30 seconds
+- `lib/vaults.ts`: vault registry (`all-weather` and `omnichain-yield`), token labels, and per-vault settings
+- `lib/testnet.json`: All-Weather addresses, generated from [all-weather-testnet.json](../deployments/all-weather-testnet.json)
+- `lib/omnichain-yield.json`: Omnichain Yield addresses, matching [omnichain-tranched-testnet.json](../deployments/omnichain-tranched-testnet.json)
+- `lib/read.ts`: contract reads and mixed oracle normalization, refreshed every 30 seconds
 - `lib/zapper.ts`: USDC zap quotes and limits
 - `lib/transactions.ts`: simulate, sign, submit once, then check the result by hash
 - `lib/units.ts`: integer arithmetic that matches the contracts
 - `lib/simulation.ts`, `lib/risk.ts`: local estimates; order minimums always come from a contract quote
 
-Decimals: 7 for eUSD and accepted prices, 13 for shares and weUSD, 14 for raw oracle prices.
+Decimals: 7 for reserve/senior tokens and accepted prices, 13 for shares and wrapped/junior tokens,
+14 for StressOracle readings, and 8 for CrossChainRateOracle readings (normalized to 14 in `readMarket`).
 
 ## When prices are on hold
 
@@ -149,4 +160,5 @@ favicon and [link preview](public/halley-share.jpg) share the same gold and blue
 The marks in `public/tokens/velorum/` are drawn for Halley. deJAAA and deJTRSY follow
 [Centrifuge](https://centrifuge.io/.well-known/stellar.toml), CETES
 [Etherfuse](https://static.etherfuse.com/stablebond/spl-cetes.png), XAUM
-[Matrixdock](https://www.matrixdock.com/xaum) and USDC [Circle](https://www.circle.com/usdc-icon).
+[Matrixdock](https://www.matrixdock.com/xaum), USDC [Circle](https://www.circle.com/usdc-icon),
+and `hSUSDAI`, `hSUSDE`, and `hSYRUPUSDC` mark the LayerZero-bridged Omnichain Yield legs.

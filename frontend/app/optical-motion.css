@@ -1,0 +1,162 @@
+/* Motion is confined to the illustration. All distances below are in the
+   original SVG viewBox, so reflections and edges move together at any size. */
+.optical {
+  --light-x: 0;
+  --light-y: 0;
+  --settle: cubic-bezier(.18,.77,.18,1);
+  --close: .16;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+}
+.optical > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+[data-theme="dark"] .optical .on-light, [data-theme="light"] .optical .on-dark { display: none; }
+[data-theme="light"] :is(.risk-main, .optical) { mix-blend-mode: multiply; }
+.optical-floor { opacity: .78; }
+[data-theme="dark"] .optical-floor { opacity: .72; }
+[data-theme="dark"] .rs-seal {
+  mix-blend-mode: normal;
+  mask: url(/optical/seal.svg) center / contain no-repeat;
+}
+[data-theme="dark"] .rs-option .rs-seal { filter: brightness(1.17); }
+.optical :is(.optical-piece, .optical-callout) {
+  --shift: 0px;
+  --depth: 1;
+  --lift: 0px;
+  transform: translateY(calc(var(--shift) * var(--close) + var(--lift)));
+}
+.optical .optical-reflection, .optical-shade, .optical-arrival, .rs-pulse { opacity: 0; }
+.optical-vault [data-layer="eUSD"] { --shift: -156px; --depth: -.6; }
+.optical-vault [data-layer="sUSD"] { --shift: -48px; --depth: -.15; }
+.optical-vault [data-layer="weUSD"] { --shift: 56px; --depth: .45; }
+.optical-vault [data-layer="xBASKET"] { --shift: 165px; }
+.optical-vault .optical-floor {
+  transform: translateY(calc(-156px * var(--close)));
+}
+.optical-split [data-layer="sUSD"] { --shift: 26px; }
+.optical-split [data-layer="xBASKET"] { --shift: -22px; --depth: -.65; }
+.optical-callout {
+  color: var(--ink);
+  font: 680 31px/1 var(--face);
+  letter-spacing: -.03em;
+  text-anchor: end;
+  fill: currentColor;
+}
+.optical-callout path { stroke: currentColor; stroke-width: 2; fill: none; }
+.optical-callout circle { stroke: var(--paper); stroke-width: 2.5; }
+.optical-callout path, .optical-callout text {
+  paint-order: stroke fill;
+  filter: drop-shadow(0 1px 1px var(--paper));
+}
+.optical-callout text { stroke: var(--paper); stroke-width: 4; }
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .optical :is(.optical-piece, .optical-callout) {
+    transform: translate(
+      calc(13px * var(--light-x) * var(--depth)),
+      calc(var(--shift) * var(--close) + var(--lift) + 9px * var(--light-y) * var(--depth))
+    );
+    transition: transform .52s var(--settle), opacity .32s, color .26s;
+  }
+  .optical-floor { transition: transform .52s var(--settle), opacity .4s; }
+  .optical-split :is(.optical-piece, .optical-callout) { transition: transform .36s var(--settle), opacity .26s; }
+  .optical-arrival { animation: catch-light .76s cubic-bezier(.22,.55,.34,1); }
+  .opening .optical-arrival { animation: none; }
+  .optical-piece[data-layer="sUSD"] .optical-arrival { animation-delay: 35ms; }
+  .optical-piece[data-layer="weUSD"] .optical-arrival { animation-delay: 65ms; }
+  .optical .optical-reflection {
+    transform: translateX(calc(var(--light-x) * 47%));
+    transition: transform .27s var(--settle), opacity .42s;
+  }
+  .optical[data-lit] .optical-reflection { opacity: .57; }
+  .optical[data-lit] .optical-floor { opacity: .88; }
+  .optical-cover > .optical-vault[data-lit],
+  .optical-cover:has(:focus-visible) > .optical-vault { --close: .08; }
+  .optical-orbit [data-layer="rings"] {
+    transform-origin: 626px 600px;
+    rotate: calc((.31 - var(--close)) * 24deg + var(--light-x) * 5deg);
+    transition: transform .56s var(--settle), rotate .7s var(--settle);
+  }
+  .optical-orbit [data-layer="core"] { --depth: -.45; }
+  .optical-orbit[data-lit] [data-layer="core"] { --lift: -3px; }
+  :is(.optical-sUSD, .optical-xBASKET)[data-lit] .optical-piece { --lift: -18px; }
+  .optical-split[data-lit="upper"] [data-layer="sUSD"],
+  .risk:has(.rs-option[data-symbol="sUSD"]:is(:hover, :focus-within)) .optical-split [data-layer="sUSD"] { --lift: -18px; --gleam: .48; }
+  .optical-split[data-lit="lower"] [data-layer="xBASKET"],
+  .risk:has(.rs-option[data-symbol="xBASKET"]:is(:hover, :focus-within)) .optical-split [data-layer="xBASKET"] { --lift: 15px; --gleam: .48; }
+  .optical-shade { transition: opacity .28s; }
+  .risk:has(.rs-option[data-symbol="sUSD"]:is(:hover, :focus-within)) .optical-split [data-layer="xBASKET"],
+  .risk:has(.rs-option[data-symbol="xBASKET"]:is(:hover, :focus-within)) .optical-split [data-layer="sUSD"] { --shade: .28; }
+  .optical-piece .optical-shade { opacity: var(--shade, 0); }
+  .optical-callout { opacity: calc(1 - var(--shade, 0)); }
+
+  /* Connect position controls to the same piece of glass or metal on the desk. */
+  .spread:has(.vault-option:is(:hover, :focus-within)) .optical-vault { --close: .42; }
+  .pf-workspace:has([data-vault="omnichain-yield"] .pf-entry:is(:hover, :focus-visible)) .optical-orbit {
+    --close: -.1;
+    --light-x: .48;
+  }
+  .pf-workspace:has([data-vault="all-weather"] .pf-entry:is(:hover, :focus-visible)) .optical-vault:not(.optical-orbit) { --close: .42; }
+  :is(.spread, .pf-workspace):has(.vault-option[data-position="eUSD"]:is(:hover, :focus-within), [data-vault="all-weather"] .pf-entry[data-symbol="eUSD"]:is(:hover, :focus-visible)) [data-layer="eUSD"],
+  :is(.spread, .pf-workspace):has(.vault-option[data-position="weUSD"]:is(:hover, :focus-within), [data-vault="all-weather"] .pf-entry[data-symbol="weUSD"]:is(:hover, :focus-visible)) [data-layer="weUSD"],
+  :is(.spread, .pf-workspace):has(.vault-option[data-position="sUSD"]:is(:hover, :focus-within), [data-vault="all-weather"] .pf-entry[data-symbol="sUSD"]:is(:hover, :focus-visible)) [data-layer="sUSD"],
+  :is(.spread, .pf-workspace):has(.vault-option[data-position="xBASKET"]:is(:hover, :focus-within), [data-vault="all-weather"] .pf-entry[data-symbol="xBASKET"]:is(:hover, :focus-visible)) [data-layer="xBASKET"] {
+    --lift: -28px;
+    --light-x: .38;
+    --gleam: .78;
+  }
+  .optical-piece .optical-reflection { opacity: var(--gleam, 0); }
+  .rs-option .rs-seal, .pf-entry .token-art, .vault-option .token-art,
+  .proof-plate image, .position-seal .token-art { transition: transform .32s var(--move); }
+  .rs-option:is(:hover, :focus-within) .rs-seal,
+  .pf-entry:is(:hover, :focus-visible) .token-art,
+  .vault-option:is(:hover, :focus-within) .token-art,
+  .position-seal:hover .token-art,
+  .proof-plate:hover image { transform: translateY(-3px); }
+  .proof-plate g:nth-child(2) image { transition-delay: 30ms; }
+  .proof-plate g:nth-child(3) image { transition-delay: 60ms; }
+  .proof-plate g:nth-child(4) image { transition-delay: 90ms; }
+  .position-seal:is([data-token$="USD"], [data-token="xBASKET"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    mask: url(/tokens/velorum/eUSD.svg) center / contain no-repeat;
+    background: linear-gradient(112deg, transparent 41%, #c5e2ff45 48%, #fff9 50%, transparent 55%) 0% 50% / 260% 100%;
+    animation: seal-glint .56s var(--move);
+  }
+  .position-seal:hover::after {
+    transform: translateY(-3px);
+    background-position: 100% 50%;
+    transition: transform .32s var(--move), background-position .55s var(--move);
+  }
+  .rs-pulse { stroke-width: 3; stroke-dasharray: .17 1; }
+  .rs-figure.is-flow .rs-branch:not(.dim) .rs-pulse,
+  .risk-main:has(.rs-option[data-symbol="sUSD"]:is(:hover, :focus-within)) .rs-branch[data-symbol="sUSD"] .rs-pulse,
+  .risk-main:has(.rs-option[data-symbol="xBASKET"]:is(:hover, :focus-within)) .rs-branch[data-symbol="xBASKET"] .rs-pulse {
+    animation: trace-branch .46s ease-out;
+  }
+  @starting-style {
+    .optical-orbit [data-layer="rings"] { rotate: -9deg; }
+    .optical-vault .optical-piece, .optical-split .optical-piece, .optical-split .optical-callout {
+      transform: translateY(calc(var(--shift) * .95));
+    }
+    dialog .optical-piece { transform: translateY(23px); }
+    .rs-simulation .rs-seal { transform: translateY(6px); }
+    .optical .optical-floor { opacity: 0; }
+  }
+}
+@keyframes catch-light {
+  from { transform: translateX(-70%); }
+  32% { opacity: .47; }
+  to { transform: translateX(70%); }
+}
+@keyframes seal-glint {
+  from { background-position: 100% 50%; }
+  to { background-position: 0% 50%; }
+}
+@keyframes trace-branch {
+  from { stroke-dashoffset: .17; }
+  28%, 76% { opacity: 1; }
+  to { stroke-dashoffset: -1; }
+}

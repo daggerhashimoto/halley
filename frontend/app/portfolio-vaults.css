@@ -1,0 +1,58 @@
+/* Each vault keeps its own material and silhouette in the shared cover. */
+.optical-cover.pf-combined {
+  background: linear-gradient(113deg, var(--surface) 33%, #e0e7ff 68%, #c2eef0);
+}
+[data-theme="dark"] .optical-cover.pf-combined {
+  background: linear-gradient(113deg, var(--surface) 33%, #101a39 68%, #082d37);
+}
+.pf-combined.optical-cover > .optical-vault { mask-image: linear-gradient(90deg, transparent 43%, #0002 51%, #000 70%); }
+.pf-combined.optical-cover > .optical-vault > svg { width: 49%; left: 34%; transform: translateY(-46%); }
+.pf-combined.optical-cover > .optical-orbit > svg { width: 39%; left: 67%; transform: translateY(-46%); }
+.pf-combined.optical-cover > .optical-orbit { mask-image: linear-gradient(90deg, transparent 51%, #000 78%); }
+.pf-welcome.pf-combined > .optical-vault > svg { width: 51%; left: 38%; }
+.pf-welcome.pf-combined > .optical-orbit > svg { width: 38%; left: 68%; }
+.pf-explore { margin-top: 18px; width: min(100%, 410px); }
+.pf-explore > div {
+  display: flex;
+  gap: 0 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 3px;
+}
+.pf-explore > div > button { min-height: var(--target); margin: 0; }
+.pf-explore > div > button:first-child { font-size: clamp(15px, 4cqw, 19px); font-weight: 585; }
+.pf-explore > div > button:first-child:hover, .pf-explore > div > button:first-child svg { color: var(--accent); }
+.pf-explore .apy-button b { font-size: clamp(16px, 4cqw, 20px); }
+.pf-explore .apy-button { font-size: clamp(13px, 3.35cqw, 15px); }
+@media (max-width: 860px) {
+  .pf-welcome.pf-combined > .optical-vault {
+    height: var(--art-height);
+    mask-image: linear-gradient(#000 53%, #000c 74%, transparent 100%);
+  }
+  .pf-welcome.pf-combined > .optical-vault > svg { width: 87%; left: -14%; top: 40%; transform: translateY(-47%); }
+  .pf-welcome.pf-combined > .optical-orbit > svg { width: 75%; left: 36%; transform: translateY(-46%); }
+}
+@container (max-width: 590px) {
+  .pf-money.pf-combined > .optical-vault { bottom: 48px; }
+}
+@container (max-width: 390px) {
+  :is(.pf-money, .pf-cash-cover).pf-combined > .optical-vault {
+    mask-image: linear-gradient(90deg, transparent 50%, #0002 57%, #000 76%),
+                linear-gradient(0deg, #000 60%, transparent 96%);
+    mask-composite: intersect;
+  }
+  :is(.pf-money, .pf-cash-cover).pf-combined > .optical-orbit {
+    mask-image: linear-gradient(90deg, transparent 56%, #000 81%),
+                linear-gradient(0deg, #000 65%, #000a 88%, transparent 105%);
+  }
+}
+@container (max-width: 330px) {
+  .pf-explore > div > button:first-child { font-size: 14px; }
+  .pf-explore .apy-button { gap: 4px; font-size: 12px; }
+  .pf-explore .apy-button b { font-size: 15px; }
+}
+@container (max-width: 270px) {
+  .pf-explore > div > button:first-child svg { display: none; }
+}

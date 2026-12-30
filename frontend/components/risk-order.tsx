@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { coverage, type TradeContext, type TrancheMethod } from "@/lib/model";
+import { type TradeContext, type TrancheMethod } from "@/lib/model";
+import { tokenLabel } from "@/lib/vaults";
 import type { TrancheState, readRisk } from "@/lib/read";
 import { tradePause, depositImpact, positionAmount, type Position } from "@/lib/risk";
 import { assetsFor, dollarValue, formatUnits as fmt, quantity, inputUnits, parseUnits, SHARES, sharesFor, USD } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Coin, Icon, Primary } from "./ui";
 import { Pair } from "./instruments";
 import { AmountField, starterRequests, Submit } from "./trade";
@@ -18,20 +20,19 @@ function methodFor({ token, mint }: Choice): TrancheMethod {
 
 export function useRiskQuote(context: TradeContext, choice: Choice | undefined, input: string,
   pool?: TrancheState, ledger?: number, available?: bigint) {
+  const cfg = context.config;
   const [quote, setQuote] = useState<{ key: string; output?: bigint; error?: string; suggestion?: bigint }>();
   const [attempt, setAttempt] = useState(0);
   const amount = parseUnits(input, SHARES);
   const method = choice && methodFor(choice);
-  const paused = pool && choice && tradePause(pool, choice.token, choice.mint);
+  const paused = pool && choice && tradePause(pool, choice.token, choice.mint, cfg);
   const insufficient = !!amount && available !== undefined && amount > available;
-  // A vault and pool read can straddle a ledger close. Don't build a
-  // personalized deposit example from two different exchange rates.
   const changed = choice?.mint && pool && (context.vault.rate !== pool.current_weusd_rate ||
     assetsFor(pool.weusd_balance, context.vault) !== pool.total_nav_usd);
   const invalid = input && !amount ? "Enter a positive amount with up to 13 decimal places." :
     insufficient ? "This exceeds your balance." :
     changed ? "The basket price changed during the pool update. Refresh before depositing." : undefined;
-  const key = [context.wallet?.address, method, amount, ledger, available, attempt].join("/");
+  const key = [cfg.id, context.wallet?.address, method, amount, ledger, available, attempt].join("/");
   const currentPrice = !!pool && !paused && !invalid && !context.loadError;
   const ready = currentPrice && !context.busy;
   useEffect(() => {
@@ -40,14 +41,14 @@ export function useRiskQuote(context: TradeContext, choice: Choice | undefined, 
     const timer = setTimeout(async () => {
       try {
         const { quoteRisk } = await import("@/lib/read");
-        const result = await quoteRisk(method, amount);
+        const result = await quoteRisk(method, amount, cfg);
         if (current) setQuote({ key, ...result });
       } catch (err) {
         if (current) setQuote({ key, error: err instanceof Error ? err.message : "Quote unavailable." });
       }
     }, 250);
     return () => { current = false; clearTimeout(timer); };
-  }, [key, amount, method, ready]);
+  }, [key, amount, method, ready, cfg]);
   const result = currentPrice && quote?.key === key ? quote : undefined;
   return { amount, method, output: result?.output, paused, insufficient, error: invalid || result?.error,
     changed, suggestion: result?.suggestion, retryable: !!result?.error, retry: () => setAttempt(n => n + 1) };
@@ -59,6 +60,7 @@ type RiskState = Awaited<ReturnType<typeof readRisk>>;
 
 export function usePositionTrade(context: TradeContext, state: RiskState | undefined, choice: Choice | undefined,
   input: string, usdc: boolean, byShares: boolean, slippageBps: number, move: number) {
+  const cfg = context.config;
   const pool = state?.value;
   const account = state?.account;
   const mint = choice?.mint ?? true;
@@ -71,7 +73,7 @@ export function usePositionTrade(context: TradeContext, state: RiskState | undef
   const shares = pool && typed ? sharesFor(typed, { supply: pool.eff_senior_nav_usd, totalShares: pool.total_senior_shares },
     "redeem", account ? { eusd: account.senior, shares: account.shares } : undefined) : 0n;
   const normalized = nominal ? (shares && !nominalError ? inputUnits(shares, SHARES) : "") : input;
-  const paused = pool && choice && tradePause(pool, token, mint);
+  const paused = pool && choice && tradePause(pool, token, mint, cfg);
   const direct = useRiskQuote(context, choice, usdc ? "" : normalized, pool, state?.ledger, available);
   const position = { token, balance: mint ? undefined : available, pool, ledger: state?.ledger };
   const draft = { input: usdc && choice && pool && !paused && !direct.changed ? normalized : "", slippageBps, target: token };
@@ -80,12 +82,12 @@ export function usePositionTrade(context: TradeContext, state: RiskState | undef
   const amount = usdc ? purchase?.sharesOut : direct.amount;
   const output = usdc ? purchase?.targetOut : direct.output;
   const impact = pool && choice && mint && amount && output
-    ? depositImpact(pool, context.vault, token, amount, output, move) : undefined;
+    ? depositImpact(pool, context.vault, token, amount, output, move, cfg) : undefined;
   const other = token === "sUSD" ? "xBASKET" : "sUSD";
   const alternate = useRiskQuote(context, impact ? { token: other, mint: true } : undefined,
     impact && amount ? inputUnits(amount, SHARES) : "", pool, state?.ledger);
   const deposit = impact && pool && amount ? {
-    selected: token, impact, other: alternate.output ? depositImpact(pool, context.vault, other, amount, alternate.output, move) : undefined,
+    selected: token, impact, other: alternate.output ? depositImpact(pool, context.vault, other, amount, alternate.output, move, cfg) : undefined,
     otherError: alternate.paused || alternate.error, retry: alternate.paused ? context.refresh : alternate.retry,
     paid: purchase?.totalUsdcIn,
     budget: "$" + positionAmount(usdc && zap.parsed ? zap.parsed : impact.deposit, USD),
@@ -101,6 +103,8 @@ export function PositionForm({ context, choice, trade, input, setInput, usdc, by
   usdc: boolean; byShares: boolean; changeUnit: () => void; slippage: (bps: number) => void;
   prepare: () => void; retry: () => void; loading: boolean;
 }) {
+  const cfg = context.config;
+  const { sUSD } = cfg.tokens;
   const { token, mint } = choice;
   const { zap, position, draft, direct, impact, available } = trade;
   const pool = position.pool!;
@@ -110,9 +114,9 @@ export function PositionForm({ context, choice, trade, input, setInput, usdc, by
       setAmount={setInput} balance={byShares ? available : trade.seniorBalance}
       error={trade.nominalError || (usdc ? zap.localError : direct.error)} />
     <div className="rs-units">
-      <button type="button" className="link" onClick={changeUnit}>Redeem by {byShares ? "sUSD" : "shares"}</button>
+      <button type="button" className="link" onClick={changeUnit}>Redeem by {byShares ? sUSD : "shares"}</button>
       <details className="more"><summary>What are shares?</summary>
-        <p className="help">Shares track your portion of sUSD. Your balance can change while the number of shares stays the same.</p>
+        <p className="help">Shares track your portion of {sUSD}. Your balance can change while the number of shares stays the same.</p>
         {!!trade.shares && !trade.nominalError && <Pair label="Shares to redeem">{fmt(trade.shares, SHARES)}</Pair>}
       </details>
     </div>
@@ -135,10 +139,15 @@ function RiskOrder({ context, choice, quote, input, setInput, available, loading
   available?: bigint; loading: boolean; retry: () => void; pool: TrancheState;
   impact?: Impact; prepare: () => void; amountField?: ReactNode;
 }) {
+  const cfg = context.config;
+  const { eUSD, weUSD, sUSD } = cfg.tokens;
+  const t = (tok: string) => tokenLabel(cfg, tok);
   const { mint, token } = choice;
   const { amount, method, output, error, paused, suggestion } = quote;
   const unit = token === "sUSD" ? "sUSD shares" : "xBASKET";
   const receiving = mint ? unit : "weUSD";
+  const shownReceiving = t(receiving);
+  const shownToken = t(token);
   const value = amount ? mint ? assetsFor(amount, context.vault) :
     token === "sUSD" ? amount * pool.eff_senior_nav_usd / pool.total_senior_shares :
       amount * pool.junior_nav_usd / pool.total_junior_shares : undefined;
@@ -148,7 +157,7 @@ function RiskOrder({ context, choice, quote, input, setInput, available, loading
     e.preventDefault();
     if (!usable || !method || !amount || !output || context.busy) return;
     context.review({ method, amount, minimum: output, estimatedValue },
-      (mint ? "Mint " : "Redeem ") + token + " · " + quantity(amount, SHARES) + " " + (mint ? "weUSD" : unit), () => setInput(""));
+      (mint ? "Mint " : "Redeem ") + shownToken + " · " + quantity(amount, SHARES) + " " + (mint ? weUSD : t(unit)), () => setInput(""));
   }}>
     <fieldset disabled={context.busy}>
       {amountField ?? <AmountField presets label={mint ? "You deposit" : "You redeem"} unit={mint ? "weUSD" : unit}
@@ -160,28 +169,28 @@ function RiskOrder({ context, choice, quote, input, setInput, available, loading
           {estimatedValue !== undefined && <span className="quote-value">≈ {dollarValue(estimatedValue)}</span>}
         </div>
         <strong><Coin symbol={receiving} size={29} />
-          {mint && token === "sUSD" && impact ? "≈ " + positionAmount(impact.currentValue, USD) + " sUSD" :
-            <>{output ? "≈ " + quantity(output, SHARES) : amount && !error && !context.loadError ? "Checking…" : "—"} {receiving}</>}
+          {mint && token === "sUSD" && impact ? "≈ " + positionAmount(impact.currentValue, USD) + " " + sUSD :
+            <>{output ? "≈ " + quantity(output, SHARES) : amount && !error && !context.loadError ? "Checking…" : "—"} {shownReceiving}</>}
         </strong>
       </div>
       {output && <details className="more"><summary>Exact quote and minimum</summary>
-        <Pair label="Minimum return">{fmt(output, SHARES)} {receiving}</Pair>
+        <Pair label="Minimum return">{fmt(output, SHARES)} {shownReceiving}</Pair>
         <p className="help">The transaction stops if you would receive less than this.</p>
       </details>}
       {mint && <p className="help">{token === "sUSD" ?
-        "Each share represents part of the pool’s sUSD. Your share count stays fixed as your sUSD balance changes." :
-        "Your token count stays fixed. The price reflects the gains left after sUSD and absorbs losses first."}</p>}
-      {!mint && <p className="help">Keep the weUSD or unwrap it to get eUSD. Redeeming eUSD for the basket is a separate step.</p>}
+        `Each share represents part of the pool’s ${sUSD}. Your share count stays fixed as your ${sUSD} balance changes.` :
+        `Your token count stays fixed. The price reflects the gains left after ${sUSD} and absorbs losses first.`}</p>}
+      {!mint && <p className="help">Keep the {weUSD} or unwrap it to get {eUSD}. Redeeming {eUSD} for the basket is a separate step.</p>}
       <Submit context={context} enabled={usable}>
-        {mint ? "Review " + token + " mint" : "Review " + token + " redemption"}
+        {mint ? "Review " + shownToken + " mint" : "Review " + shownToken + " redemption"}
       </Submit>
       {quote.insufficient && mint && <button className="link more-link" type="button" onClick={prepare}>
-        Get more weUSD <Icon name="arrow" />
+        Get more {weUSD} <Icon name="arrow" />
       </button>}
       {quote.changed ? <button type="button" className="link more-link" disabled={loading} onClick={context.refresh}>
         Refresh prices
       </button> : suggestion ? <button type="button" className="link more-link" onClick={() => setInput(inputUnits(suggestion, SHARES))}>
-        Try {quantity(suggestion, SHARES)} {mint ? "weUSD" : unit} <Icon name="arrow" />
+        Try {quantity(suggestion, SHARES)} {mint ? weUSD : t(unit)} <Icon name="arrow" />
       </button> : quote.retryable && <button type="button" className="link more-link" disabled={loading}
         onClick={() => { quote.retry(); retry(); }}>Refresh quote</button>}
     </fieldset>
@@ -191,6 +200,8 @@ function RiskOrder({ context, choice, quote, input, setInput, available, loading
 export function Paused({ reason, pool, refresh, loading, choice, value }: {
   reason: string; pool: TrancheState; refresh: () => void; loading: boolean; choice: Choice; value?: bigint;
 }) {
+  const cfg = useVault();
+  const { sUSD } = cfg.tokens;
   const priceHold = pool.underlying_status !== 0;
   return <div className="paused-trade">
     {!choice.mint && value !== undefined && <Pair label="Current position value">{dollarValue(value)}</Pair>}
@@ -200,12 +211,12 @@ export function Paused({ reason, pool, refresh, loading, choice, value }: {
       {priceHold ? <p>{pool.underlying_status === 1 ? "One or more prices are stale." :
         "The vault needs a fresh price check."} You can check without signing.</p> : <>
         <Pair label="Pool value">{dollarValue(pool.total_nav_usd)}</Pair>
-        <Pair label="sUSD claim">{dollarValue(pool.senior_nav_usd)}</Pair>
+        <Pair label={`${sUSD} claim`}>{dollarValue(pool.senior_nav_usd)}</Pair>
         <Pair label="Coverage">{pool.cr_bps === 0xffffffff ? "Unbounded" : fmt(BigInt(pool.cr_bps), 2) + "%"}</Pair>
       </>}
     </div>
     {!priceHold && <details className="more"><summary>How coverage works</summary>
-      <p className="help">Coverage compares the pool’s value with the amount owed to sUSD. At the {coverage}% minimum, each $1 claimed by sUSD has ${(coverage / 100).toFixed(2)} of backing. The pool also accounts for unpaid gains before allowing a trade.</p>
+      <p className="help">Coverage compares the pool’s value with the amount owed to {sUSD}. At the {cfg.coverage}% minimum, each $1 claimed by {sUSD} has ${(cfg.coverage / 100).toFixed(2)} of backing. The pool also accounts for unpaid gains before allowing a trade.</p>
     </details>}
     {priceHold ? <a className="secondary large check-sync" href="#simulator/shared">
       Check price sync <Icon name="arrow" />

@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Token, Coin as Medal, TokenArt } from "@/velorum/marks";
-import { NoiseBackground } from "@/velorum/components/ui/stock";
-import { GlowingEffect } from "@/velorum/components/ui/atelier";
 import { explorer, type SymbolName, type Protocol } from "@/lib/model";
 import { shortId } from "@/lib/units";
 
 const paths = {
+  receipt: "M5 21V3l3.5 2L12 3l3.5 2L19 3v18l-3.5-2-3.5 2-3.5-2L5 21ZM9 9h6m-6 5h4",
+  minimize: "M3 14h7v7m4-18v7h7M3 21l7-7m4-4 7-7",
   edit: "M14 7l3 3M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 5Z",
   wallet: "M19 8V5a1 1 0 0 0-1.2-1L5 6.3A2.4 2.4 0 0 0 3 8.7V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H5.5M21 12h-4a2 2 0 0 0 0 4h4M17.5 14h.1",
   history: "M3.5 11a8.7 8.7 0 1 1 2.1 7M3.5 5.7v5.4h5.3M12 7.5V12l3 2",
@@ -42,34 +42,28 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof paths;
   return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC"; size?: number }) {
-  if (symbol === "sUSD" || symbol === "sUSD shares" || symbol === "xBASKET") {
-    const token = symbol === "sUSD shares" ? "sUSD" : symbol;
+export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC" | string; size?: number }) {
+  if (symbol === "sUSD" || symbol === "sUSD shares" || symbol === "syUSD" || symbol === "syUSD shares" || symbol === "xBASKET" || symbol === "xYIELD") {
+    const token = symbol === "xBASKET" || symbol === "xYIELD" ? "xBASKET" : "sUSD";
     return <span className="tranche-coin" data-token={token}
       style={{ width: size, height: size }} aria-hidden="true">
       <TokenArt symbol={token} />
     </span>;
   }
-  if (symbol === "eUSD" || symbol === "Shares" || symbol === "weUSD") {
-    return <Medal wrapped={symbol === "weUSD"} size={size} />;
+  if (symbol === "eUSD" || symbol === "hyUSD" || symbol === "Shares" || symbol === "weUSD" || symbol === "hYIELD") {
+    return <Medal wrapped={symbol === "weUSD" || symbol === "hYIELD"} size={size} />;
   }
   return <Token symbol={symbol} size={size} />;
 }
 
 export function Ticket({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
   return <section className={className ? "ticket " + className : "ticket"} aria-label={title}>
-    <NoiseBackground />
-    <GlowingEffect />
     {children}
   </section>;
 }
 
 export function Primary({ children, type = "button", ...props }: ComponentPropsWithoutRef<"button">) {
   return <button {...props} type={type} className="primary large">
-    <svg aria-hidden="true" className="moving-border" width="100%" height="100%">
-      <rect x=".75" y=".75" width="100%" height="100%" pathLength="100" rx="13" ry="13"
-        fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="8 92" />
-    </svg>
     {children}
   </button>;
 }
@@ -80,8 +74,8 @@ export function Status({ value }: { value: Protocol["status"] }) {
   </span>;
 }
 
-export function Panel({ title, children, close, back }: {
-  title: string; children: ReactNode; close: () => void; back?: { label: string; go: () => void };
+export function Panel({ title, children, close, back, illustration }: {
+  title: ReactNode; children: ReactNode; close: () => void; back?: { label: string; go: () => void }; illustration?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -97,6 +91,7 @@ export function Panel({ title, children, close, back }: {
   return <dialog ref={dialog} aria-labelledby={heading}
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target === dialog.current) close(); }}>
+    {illustration}
     <div className="panel">
       <div className="section-title"><h2 id={heading} className={back ? "sr-only" : undefined}>{title}</h2>
         {back && <button className="link panel-back" aria-label={"Back to " + back.label.toLowerCase()} onClick={back.go}>

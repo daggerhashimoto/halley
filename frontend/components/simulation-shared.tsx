@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { assets, symbols, type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import { type Protocol, type Receipt, type TradeContext } from "@/lib/model";
+import type { VaultConfig } from "@/lib/vaults";
 import type { PriceRule, Reading, SyncResult } from "@/lib/read";
-import { confirmationDelay, syncExplanation } from "@/lib/simulation";
+import { confirmationDelay, syncExplanationFor } from "@/lib/simulation";
 import { DOLLAR, dollarValue, formatUnits as fmt, money, price, utc } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Pair } from "./instruments";
 import { priceSource } from "./reserve";
 import { Coin, ExplorerLink, Icon, Primary, Ticket } from "./ui";
@@ -15,30 +17,30 @@ type MarketRead<T> = { key: string; snapshot: Protocol; value: T };
 
 // A feed can fail while the vault still returns a valid sync preview, or vice versa.
 // Tie both results to the refresh that requested them, including manual retries.
-function useMarket(vault: Protocol, hash?: string) {
+function useMarket(vault: Protocol, cfg: VaultConfig, hash?: string) {
   const [attempt, setAttempt] = useState(0);
   const [feeds, setFeeds] = useState<MarketRead<Reading[]>>();
   const [rules, setRules] = useState<MarketRead<PriceRule[] | null>>();
   const [sync, setSync] = useState<MarketRead<SyncResult | null>>();
   // Hold compatible values on screen during background refreshes. Manual
   // retries, new transactions and a changed reserve invalidate them immediately.
-  const key = [hash, attempt, vault.status, vault.supply, vault.totalShares, ...vault.accepted.prices,
+  const key = [cfg.id, hash, attempt, vault.status, vault.supply, vault.totalShares, ...vault.accepted.prices,
     ...vault.accepted.obs_ts, vault.pending?.tripped_at, ...(vault.pending?.prices ?? []),
     ...(vault.pending?.obs_ts ?? [])].join("/");
   useEffect(() => {
     let current = true;
     const lib = import("@/lib/read");
-    lib.then(m => m.readPriceRules()).catch(() => null).then(value => {
+    lib.then(m => m.readPriceRules(cfg)).catch(() => null).then(value => {
       if (current) setRules({ key, snapshot: vault, value });
     });
-    lib.then(m => m.readMarket()).catch(() => symbols.map(() => null)).then(value => {
+    lib.then(m => m.readMarket(cfg)).catch(() => cfg.symbols.map(() => null)).then(value => {
       if (current) setFeeds({ key, snapshot: vault, value });
     });
-    lib.then(m => m.previewSync()).catch(() => null).then(value => {
+    lib.then(m => m.previewSync(cfg)).catch(() => null).then(value => {
       if (current) setSync({ key, snapshot: vault, value });
     });
     return () => { current = false; };
-  }, [vault, key]);
+  }, [cfg, vault, key]);
   return {
     readings: feeds?.key === key ? feeds.value : undefined,
     rules: rules?.key === key ? rules.value : undefined,
@@ -59,6 +61,7 @@ function Forecast({ preview, retry, stale, refresh, updating, recovering }: {
   preview?: SyncResult | null; retry: () => void; stale: boolean; refresh: () => void; updating: boolean;
   recovering: boolean;
 }) {
+  const cfg = useVault();
   const change = preview?.rebase && preview.rebase.after - preview.rebase.before;
   return <section className="sync-forecast">
     <h1>{recovering ? "Can prices go live?" : "What would a sync do?"}</h1>
@@ -71,8 +74,8 @@ function Forecast({ preview, retry, stale, refresh, updating, recovering }: {
           <i className="dot" />{(recovering ? recoveryVerdict : verdict)[preview.outcome]}
         </span>
         <p>{recovering && preview.outcome === "Tripped" ?
-          "The vault would keep its current prices. Risk split deposits and xBASKET withdrawals would stay on hold." :
-          change === undefined ? syncExplanation[preview.outcome] : <>
+          `The vault would keep its current prices. Risk split deposits and ${cfg.tokens.xBASKET} withdrawals would stay on hold.` :
+          change === undefined ? syncExplanationFor(cfg)[preview.outcome] : <>
           {preview.outcome === "Partial" && "Some prices are stale. "}
           The reserve would {change === 0n ? "stay the same" :
             <>{change > 0n ? "rise" : "fall"} by <strong className={change > 0n ? "gain" : "loss"}>
@@ -89,13 +92,14 @@ function Forecast({ preview, retry, stale, refresh, updating, recovering }: {
 function OraclePrices({ vault, readings, retry, details }: {
   vault: Protocol; readings?: Reading[]; retry: () => void; details: () => void;
 }) {
+  const cfg = useVault();
   return <section className="oracle-prices">
     <h2>Vault and oracle prices</h2>
     <table className="market-table" aria-label="Accepted vault prices and latest oracle readings">
       <thead><tr><th>Asset</th><th>Source</th><th>Vault price</th><th>Latest oracle</th></tr></thead>
       <tbody>{vault.basket.map((row, i) => {
-        const asset = symbols[i];
-        const source = priceSource(vault, asset);
+        const asset = cfg.symbols[i];
+        const source = priceSource(vault, asset, cfg);
         const quote = readings?.[i];
         const tag = <span className="feed-source">{source}</span>;
         return <tr key={asset}>
@@ -115,10 +119,10 @@ function OraclePrices({ vault, readings, retry, details }: {
       <details className="more oracle-rules">
         <summary>How prices are checked</summary>
         <p>The vault uses its last accepted prices until someone syncs it with the oracle. If a price is stale, the vault can keep the previous reading. A large move may need a second sync after 15 minutes.</p>
-        <p>Each Testnet price starts from a RedStone snapshot. Shared changes affect one token at a time. CETES already includes the peso exchange rate. Reset restores all four starting prices.</p>
-        <dl>{symbols.map((s, i) => {
+        <p>{cfg.oracleHelp}</p>
+        <dl>{cfg.symbols.map((s, i) => {
           const sample = readings?.[i];
-          return <div key={s}><dt>{s} · {assets[s].source}</dt>
+          return <div key={s}><dt>{s} · {cfg.assets[s].source}</dt>
             <dd>Vault · {utc(vault.basket[i].price_obs_ts)}</dd>
             <dd>Oracle · {sample ? "$" + fmt(sample.price, 14) + " · " + utc(sample.timestamp) : sample === null ? "Unavailable" : "Checking…"}</dd>
           </div>;
@@ -145,8 +149,9 @@ function HoldTime({ trippedAt }: { trippedAt: bigint }) {
 }
 
 export function SharedSimulator({ context, details, last, mode }: Props) {
-  const { vault, wallet, busy, balances, loadError, review, connect } = context;
-  const market = useMarket(vault, last?.hash);
+  const { config: cfg, vault, wallet, busy, balances, loadError, review, connect } = context;
+  const { eUSD, weUSD } = cfg.tokens;
+  const market = useMarket(vault, cfg, last?.hash);
   const { preview } = market;
   const recovering = vault.status !== "Live";
   const rebase = preview?.rebase;
@@ -202,7 +207,7 @@ export function SharedSimulator({ context, details, last, mode }: Props) {
           </li>
           <li><i aria-hidden="true">2</i>
             <div><strong>Sync the vault</strong>
-              <span>Checks the current feed and can change everyone’s eUSD balance and the value of weUSD.</span>
+              <span>Checks the current feed and can change everyone’s {eUSD} balance and the value of {weUSD}.</span>
             </div>
           </li>
         </ol>}

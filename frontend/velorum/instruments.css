@@ -136,7 +136,7 @@
     0 0 0 2px #fffffa;
   display: grid;
   place-items: center;
-  color: #ffdfa5;
+  color: var(--ink);
   pointer-events: none;
 }
 .engraving:has(:focus-visible) .needle {
@@ -221,7 +221,7 @@
 }
 .tranches span + span,
 .key.second {
-  background: var(--brass);
+  background: var(--accent);
 }
 .key {
   display: inline-flex;
@@ -337,7 +337,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: #ffdf9e;
+  color: var(--ink);
   z-index: -1;
 }
 .receipt-stars i {

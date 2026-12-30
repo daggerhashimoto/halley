@@ -1,100 +1,6 @@
 import { useId, memo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { ShootingStars } from './shooting-stars.jsx';
-import { Watermark, Starfield } from './stock.jsx';
-import { Coin, Star, palette } from '../../marks.jsx';
-
-import { Flare, StarDust } from './sky.jsx';
-
-// These guides share the 1774 by 887 coordinate space of the photographic plate.
-const tracks = [
-  'M194 718 C258 879 851 736 1300 456 C1698 208 1657 32 1300 91',
-  'M1523 226 C1035 -68 294 164 297 490 C299 826 1388 754 1518 384',
-  'M221 484 C345 687 783 816 1402 607 C1738 493 1622 335 1531 254',
-];
-const points = [
-  [413, 196, 2.35],
-  [588, 137, 1.48],
-  [355, 405, 1.16],
-  [673, 274, 1.35],
-  [863, 121, 1.16],
-  [273, 565, 2.15],
-  [421, 622, 1.66],
-  [653, 634, 1.35],
-  [544, 734, 1.63],
-  [1111, 732, 2.14],
-  [1302, 538, 1.05],
-  [1361, 361, 1.37],
-  [1199, 205, 2.04],
-  [1059, 511, 0.88],
-  [1160, 381, 0.96],
-  [530, 499, 0.84],
-  [1398, 157, 1.12],
-  [967, 687, 0.92],
-  [1178, 621, 1.52],
-  [1020, 292, 0.96],
-  [919, 204, 0.73],
-  [1300, 708, 1.28],
-  [1422, 499, 2.45],
-  [773, 757, 0.73],
-];
-export const Atlas = memo(function Atlas() {
-  return (
-    <div className="atlas" aria-hidden="true">
-      <div className="landscape" />
-      <svg className="sundial" viewBox="0 0 1774 887" fill="none">
-        <StarDust />
-        <g className="sky-ring" strokeWidth="1.6" stroke="#f9d898">
-          <circle cx="887" cy="418" r="384" strokeDasharray="2 13.08" opacity=".57" />
-          <circle cx="887" cy="418" r="367" strokeWidth="1" opacity=".48" />
-          {Array.from({ length: 80 }, (_, i) => (
-            <path
-              key={i}
-              d={'M887 32v' + (i % 10 === 0 ? 26 : i % 5 === 0 ? 15 : 6)}
-              transform={'rotate(' + i * 4.5 + ' 887 418)'}
-              opacity={i % 5 === 0 ? 0.92 : 0.55}
-            />
-          ))}
-        </g>
-        {tracks.map((d, i) => (
-          <g key={i}>
-            <path
-              d={d}
-              stroke={i === 1 ? '#a4c2ff' : '#ffce85'}
-              strokeWidth="1.7"
-              opacity={i === 1 ? 0.33 : 0.6}
-              strokeDasharray={i === 2 ? '3 10' : undefined}
-            />
-            <path
-              className="orbit-streak"
-              style={{ animationDelay: -i * 2.6 + 's' }}
-              d={d}
-              pathLength="100"
-              stroke="#fff2ba"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeDasharray="3 97"
-            />
-          </g>
-        ))}
-        <g transform="translate(887 418)">
-          <g className="north-light">
-            <circle r="114" fill="url(#topaz-glow)" opacity=".82" />
-            <path
-              d="M0-264C1.5-18 4-5 13-4L315 0 13 4C4 5 1.5 18 0 264C-1.5 18 -4 5 -13 4L-315 0 -13-4C-4-5 -1.5-18 0-264Z"
-              fill="#fff4d6"
-            />
-            <circle r="9" fill="#fff" />
-          </g>
-        </g>
-        {points.map(([x, y, size], i) => (
-          <Flare x={x} y={y} size={size} index={i + 1} key={i} cold={i % 3 === 1} />
-        ))}
-      </svg>
-      <ShootingStars starColor="#fff6db" trailColor="#7baeff" starWidth={58} starHeight={1.1} />
-    </div>
-  );
-});
+import { Coin, palette } from '../../marks.jsx';
 
 // Aceternity Background Beams re-routed to follow the actual basket on mint and redeem.
 const rowCenter = (i) => (i + 0.5) * 220 / palette.length;
@@ -196,13 +102,6 @@ export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse
         )}
       </svg>
       <div className="output-token">
-        <Watermark />
-        <Starfield />
-        <span className="circles">
-          <Star size={12} />
-          <Star size={8} />
-          <Star size={7} />
-        </span>
         <Coin shared size="var(--token-size)" />
       </div>
     </div>

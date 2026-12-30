@@ -1,9 +1,22 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Icon, Logo, Star } from './marks.jsx';
+import { toggleTheme } from '@/lib/theme';
+import { Icon, Logo } from './marks.jsx';
 import { Magnetic, HoverEffect, AnimatedTooltip } from './components/ui/atelier.jsx';
 
-export const screens = { Overview: 'Vault', Portfolio: 'Portfolio', Risk: 'Risk split', Simulator: 'Simulator', Proofs: 'Proofs' };
+export const screens = { Overview: 'Vaults', Portfolio: 'Portfolio', Risk: 'Risk split', Simulator: 'Simulator', Proofs: 'Proofs' };
+
+function ThemeSwitch() {
+  const label = <><span className="show-sun">Switch to light mode</span><span className="show-moon">Switch to dark mode</span></>;
+  return <AnimatedTooltip label={label} className="appearance">
+    <button type="button" className="round theme-switch" onClick={toggleTheme}>
+      <Icon name="sun" size={20} className="show-sun" />
+      <Icon name="moon" size={20} className="show-moon" />
+      <span className="sr-only">{label}</span>
+    </button>
+  </AnimatedTooltip>;
+}
+
 export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
   const [hover, setHover] = useState(null);
   const reduce = useReducedMotion();
@@ -35,9 +48,7 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
                   layoutId={reduce ? undefined : 'nav-line'}
                   transition={{ type: 'spring', bounce: 0.18, duration: 0.44 }}
                   className="nav-line"
-                >
-                  <Star size={12} />
-                </motion.span>
+                />
               )}
             </button>
           ))}
@@ -47,6 +58,7 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
             <Icon name="Stellar" size={17} stroke={1.72} />
             Testnet
           </span>
+          <ThemeSwitch />
           <AnimatedTooltip label="Activity">
             <Magnetic
               data-do="activity"
@@ -65,9 +77,6 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
             data-do="wallet"
             onClick={() => open('wallet')}
           >
-            <span className="avatar">
-              <Star size={14} />
-            </span>
             <span>{walletLabel}</span>
             <Icon name="chevron" size={14} />
           </button>
@@ -86,19 +95,6 @@ export function Footer({ ledger, refresh, disabled, refreshing, stale }) {
         <span className="foot-dot" />
         Testnet
       </span>
-      <div className="meridian" aria-hidden="true">
-        <i />
-        <Star size={6} />
-        <i />
-        <Star size={10} />
-        <i />
-        <Star size={18} />
-        <i />
-        <Star size={10} />
-        <i />
-        <Star size={6} />
-        <i />
-      </div>
       <button title="Refresh on-chain state" disabled={disabled} onClick={refresh}>
         <Icon name="reset" size={15} className={refreshing ? 'spinning' : ''} />
         <span className="sr-only">Refresh on-chain state · </span>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { symbols, zapper, zapTargets, type TradeContext, type ZapTarget } from "@/lib/model";
+import { zapTargets, type TradeContext, type ZapTarget } from "@/lib/model";
+import { tokenLabel, type VaultConfig } from "@/lib/vaults";
 import type { ZapInQuote, ZapOutQuote } from "@/lib/zapper";
 import { positionAmount } from "@/lib/risk";
 import type { TrancheState } from "@/lib/read";
@@ -18,13 +19,13 @@ export type ZapDraft = {
   slippageBps: number;
 };
 
-function poolVenue(sym: string) {
-  const entry = zapper?.pools?.[sym as keyof typeof zapper.pools];
+function poolVenue(cfg: VaultConfig, sym: string) {
+  const entry = cfg.zapper?.pools?.[sym];
   if (!entry) return "Direct pool";
   return entry.venue === "Aquarius" ? "Aquarius" : "Sushi V3";
 }
 
-function targetUnitLabel(target: ZapTarget) {
+function targetUnit(target: ZapTarget) {
   return target === "sUSD" ? "sUSD shares" : target;
 }
 
@@ -48,7 +49,7 @@ export function ZapForm(props: ZapProps) {
 }
 
 export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapProps, "context" | "mint" | "draft" | "position">) {
-  const { wallet, balances, vault } = context;
+  const { config: cfg, wallet, balances, vault } = context;
   const [retry, setRetry] = useState(0);
   const [quoteIn, setQuoteIn] = useState<{ key: string; quote?: ZapInQuote; error?: string }>();
   const [quoteOut, setQuoteOut] = useState<{ key: string; quote?: ZapOutQuote; error?: string }>();
@@ -58,7 +59,6 @@ export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapPr
     eUSD: balances?.eusd, weUSD: balances?.wrapped,
     sUSD: risk.state?.account?.shares, xBASKET: risk.state?.account?.junior,
   } : undefined;
-  // Prefer a position the wallet owns until the user chooses a token or enters an amount.
   const owned = zapTargets.find(token => (holdings?.[token] ?? 0n) > 0n);
   const target = position?.token ?? draft.target ?? owned ?? "eUSD";
   const needsRisk = target === "sUSD" || target === "xBASKET";
@@ -69,7 +69,6 @@ export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapPr
   const emptyUsdc = isIn && !!wallet && balances?.usdc === 0n && !vault.mintPaused;
   const emptyWallet = !position && holdings && zapTargets.every(token => holdings[token] === 0n);
 
-  // On Zap Out for eUSD, convert friendly 7-dec eUSD input into exact eUSD shares.
   const outAmountIn = !isIn && parsed && parsed > 0n
     ? (target === "eUSD" ? sharesFor(parsed, vault, "redeem", balances) : parsed)
     : 0n;
@@ -87,28 +86,27 @@ export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapPr
             : isIn && needsRisk && vault.status !== "Live"
               ? "Minting a risk position requires a live vault valuation."
               : !isIn && target === "eUSD" && parsed > 0n && outAmountIn === 0n
-                ? "Amount is too small to redeem eUSD shares."
+                ? `Amount is too small to redeem ${cfg.tokens.eUSD} shares.`
                 : undefined;
 
-  const poolKey = [wallet?.address, position?.ledger, vault.totalShares, ...vault.basket.map(r => r.pool_balance)].join("/");
+  const poolKey = [cfg.id, wallet?.address, position?.ledger, vault.totalShares, ...vault.basket.map(r => r.pool_balance)].join("/");
   const inKey = [target, parsed, draft.slippageBps, vault.rate, poolKey, retry].join("|");
   const outKey = [target, outAmountIn, draft.slippageBps, poolKey, retry].join("|");
 
-  // Debounced live quote against on-chain BasketZapper views.
   useEffect(() => {
     if (!isIn || !parsed || parsed <= 0n || localError) return;
     let ignore = false;
     const timer = setTimeout(async () => {
       try {
         const { quoteZapInForUsdc } = await import("@/lib/zapper");
-        const quote = await quoteZapInForUsdc(target, parsed, vault.rate, draft.slippageBps);
+        const quote = await quoteZapInForUsdc(target, parsed, vault.rate, draft.slippageBps, cfg);
         if (!ignore) setQuoteIn({ key: inKey, quote });
       } catch (err) {
         if (!ignore) setQuoteIn({ key: inKey, error: err instanceof Error ? err.message : "Couldn’t load the mint quote." });
       }
     }, 300);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [isIn, parsed, localError, target, vault.rate, draft.slippageBps, inKey]);
+  }, [isIn, parsed, localError, target, vault.rate, draft.slippageBps, inKey, cfg]);
 
   useEffect(() => {
     if (isIn || outAmountIn <= 0n || localError) return;
@@ -116,14 +114,14 @@ export function useZapQuote({ context, mint: isIn, draft, position }: Pick<ZapPr
     const timer = setTimeout(async () => {
       try {
         const { quoteZapOut } = await import("@/lib/zapper");
-        const quote = await quoteZapOut(target, outAmountIn, draft.slippageBps);
+        const quote = await quoteZapOut(target, outAmountIn, draft.slippageBps, cfg);
         if (!ignore) setQuoteOut({ key: outKey, quote });
       } catch (err) {
         if (!ignore) setQuoteOut({ key: outKey, error: err instanceof Error ? err.message : "Couldn’t load the redemption quote." });
       }
     }, 300);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [isIn, outAmountIn, localError, target, draft.slippageBps, outKey]);
+  }, [isIn, outAmountIn, localError, target, draft.slippageBps, outKey, cfg]);
 
   const activeIn = !localError && isIn && quoteIn?.key === inKey ? quoteIn : undefined;
   const activeOut = !localError && !isIn && quoteOut?.key === outKey ? quoteOut : undefined;
@@ -140,12 +138,13 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
   amountField, seniorEstimate, disabled }: ZapProps & {
   quote: ReturnType<typeof useZapQuote>; amountField?: ReactNode; seniorEstimate?: bigint | null; disabled?: boolean;
 }) {
-  const { wallet, balances, vault, review } = context;
+  const { config: cfg, wallet, balances, vault, review } = context;
+  const { eUSD, sUSD, xBASKET } = cfg.tokens;
+  const t = (tok: string) => tokenLabel(cfg, tok);
   const slippageGroupId = useId();
   const { target, parsed, available, inputDecimals, outAmountIn, activeIn, activeOut, holdings, emptyUsdc,
     emptyWallet, waitingForBalance, risk, localError, quoteError, checking, retry } = quote;
-  const receiveUnit = isIn ? seniorEstimate !== undefined ? "sUSD" : targetUnitLabel(target) : "USDC";
-  // Format headline receive readout.
+  const receiveUnit = isIn ? seniorEstimate !== undefined ? sUSD : t(targetUnit(target)) : "USDC";
   const receiveDisplay = isIn && activeIn?.quote
     ? (target === "eUSD"
         ? quantity(assetsFor(activeIn.quote.sharesOut, vault), USD)
@@ -167,8 +166,8 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
       const q = activeIn?.quote;
       if (!q) return;
       const outLabel = target === "eUSD"
-        ? quantity(assetsFor(q.sharesOut, vault), USD) + " eUSD"
-        : quantity(q.targetOut, SHARES) + " " + targetUnitLabel(target);
+        ? quantity(assetsFor(q.sharesOut, vault), USD) + " " + eUSD
+        : quantity(q.targetOut, SHARES) + " " + t(targetUnit(target));
       review(
         {
           method: "zap_in",
@@ -201,7 +200,7 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
           quotedUsdcPerLeg: q.usdcPerLeg,
           slippageBps: q.slippageBps,
         },
-        "Redeem " + quantity(parsed!, inputDecimals) + " " + targetUnitLabel(target) + " for USDC",
+        "Redeem " + quantity(parsed!, inputDecimals) + " " + t(targetUnit(target)) + " for USDC",
         () => setDraft({ ...draft, input: "" }),
       );
     }
@@ -214,12 +213,12 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
     <fieldset disabled={context.busy}>
       {!isIn && picker}
       {holdings && risk.failed && <p className="help" role="status">
-        Couldn’t load your sUSD and xBASKET balances. <button type="button" className="link" onClick={risk.retry}>Retry</button>
+        Couldn’t load your {sUSD} and {xBASKET} balances. <button type="button" className="link" onClick={risk.retry}>Retry</button>
       </p>}
       {amountField ?? <AmountField
         presets={!!position}
         label={isIn ? "Pay up to" : "You redeem"}
-        unit={isIn ? "USDC" : targetUnitLabel(target)}
+        unit={isIn ? "USDC" : targetUnit(target)}
         unitControl={payWith}
         amount={draft.input}
         setAmount={input => setDraft({ ...draft, target, input })}
@@ -238,11 +237,11 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
       </div>
 
       {!amountField && seniorEstimate === undefined && !!seniorShares && seniorValue !== undefined && <p className="help pf-share-value" aria-live="polite">
-        {quantity(seniorShares, SHARES)} shares ≈ {quantity(seniorValue)} sUSD at today’s rate
+        {quantity(seniorShares, SHARES)} shares ≈ {quantity(seniorValue)} {sUSD} at today’s rate
       </p>}
       {isIn && target === "sUSD" && seniorEstimate != null && !!seniorShares &&
-        <details className="more rs-share-help"><summary>How sUSD shares work</summary>
-          <p className="help">You receive about {positionAmount(seniorShares, SHARES)} shares. They track your portion of sUSD. Your balance can change while your share count stays the same.</p>
+        <details className="more rs-share-help"><summary>How {sUSD} shares work</summary>
+          <p className="help">You receive about {positionAmount(seniorShares, SHARES)} shares. They track your portion of {sUSD}. Your balance can change while your share count stays the same.</p>
         </details>}
       <details className="more zap-details">
         <summary>Route and slippage ({(draft.slippageBps / 100).toFixed(draft.slippageBps % 100 === 0 ? 0 : 1)}%)</summary>
@@ -266,13 +265,13 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
         </div>
         {perLegUsdc && (
           <div className="zap-route">
-            {symbols.map((sym, i) => (
+            {cfg.symbols.map((sym, i) => (
               <Pair
                 key={sym}
                 label={
                   <span className="token-name">
                     <Coin symbol={sym} size={20} />
-                    {sym} <small>· {poolVenue(sym)}</small>
+                    {sym} <small>· {poolVenue(cfg, sym)}</small>
                   </span>
                 }
               >
@@ -298,7 +297,7 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
         )}
         <p className="help">
           {isIn
-            ? "Your USDC buys the basket tokens and mints " + target + " in one transaction. Any unused USDC returns to your wallet."
+            ? `Your USDC buys the basket tokens and mints ${t(target)} in one transaction. Any unused USDC returns to your wallet.`
             : "The vault redeems your position and swaps the basket tokens for USDC in one transaction."}
         </p>
       </details>
@@ -311,7 +310,7 @@ export function ZapFields({ context, mint: isIn, draft, setDraft, payWith, fauce
 
       {emptyUsdc ? (
         <>
-          <p className="help">{position ? "Request USDC to mint " + target + "." :
+          <p className="help">{position ? `Request USDC to mint ${t(target)}.` :
             "Request USDC to get started, or choose Basket to deposit the four tokens you hold."}</p>
           <Primary disabled={!!context.loadError} onClick={faucet}><Icon name="faucet" />Request 1,000 USDC</Primary>
         </>

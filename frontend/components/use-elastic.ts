@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activeWalletKey, contracts, epochs, outcomes, symbols, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
+import { activeWalletKey, epochs, outcomes, WalletCanceled, type Action, type Balances, type Protocol, type Receipt, type Wallet } from "@/lib/model";
+import { defaultVault, vaults, type VaultConfig, type VaultId } from "@/lib/vaults";
 import { riskMintToken } from "@/lib/risk";
+import type { PortfolioAccounts, RiskBalances } from "@/lib/portfolio";
+
+export type RiskPools = Partial<Record<VaultId, RiskBalances | null>>;
 
 function errorText(error: unknown) {
   if (error instanceof Error && error.message.length < 240) return error.message;
   return "Testnet didn’t respond. Refresh and try again.";
 }
 
-function historyKey(address: string) {
-  return "elastic.testnet.receipts." + contracts.elasticVault + "." + address;
+function historyKey(address: string, cfg: VaultConfig) {
+  return "elastic.testnet.receipts." + cfg.contracts.elasticVault + "." + address;
 }
 
 function rawAmount(value: unknown) {
   return typeof value === "string" && /^\d{1,39}$/.test(value);
 }
 
-function savedActivity(address: string): Receipt[] {
+function savedActivity(address: string, cfg: VaultConfig): Receipt[] {
   try {
-    const list = JSON.parse(localStorage.getItem(historyKey(address)) ?? "[]");
+    const list = JSON.parse(localStorage.getItem(historyKey(address, cfg)) ?? "[]");
     if (!Array.isArray(list)) return [];
     return list.filter(r => r && typeof r.label === "string" && typeof r.method === "string" &&
       ["Submitting", "Pending", "Confirmed", "Unresolved", "Failed"].includes(r.phase) &&
@@ -27,7 +31,7 @@ function savedActivity(address: string): Receipt[] {
       (r.error === undefined || typeof r.error === "string") &&
       (r.ledger === undefined || Number.isSafeInteger(r.ledger)) &&
       (r.recipient === undefined || typeof r.recipient === "string") &&
-      (r.token === undefined || [...symbols, "eUSD", "weUSD", "sUSD", "xBASKET", "USDC"].includes(r.token)) &&
+      (r.token === undefined || [...cfg.symbols, "eUSD", "weUSD", "sUSD", "xBASKET", "USDC"].includes(r.token)) &&
       (r.zap === undefined || (r.zap && typeof r.zap === "object" && (r.zap.kind === "in" || r.zap.kind === "out") &&
         rawAmount(r.zap.usdc) && (r.zap.refunded === undefined || rawAmount(r.zap.refunded)) &&
         (r.zap.targetOut === undefined || rawAmount(r.zap.targetOut)) &&
@@ -40,20 +44,25 @@ function savedActivity(address: string): Receipt[] {
       (r.mintedShares === undefined || rawAmount(r.mintedShares)) &&
       (r.unwrapped === undefined || rawAmount(r.unwrapped)) &&
       (r.claimsCreated === undefined || (Array.isArray(r.claimsCreated) &&
-        r.claimsCreated.every((s: unknown) => symbols.some(symbol => symbol === s)))) &&
-      (r.returned === undefined || (Array.isArray(r.returned) && [1, symbols.length].includes(r.returned.length) &&
+        r.claimsCreated.every((s: unknown) => cfg.symbols.some(symbol => symbol === s)))) &&
+      (r.returned === undefined || (Array.isArray(r.returned) && [1, cfg.symbols.length].includes(r.returned.length) &&
         r.returned.every(rawAmount)))).slice(0, 30);
   } catch {
     return [];
   }
 }
 
-export function useElastic(initial: Protocol | null) {
-  const [vault, setVault] = useState(initial);
+export function useElastic(initial: Protocol | null, cfg: VaultConfig = defaultVault, view = "Overview") {
+  const cache = useRef<Map<VaultId, Protocol>>(
+    new Map(initial ? [[initial.vaultId ?? defaultVault.id, initial]] : []),
+  );
+  const [singleVault, setVault] = useState<Protocol | null>(() => cache.current.get(cfg.id) ?? null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [balances, setBalances] = useState<Balances | null>(null);
+  const [singleBalances, setBalances] = useState<Balances | null>(null);
+  const [book, setBook] = useState<{ address: string; accounts: PortfolioAccounts }>();
+  const [pools, setPools] = useState<{ address?: string; values: RiskPools }>();
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [singleError, setLoadError] = useState("");
   const [connection, setConnection] = useState("");
   const [connectNotice, setConnectNotice] = useState<{ text: string; canceled: boolean }>();
   const [unfunded, setUnfunded] = useState<string>();
@@ -61,20 +70,82 @@ export function useElastic(initial: Protocol | null) {
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [activity, setActivity] = useState<Receipt[]>([]);
+  const [activityKey, setActivityKey] = useState("");
   const lock = useRef(false);
   const request = useRef(0);
   const connecting = useRef(false);
+  const prevVaultId = useRef<VaultId>(cfg.id);
+  const browsing = view === "Vaults";
+  const comparing = view === "RiskDirectory";
+  // Selecting a different row in Portfolio must not start a second wallet read
+  // or leave the trade editor paired with the preceding vault's balances.
+  const scope = comparing || (view === "Portfolio" && wallet) ? null : cfg;
+  const accounts = !scope && !comparing && wallet && book?.address === wallet.address ? book.accounts : undefined;
+  const riskPools = comparing && pools?.address === wallet?.address ? pools?.values : undefined;
+  const account = accounts?.[cfg.id];
+  const vault = account?.vault ?? singleVault;
+  const balances = scope ? singleBalances : account?.vault ? account.balances : null;
+  const loadError = scope ? singleError : accounts && !balances ? "Couldn’t read " + cfg.name + " balances." : "";
+
+  // When switching between live vaults, swap immediately to any cached snapshot
+  // and clear stale balances/receipts from the previous vault.
+  useEffect(() => {
+    if (prevVaultId.current === cfg.id) return;
+    prevVaultId.current = cfg.id;
+    setVault(cache.current.get(cfg.id) ?? null);
+    setBalances(null);
+    setLoadError("");
+    setReceipt(null);
+  }, [cfg.id]);
+
+  // A detail page can open before its next refresh completes. Seed its controls
+  // with the same pair of vault and wallet snapshots used for the selected row.
+  useEffect(() => {
+    if (!account) return;
+    if (account.vault) setVault(account.vault);
+    setBalances(account.vault ? account.balances : null);
+    setLoadError(loadError);
+  }, [account, loadError]);
 
   const refresh = useCallback(async () => {
     const generation = ++request.current;
     setRefreshing(true);
     try {
-      const { readBalances, readProtocol } = await import("@/lib/read");
+      const { readBalances, readProtocol, readPortfolio, readRisk } = await import("@/lib/read");
+      if (comparing) {
+        // The two public pool reads also return positions when connected. Render
+        // each as it arrives so one slow pool never locks the other vault.
+        const address = wallet?.address;
+        await Promise.all(vaults.map(async config => {
+          const result = await readRisk(address, config).catch(() => null);
+          if (request.current !== generation) return;
+          setPools(previous => ({
+            address,
+            values: { ...(previous?.address === address ? previous?.values : {}), [config.id]: result },
+          }));
+        }));
+        return;
+      }
+      if (!scope) {
+        if (!wallet) return;
+        const accounts = await readPortfolio(wallet.address);
+        if (request.current !== generation) return;
+        for (const { id } of vaults) {
+          const snapshot = accounts[id]?.vault;
+          if (snapshot) cache.current.set(id, snapshot);
+        }
+        setBook({ address: wallet.address, accounts });
+        return;
+      }
       const [protocol, account] = await Promise.allSettled([
-        readProtocol(), wallet ? readBalances(wallet.address) : Promise.resolve(null),
+        readProtocol(true, scope),
+        wallet ? readBalances(wallet.address, scope) : Promise.resolve(null),
       ]);
       if (request.current !== generation) return;
-      if (protocol.status === "fulfilled") setVault(protocol.value);
+      if (protocol.status === "fulfilled") {
+        cache.current.set(scope.id, protocol.value);
+        setVault(protocol.value);
+      }
       setBalances(protocol.status === "fulfilled" && account.status === "fulfilled" ? account.value : null);
       if (protocol.status === "rejected") {
         setLoadError("Can’t refresh the vault. Any visible prices are from the previous update.");
@@ -83,13 +154,19 @@ export function useElastic(initial: Protocol | null) {
       } else setLoadError("");
     } catch {
       if (request.current === generation) {
+        if (comparing) setPools({ address: wallet?.address, values: Object.fromEntries(vaults.map(v => [v.id, null])) });
+        else if (!scope && wallet) setBook({ address: wallet.address, accounts: {} });
         setBalances(null);
         setLoadError("Couldn’t load Testnet data. Check your connection.");
       }
     } finally {
       if (request.current === generation) setRefreshing(false);
     }
-  }, [wallet]);
+  }, [wallet, scope, comparing]);
+
+  // A receipt may settle after navigation. Refresh the view that is now open.
+  const latestRefresh = useRef(refresh);
+  useEffect(() => { latestRefresh.current = refresh; }, [refresh]);
 
   useEffect(() => {
     // The server already supplied the public snapshot. Defer the Stellar
@@ -107,7 +184,15 @@ export function useElastic(initial: Protocol | null) {
   }, []);
 
   useEffect(() => {
-    if (!initial || wallet || session) void refresh();
+    if (scope || comparing) setBook(undefined);
+    if (!comparing) setPools(undefined);
+    // The directory only needs public totals. Keep connected wallets up to date.
+    if (browsing && !wallet) {
+      setRefreshing(false);
+      return;
+    }
+    const hasInitial = scope?.id === (initial?.vaultId ?? defaultVault.id) && !!initial;
+    if (!hasInitial || wallet || session) void refresh();
     const tick = () => {
       if (!document.hidden && !lock.current) void refresh();
     };
@@ -118,22 +203,21 @@ export function useElastic(initial: Protocol | null) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [wallet, refresh, initial, session]);
+  }, [wallet, refresh, initial, session, scope, browsing, comparing]);
 
   useEffect(() => {
-    if (!wallet) { setActivity([]); return; }
-    const records = savedActivity(wallet.address);
+    if (!wallet) { setActivity([]); setActivityKey(""); return; }
+    const records = savedActivity(wallet.address, cfg);
+    setActivityKey(historyKey(wallet.address, cfg));
     setActivity(records);
     const waiting = records.filter(r => ["Submitting", "Pending", "Unresolved"].includes(r.phase));
     if (!waiting.length) return;
-    // A reload can interrupt confirmation after a signature was already sent.
-    // Bring back the latest receipt so the user can check it before retrying.
     const latest = waiting[0];
     setReceipt({ ...latest, phase: "Pending", error: undefined });
     let active = true;
     const api = import("@/lib/transactions");
     for (const item of waiting) {
-      void api.then(({ checkReceipt }) => checkReceipt(item.hash!, item.method, wallet.address))
+      void api.then(({ checkReceipt }) => checkReceipt(item.hash!, item.method, wallet.address, cfg))
         .catch(() => null).then(result => {
           if (!active) return;
           const merge = (r: Receipt): Receipt => {
@@ -142,18 +226,19 @@ export function useElastic(initial: Protocol | null) {
           };
           setActivity(list => list.map(merge));
           setReceipt(current => current && merge(current));
-          if (result?.phase === "Confirmed") void refresh();
+          if (result?.phase === "Confirmed") void latestRefresh.current();
         });
     }
     return () => { active = false; };
-  }, [wallet, refresh]);
+  }, [wallet, cfg]);
 
   useEffect(() => {
-    if (!wallet || !activity.length) return;
-    try { localStorage.setItem(historyKey(wallet.address), JSON.stringify(activity)); } catch {
+    // The previous vault's records are still in state on the first render after a switch.
+    if (!wallet || !activity.length || activityKey !== historyKey(wallet.address, cfg)) return;
+    try { localStorage.setItem(activityKey, JSON.stringify(activity)); } catch {
       // Keep the in-memory receipt if browser storage is unavailable.
     }
-  }, [activity, wallet]);
+  }, [activity, activityKey, wallet, cfg]);
 
   function clearConnectError() {
     setConnectNotice(undefined);
@@ -225,11 +310,11 @@ export function useElastic(initial: Protocol | null) {
       const position = riskMintToken(action);
       // An optional balance read must never make a confirmed mint look failed.
       const snapshot = () => position ? import("@/lib/read")
-        .then(api => api.readPositionBalance(wallet.address, position)).catch(() => undefined) : undefined;
+        .then(api => api.readPositionBalance(wallet.address, position, cfg)).catch(() => undefined) : undefined;
       const before = snapshot();
-      const result = await execute(wallet, action, update);
+      const result = await execute(wallet, action, update, cfg);
       update(result);
-      const refreshed = refresh();
+      const refreshed = latestRefresh.current();
       if (position && result.phase === "Confirmed" && result.ledger) {
         const [previous, current] = await Promise.all([before, snapshot()]);
         const patch = {
@@ -244,7 +329,7 @@ export function useElastic(initial: Protocol | null) {
       return record.phase === "Confirmed";
     } catch (err) {
       update({ phase: err instanceof WalletCanceled && !record.hash ? "Canceled" : "Failed", error: errorText(err) });
-      void refresh();
+      void latestRefresh.current();
       return false;
     } finally {
       setBusy(false);
@@ -258,20 +343,24 @@ export function useElastic(initial: Protocol | null) {
     setBusy(true);
     try {
       const result = await import("@/lib/transactions").then(api =>
-        api.checkReceipt(item.hash!, item.method, wallet?.address)).catch(() => null);
+        api.checkReceipt(item.hash!, item.method, wallet?.address, cfg)).catch(() => null);
       const updated: Receipt = { ...item, ...(result || { phase: "Unresolved", error: "Confirmation is not available yet." }) };
       setReceipt(current => current?.hash === updated.hash ? updated : current);
       setActivity(list => list.map(r => r.hash === item.hash ? updated : r));
-      if (result) await refresh();
+      if (result) await latestRefresh.current();
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
 
+  const activeVaultData = vault && (!vault.vaultId || vault.vaultId === cfg.id) ? vault : null;
+
   return {
-    vault, balances, wallet, session, refresh, refreshing, loadError, connect, disconnect, connection,
-    connectNotice, unfunded, clearConnectError, submit, busy, receipt, activity, recheck,
+    vault: activeVaultData, balances: activeVaultData ? balances : null, accounts, riskPools,
+    wallet, session, refresh, refreshing, loadError, connect, disconnect, connection,
+    connectNotice, unfunded, clearConnectError, submit, busy, receipt, recheck,
+    activity: wallet && activityKey === historyKey(wallet.address, cfg) ? activity : [],
     dismiss: () => setReceipt(null),
   };
 }

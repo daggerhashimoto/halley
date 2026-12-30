@@ -1,15 +1,14 @@
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk/base";
 import { Api, assembleTransaction, inspectDiagnosticEvents } from "@stellar/stellar-sdk/rpc";
-import { contracts, riskSplit, zapper, epochs, outcomes, symbols, type Action, type Receipt, type Wallet } from "./model.ts";
+import { epochs, outcomes, type Action, type Receipt, type Wallet } from "./model.ts";
+import { defaultVault, type VaultConfig } from "./vaults.ts";
 import { address, integer, invocation, oracleAsset, rpc, simulationError } from "./rpc.ts";
 import { previewEpoch, simulatedRebase } from "./read.ts";
 import { sign } from "./wallet.ts";
 import { targetScVal } from "./zapper.ts";
 
-const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = contracts;
-
-function limits(amounts: bigint[]) {
-  if (amounts.length !== symbols.length) throw new Error("Request a new basket quote.");
+function limits(amounts: bigint[], cfg: VaultConfig) {
+  if (amounts.length !== cfg.symbols.length) throw new Error("Request a new basket quote.");
   return xdr.ScVal.scvVec(amounts.map(integer));
 }
 
@@ -18,17 +17,26 @@ function positiveU32(n: number) {
   return nativeToScVal(n, { type: "u32" });
 }
 
-export function validRecipient(to: string, allowMuxed = true) {
+export function validRecipient(to: string, allowMuxed = true, cfg: VaultConfig = defaultVault) {
   try {
     const { type } = Address.fromString(to);
     return (type === "account" || type === "contract" || (allowMuxed && type === "muxedAccount")) &&
-      to !== riskSplit.trancheVault && to !== vault && to !== weUsd && to !== zapper?.contract;
+      to !== cfg.riskSplit.trancheVault &&
+      to !== cfg.contracts.elasticVault &&
+      to !== cfg.contracts.weUsd &&
+      to !== cfg.zapper?.contract;
   } catch {
     return false;
   }
 }
 
-export function contractCall(user: string, action: Action): { id: string; method?: string; args: xdr.ScVal[] } {
+export function contractCall(
+  user: string,
+  action: Action,
+  cfg: VaultConfig = defaultVault,
+): { id: string; method?: string; args: xdr.ScVal[] } {
+  const { elasticVault: vault, weUsd, stressOracle, basketFaucet, tokens } = cfg.contracts;
+  const { riskSplit, zapper, symbols } = cfg;
   const owner = address(user);
   switch (action.method) {
     case "faucet_usdc":
@@ -44,7 +52,7 @@ export function contractCall(user: string, action: Action): { id: string; method
           targetScVal(action.target),
           integer(action.sharesOut),
           integer(action.maxUsdcIn),
-          limits(action.maxUsdcPerLeg),
+          limits(action.maxUsdcPerLeg, cfg),
           integer(action.minTargetOut),
           nativeToScVal(action.deadline, { type: "u64" }),
         ],
@@ -58,7 +66,7 @@ export function contractCall(user: string, action: Action): { id: string; method
           targetScVal(action.source),
           integer(action.amountIn),
           integer(action.minUsdcOut),
-          limits(action.minUsdcPerLeg),
+          limits(action.minUsdcPerLeg, cfg),
           nativeToScVal(action.deadline, { type: "u64" }),
         ],
       };
@@ -73,31 +81,33 @@ export function contractCall(user: string, action: Action): { id: string; method
       return { id: riskSplit.trancheVault, args: [owner, integer(action.amount), ...recipient, integer(action.minimum)] };
     }
     case "mint_basket_pack":
+      if (!basketFaucet) throw new Error("Starter basket faucet is unavailable on this vault. Use USDC instead.");
       if (action.multiplier > 1000) throw new Error("The faucet allows up to 1,000 packs.");
       return { id: basketFaucet, args: [owner, positiveU32(action.multiplier)] };
     case "mint_shares":
-      return { id: vault, args: [owner, integer(action.amount), limits(action.limits)] };
+      return { id: vault, args: [owner, integer(action.amount), limits(action.limits, cfg)] };
     case "redeem_amount":
     case "redeem_shares":
-      return { id: vault, args: [owner, integer(action.amount), owner, limits(action.limits)] };
+      return { id: vault, args: [owner, integer(action.amount), owner, limits(action.limits, cfg)] };
     case "redeem_all":
-      return { id: vault, args: [owner, owner, limits(action.limits)] };
+      return { id: vault, args: [owner, owner, limits(action.limits, cfg)] };
     case "claim":
-      if (!validRecipient(action.to, false)) throw new Error("Choose a valid Stellar account or contract.");
+      if (!validRecipient(action.to, false, cfg)) throw new Error("Choose a valid Stellar account or contract.");
       return { id: vault, args: [owner, address(tokens[action.asset]), address(action.to)] };
     case "wrap_shares":
     case "wrap_amount":
     case "unwrap":
       return { id: weUsd, args: [owner, integer(action.amount)] };
     case "transfer":
-      if (!validRecipient(action.to)) throw new Error("Check the recipient’s Stellar address.");
+      if (!validRecipient(action.to, true, cfg)) throw new Error("Check the recipient’s Stellar address.");
       return { id: action.token === "eUSD" ? vault : weUsd,
         args: [owner, address(action.to), integer(action.amount)] };
     case "move_asset":
-      if (!symbols.includes(action.asset) || !Number.isInteger(action.bps) || !action.bps || Math.abs(action.bps) > 9900) {
+      if (!symbols.includes(action.asset) || !cfg.assets[action.asset]?.mutableShock ||
+          !Number.isInteger(action.bps) || !action.bps || Math.abs(action.bps) > 9900) {
         throw new Error("Choose a basket token and a price move between 0.01% and 99%.");
       }
-      return { id: stressOracle, args: [owner, oracleAsset(action.asset), nativeToScVal(action.bps, { type: "i32" })] };
+      return { id: stressOracle, args: [owner, oracleAsset(action.asset, cfg), nativeToScVal(action.bps, { type: "i32" })] };
     case "demo_reset":
       return { id: stressOracle, args: [owner] };
     case "sync_rebase":
@@ -107,8 +117,14 @@ export function contractCall(user: string, action: Action): { id: string; method
 
 // The faucet returns void. A redemption returns the amounts owed, including
 // any failed transfers. Only the events in THIS transaction tell the two apart.
-export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents>[0],
-  method: Action["method"], owner: string): Partial<Receipt> {
+export function receiptDetails(
+  result: Parameters<typeof inspectDiagnosticEvents>[0],
+  method: Action["method"],
+  owner: string,
+  cfg: VaultConfig = defaultVault,
+): Partial<Receipt> {
+  const { elasticVault: vault, weUsd, tokens } = cfg.contracts;
+  const { riskSplit, zapper, symbols } = cfg;
   const events = inspectDiagnosticEvents(result).filter(e => e.type === "contract" && e.inSuccessfulContractCall);
   function credit(contract: string) {
     const amount = events.find(e => e.contractId === contract && e.topics[0] === "mint" && e.topics[1] === owner)?.data;
@@ -153,7 +169,12 @@ export function receiptDetails(result: Parameters<typeof inspectDiagnosticEvents
   return {};
 }
 
-export async function checkReceipt(hash: string, method: Action["method"], owner?: string): Promise<Partial<Receipt> | null> {
+export async function checkReceipt(
+  hash: string,
+  method: Action["method"],
+  owner?: string,
+  cfg: VaultConfig = defaultVault,
+): Promise<Partial<Receipt> | null> {
   const result = await rpc.getTransaction(hash);
   if (result.status === Api.GetTransactionStatus.NOT_FOUND) return null;
   if (result.status === Api.GetTransactionStatus.FAILED) {
@@ -187,7 +208,7 @@ export async function checkReceipt(hash: string, method: Action["method"], owner
           perLeg: Array.isArray(r.usdc_per_leg) ? r.usdc_per_leg.map(String) : [],
         };
       } else if (typeof raw === "bigint") returned = [raw.toString()];
-      else if (Array.isArray(raw) && raw.length === symbols.length && raw.every(n => typeof n === "bigint")) {
+      else if (Array.isArray(raw) && raw.length === cfg.symbols.length && raw.every(n => typeof n === "bigint")) {
         returned = raw.map(String);
       }
     } catch {
@@ -197,19 +218,24 @@ export async function checkReceipt(hash: string, method: Action["method"], owner
   const confirmed = { phase: "Confirmed", outcome, ledger: result.ledger, returned, zap, error: undefined } as const;
   if (!owner) return confirmed;
   try {
-    return { ...confirmed, ...receiptDetails(result, method, owner) };
+    return { ...confirmed, ...receiptDetails(result, method, owner, cfg) };
   } catch {
     // A missing or undecodable event must never turn a success into a retry.
     return confirmed;
   }
 }
 
-export async function execute(wallet: Wallet, action: Action, progress: (patch: Partial<Receipt>) => void) {
-  const { id, method: fn, args } = contractCall(wallet.address, action);
+export async function execute(
+  wallet: Wallet,
+  action: Action,
+  progress: (patch: Partial<Receipt>) => void,
+  cfg: VaultConfig = defaultVault,
+) {
+  const { id, method: fn, args } = contractCall(wallet.address, action, cfg);
   const source = await rpc.getAccount(wallet.address);
-  const tx = invocation(source, id, fn ?? action.method, args);
+  const tx = invocation(source, id, fn ?? action.method, args, cfg);
   const sim = await rpc.simulateTransaction(tx);
-  if (Api.isSimulationError(sim)) throw simulationError(id, sim.error, sim);
+  if (Api.isSimulationError(sim)) throw simulationError(id, sim.error, sim, cfg);
   if (Api.isSimulationRestore(sim)) throw new Error("The contract has archived data. Restore it before retrying.");
   if ("minimum" in action && (!sim.result || scValToNative(sim.result.retval) !== action.minimum)) {
     throw new Error("The pool quote changed. Review the new amount before signing.");
@@ -224,12 +250,12 @@ export async function execute(wallet: Wallet, action: Action, progress: (patch: 
       throw new Error("The sync outcome changed. Review the new preview before signing.");
     }
     if (action.method === "sync_epoch") {
-      const current = await previewEpoch();
+      const current = await previewEpoch(cfg);
       if (current.senior_nav_usd !== action.claim || epochs[current.outcome] !== action.preview) {
         throw new Error("The senior claim or epoch changed. Review the new preview before signing.");
       }
     } else if (action.rebase) {
-      const current = simulatedRebase(sim, action.preview);
+      const current = simulatedRebase(sim, action.preview, cfg);
       if (!current || current.before !== action.rebase.before || current.after !== action.rebase.after ||
           current.shares !== action.rebase.shares) {
         throw new Error("The projected reserve changed. Review the latest sync before signing.");
@@ -252,7 +278,7 @@ export async function execute(wallet: Wallet, action: Action, progress: (patch: 
   const deadline = Date.now() + 70_000;
   do {
     await new Promise(resolve => setTimeout(resolve, 1650));
-    const receipt = await checkReceipt(hash, action.method, wallet.address).catch(() => null);
+    const receipt = await checkReceipt(hash, action.method, wallet.address, cfg).catch(() => null);
     if (receipt) return receipt;
   } while (Date.now() < deadline);
   return { phase: "Unresolved", error: "Still waiting for Testnet. Check this hash before retrying." } as const;

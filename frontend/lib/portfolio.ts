@@ -1,5 +1,6 @@
 import type { Balances, Protocol, ZapTarget } from "./model.ts";
 import type { readRisk } from "./read.ts";
+import { vaults, type VaultId } from "./vaults.ts";
 import { assetsFor, dollarValue, DOLLAR, formatUnits, ONE_SHARE, quantity, SHARES, USD } from "./units.ts";
 
 export type RiskBalances = Awaited<ReturnType<typeof readRisk>>;
@@ -52,6 +53,32 @@ export function consistent(vault: Protocol, balances: Balances, { account, value
     assetsFor(balances.wrapped, vault) === balances.underlying &&
     assetsFor(pool.weusd_balance, vault) === pool.total_nav_usd &&
     account.shares * pool.eff_senior_nav_usd / pool.total_senior_shares === account.senior;
+}
+
+export type PortfolioAccount = {
+  vault: Protocol | null;
+  balances: Balances | null;
+  risk: RiskBalances | null;
+};
+export type PortfolioAccounts = Partial<Record<VaultId, PortfolioAccount>>;
+
+// Only position values belong in this number. A wallet can use the very same
+// USDC and collateral in several vaults and those assets are still uninvested.
+export function combinedPortfolio(accounts: PortfolioAccounts, address: string) {
+  const groups = vaults.map(config => {
+    const entry = accounts[config.id];
+    const vault = entry?.vault?.vaultId === config.id ? entry.vault : null;
+    const balances = vault && entry?.balances?.address === address ? entry.balances : null;
+    const risk = balances && entry?.risk?.account ? entry.risk : null;
+    const rows = vault && balances ? holdings(vault, balances, risk ?? undefined) : [];
+    const mismatch = !!(vault && balances && risk && !consistent(vault, balances, risk));
+    const total = risk && !mismatch ? rows.reduce((sum, row) => sum + row.value, 0n) : undefined;
+    return { config, vault, balances, risk, rows, mismatch, total };
+  });
+  const positions = groups.flatMap(group => group.rows);
+  const total = groups.every(group => group.total !== undefined)
+    ? positions.reduce((sum, row) => sum + row.value, 0n) : undefined;
+  return { groups, positions, total };
 }
 
 export function displayBalance(value: bigint, decimals = USD) {

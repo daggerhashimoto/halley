@@ -1,8 +1,9 @@
 import { assets, type Receipt, type SymbolName } from "./model.ts";
+import { defaultVault, tokenLabel, type VaultConfig } from "./vaults.ts";
 import { formatUnits, quantity, SHARES, USD } from "./units.ts";
 
 type RecordLabel = { token?: Receipt["token"]; title: string; subtitle?: string };
-export function inputLabel(item: Receipt, exact = false) {
+export function inputLabel(item: Receipt, exact = false, cfg: VaultConfig = defaultVault) {
   if (!item.input) return;
   const fmt = exact ? formatUnits : quantity;
   const { method, token } = item;
@@ -14,31 +15,34 @@ export function inputLabel(item: Receipt, exact = false) {
   if (!unit) return;
   const nominal = method === "wrap_amount" || method === "redeem_amount";
   const shares = !nominal && (unit === "eUSD" || unit === "sUSD");
-  return fmt(BigInt(item.input), nominal ? USD : SHARES) + " " + unit + (shares ? " shares" : "");
+  return fmt(BigInt(item.input), nominal ? USD : SHARES) + " " + tokenLabel(cfg, unit) + (shares ? " shares" : "");
 }
 
 // Receipts from earlier versions may lack an input or a nominal transfer event.
 // Never turn the original review's estimated output into a confirmed quantity.
-export function recordLabel(item: Receipt): RecordLabel {
+export function recordLabel(item: Receipt, cfg: VaultConfig = defaultVault): RecordLabel {
   const { method, token, zap, returned, nominal, minted, unwrapped } = item;
+  const t = (role: string) => tokenLabel(cfg, role);
   const secondary = item.claimsCreated?.length ? "Tokens set aside at redemption" : undefined;
   const fallback = { title: item.label, token, subtitle: secondary };
   if (item.phase !== "Confirmed") return fallback;
-  const input = inputLabel(item);
+  const input = inputLabel(item, false, cfg);
   const output = returned?.length === 1 ? quantity(BigInt(returned[0]), SHARES) : undefined;
   if (method === "faucet_usdc") return {
     token: "USDC", title: "Received " + (item.input ? quantity(BigInt(item.input)) : "1,000") + " USDC",
     subtitle: "Stellar Testnet faucet",
   };
-  if (method === "mint_basket_pack") return { title: "Received basket tokens", subtitle: "All-Weather basket" };
+  if (method === "mint_basket_pack") return { title: "Received basket tokens", subtitle: cfg.name + " basket" };
   if (method === "zap_in" && token) {
-    if (!zap) return { token, title: "Minted " + token, subtitle: "Paid with USDC" };
+    const label = t(token);
+    if (!zap) return { token, title: "Minted " + label, subtitle: "Paid with USDC" };
     const amount = token === "eUSD" || token === "sUSD" ?
       nominal && quantity(BigInt(nominal)) : zap.targetOut && quantity(BigInt(zap.targetOut), SHARES);
-    return { token, title: "Minted " + (amount ? amount + " " : "") + token, subtitle: "Spent " + quantity(BigInt(zap.usdc)) + " USDC" };
+    return { token, title: "Minted " + (amount ? amount + " " : "") + label, subtitle: "Spent " + quantity(BigInt(zap.usdc)) + " USDC" };
   }
   if (method === "zap_out") {
-    const source = nominal && (token === "eUSD" || token === "sUSD") ? quantity(BigInt(nominal)) + " " + token : input || token;
+    const label = token ? t(token) : undefined;
+    const source = nominal && (token === "eUSD" || token === "sUSD") ? quantity(BigInt(nominal)) + " " + label : input || label;
     if (!zap) return { token: "USDC", title: "Redeemed " + (source ?? "position"), subtitle: "Received USDC" };
     return { token: "USDC", title: "Received " + quantity(BigInt(zap.usdc)) + " USDC",
       subtitle: source ? "Redeemed " + source : "Redeemed position" };
@@ -46,21 +50,21 @@ export function recordLabel(item: Receipt): RecordLabel {
   if (method === "mint_shares" || method === "mint_senior" || method === "mint_junior") {
     const unit = method === "mint_shares" ? "eUSD" : method === "mint_senior" ? "sUSD" : "xBASKET";
     const amount = unit === "xBASKET" ? output : minted && quantity(BigInt(minted));
-    return { token: unit, title: "Minted " + (amount ? amount + " " : "") + unit, subtitle:
-      unit === "eUSD" ? "Used basket tokens" : input ? "Used " + input : "Used weUSD" };
+    return { token: unit, title: "Minted " + (amount ? amount + " " : "") + t(unit), subtitle:
+      unit === "eUSD" ? "Used basket tokens" : input ? "Used " + input : "Used " + t("weUSD") };
   }
   if (method === "redeem_all" || method === "redeem_amount" || method === "redeem_shares") {
-    const amount = nominal ? quantity(BigInt(nominal)) + " eUSD" : input;
-    return { token: item.claimsCreated?.[0] || "eUSD", title: "Redeemed " + (amount || "eUSD"),
-      subtitle: secondary || (item.claimsCreated ? "Received basket tokens" : "All-Weather basket") };
+    const amount = nominal ? quantity(BigInt(nominal)) + " " + t("eUSD") : input;
+    return { token: item.claimsCreated?.[0] || "eUSD", title: "Redeemed " + (amount || t("eUSD")),
+      subtitle: secondary || (item.claimsCreated ? "Received basket tokens" : cfg.name + " basket") };
   }
   if (method === "redeem_senior" || method === "redeem_junior") {
-    return { token: "weUSD", title: "Redeemed " + (input || (method === "redeem_senior" ? "sUSD" : "xBASKET")),
-      subtitle: output ? "Received " + output + " weUSD" : undefined };
+    return { token: "weUSD", title: "Redeemed " + (input || t(method === "redeem_senior" ? "sUSD" : "xBASKET")),
+      subtitle: output ? "Received " + output + " " + t("weUSD") : undefined };
   }
   if (method === "wrap_amount" || method === "wrap_shares" || method === "unwrap") {
     const unwrap = method === "unwrap";
-    const received = unwrap ? unwrapped && quantity(BigInt(unwrapped)) + " eUSD" : output && output + " weUSD";
+    const received = unwrap ? unwrapped && quantity(BigInt(unwrapped)) + " " + t("eUSD") : output && output + " " + t("weUSD");
     return { token: unwrap ? "eUSD" : "weUSD", title: input ? (unwrap ? "Unwrapped " : "Wrapped ") + input : item.label,
       subtitle: received ? "Received " + received : undefined };
   }

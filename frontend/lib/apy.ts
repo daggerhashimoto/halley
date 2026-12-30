@@ -1,4 +1,5 @@
 import { coverage, reference, seniorShare, settlementCoverage, type ZapTarget } from "./model.ts";
+import { defaultVault, type VaultConfig } from "./vaults.ts";
 import report from "../verification/all-weather-apy.json" with { type: "json" };
 
 // Keep the launch study separate from wallet performance and mutable Testnet prices.
@@ -13,19 +14,24 @@ export function matchesStudy(assets: typeof reference.assets) {
 
 export const hasEstimates = matchesStudy(reference.assets);
 
-const returns: Record<ZapTarget, number> = {
-  eUSD: report.mc.basket_mean,
-  weUSD: report.mc.basket_mean,
-  sUSD: report.mc.susd_mean,
-  xBASKET: report.mc.j_med,
-};
-
-export function estimatedApy(token: ZapTarget) {
-  return returns[token].toFixed(2) + "%";
+export function hasEstimatesFor(cfg: VaultConfig = defaultVault) {
+  return cfg.id === "all-weather" ? hasEstimates : !!cfg.estimate;
 }
 
-export function afterOneYear(token: ZapTarget) {
-  return (1000 + 10 * returns[token]).toLocaleString("en-US", {
+function returnValue(token: ZapTarget, cfg: VaultConfig = defaultVault): number {
+  const est = cfg.estimate;
+  if (!est) return 0;
+  if (token === "eUSD" || token === "weUSD") return est.basketMean;
+  if (token === "sUSD") return est.seniorMean;
+  return est.juniorMed;
+}
+
+export function estimatedApy(token: ZapTarget, cfg: VaultConfig = defaultVault) {
+  return returnValue(token, cfg).toFixed(2) + "%";
+}
+
+export function afterOneYear(token: ZapTarget, cfg: VaultConfig = defaultVault) {
+  return (1000 + 10 * returnValue(token, cfg)).toLocaleString("en-US", {
     style: "currency", currency: "USD",
   });
 }

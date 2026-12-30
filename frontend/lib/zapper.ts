@@ -1,6 +1,7 @@
 import { nativeToScVal } from "@stellar/stellar-sdk/base";
-import { symbols, zapper, type ZapTarget } from "./model.ts";
-import { integer, value } from "./rpc.ts";
+import type { ZapTarget } from "./model.ts";
+import { defaultVault, type VaultConfig } from "./vaults.ts";
+import { integer, valueFor } from "./rpc.ts";
 import { ONE_SHARE } from "./units.ts";
 
 export const targetCodes: Record<ZapTarget, number> = {
@@ -52,10 +53,15 @@ export function targetScVal(target: ZapTarget) {
   return nativeToScVal(targetCodes[target], { type: "u32" });
 }
 
-export async function previewZapIn(target: ZapTarget, sharesOut: bigint): Promise<RawZapInQuote> {
-  if (!zapper) throw new Error("Minting with USDC is unavailable in this vault.");
-  const raw = await value<RawZapInQuote>(
-    zapper.contract,
+export async function previewZapIn(
+  target: ZapTarget,
+  sharesOut: bigint,
+  cfg: VaultConfig = defaultVault,
+): Promise<RawZapInQuote> {
+  if (!cfg.zapper) throw new Error("Minting with USDC is unavailable in this vault.");
+  const raw = await valueFor<RawZapInQuote>(
+    cfg,
+    cfg.zapper.contract,
     "preview_zap_in",
     targetScVal(target),
     integer(sharesOut),
@@ -63,17 +69,22 @@ export async function previewZapIn(target: ZapTarget, sharesOut: bigint): Promis
   if (
     typeof raw.total_usdc_in !== "bigint" || raw.total_usdc_in <= 0n ||
     typeof raw.target_out !== "bigint" || raw.target_out <= 0n ||
-    !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== symbols.length
+    !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== cfg.symbols.length
   ) {
     throw new Error("Invalid USDC quote. Refresh and try again.");
   }
   return raw;
 }
 
-export async function previewZapOut(source: ZapTarget, amountIn: bigint): Promise<RawZapOutQuote> {
-  if (!zapper) throw new Error("Redeeming for USDC is unavailable in this vault.");
-  const raw = await value<RawZapOutQuote>(
-    zapper.contract,
+export async function previewZapOut(
+  source: ZapTarget,
+  amountIn: bigint,
+  cfg: VaultConfig = defaultVault,
+): Promise<RawZapOutQuote> {
+  if (!cfg.zapper) throw new Error("Redeeming for USDC is unavailable in this vault.");
+  const raw = await valueFor<RawZapOutQuote>(
+    cfg,
+    cfg.zapper.contract,
     "preview_zap_out",
     targetScVal(source),
     integer(amountIn),
@@ -81,7 +92,7 @@ export async function previewZapOut(source: ZapTarget, amountIn: bigint): Promis
   if (
     typeof raw.total_usdc_out !== "bigint" || raw.total_usdc_out <= 0n ||
     typeof raw.eusd_shares !== "bigint" || raw.eusd_shares <= 0n ||
-    !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== symbols.length
+    !Array.isArray(raw.usdc_per_leg) || raw.usdc_per_leg.length !== cfg.symbols.length
   ) {
     throw new Error("Invalid USDC quote. Refresh and try again.");
   }
@@ -98,6 +109,7 @@ export async function quoteZapInForUsdc(
   usdcBudget: bigint,
   vaultRate: bigint,
   slippageBps: number,
+  cfg: VaultConfig = defaultVault,
 ): Promise<ZapInQuote> {
   if (usdcBudget <= 0n) throw new Error("Enter a positive USDC amount.");
   if (vaultRate <= 0n) throw new Error("Vault rate unavailable.");
@@ -109,21 +121,21 @@ export async function quoteZapInForUsdc(
 
   // Pass 1: estimate shares from accepted vault NAV rate.
   let shares = (spendTarget * ONE_SHARE) / vaultRate;
-  if (shares <= 0n) throw new Error("Amount is too small to mint eUSD shares.");
-  let q = await previewZapIn(target, shares);
+  if (shares <= 0n) throw new Error(`Amount is too small to mint ${cfg.tokens.eUSD} shares.`);
+  let q = await previewZapIn(target, shares, cfg);
 
   // Pass 2: refine proportionally against live pool prices + price impact.
   const refined = (shares * spendTarget) / q.total_usdc_in;
   if (refined > 0n && refined !== shares) {
     shares = refined;
-    q = await previewZapIn(target, shares);
+    q = await previewZapIn(target, shares, cfg);
   }
   // Safety pass if price impact pushed the quote above the budget.
   if (q.total_usdc_in > usdcBudget) {
     const trimmed = (shares * usdcBudget) / q.total_usdc_in - 1n;
     if (trimmed <= 0n) throw new Error("Amount is too small after swap fees.");
     shares = trimmed;
-    q = await previewZapIn(target, shares);
+    q = await previewZapIn(target, shares, cfg);
   }
 
   const buffered = (q.total_usdc_in * (10_000n + bps)) / 10_000n + 10n;
@@ -155,9 +167,10 @@ export async function quoteZapOut(
   source: ZapTarget,
   amountIn: bigint,
   slippageBps: number,
+  cfg: VaultConfig = defaultVault,
 ): Promise<ZapOutQuote> {
   if (amountIn <= 0n) throw new Error("Enter a positive amount to sell.");
-  const q = await previewZapOut(source, amountIn);
+  const q = await previewZapOut(source, amountIn, cfg);
   const bps = BigInt(slippageBps);
   const minUsdcOut = (q.total_usdc_out * (10_000n - bps)) / 10_000n;
   const minUsdcPerLeg = q.usdc_per_leg.map(v => (v * (10_000n - bps - 50n)) / 10_000n);

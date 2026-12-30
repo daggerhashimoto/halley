@@ -1,26 +1,29 @@
-import deployment from "./testnet.json" with { type: "json" };
+import {
+  allAssets,
+  allWeatherVault,
+  type CollateralSymbol,
+  type VaultConfig,
+  type VaultId,
+} from "./vaults.ts";
 
-export const { riskSplit, networkPassphrase, rpcUrl } = deployment;
-export const zapper = "zapper" in deployment ? deployment.zapper : null;
+export type { VaultConfig, VaultId };
+
+export const { riskSplit, networkPassphrase, rpcUrl } = allWeatherVault;
+export const zapper = allWeatherVault.zapper;
 export const zapTargets = ["eUSD", "weUSD", "sUSD", "xBASKET"] as const;
 export type ZapTarget = (typeof zapTargets)[number];
 export const explorer = "https://stellar.expert/explorer/testnet";
 export const activeWalletKey = "elastic.testnet.connected";
-export const reference = deployment.reference;
-export const coverage = 115;
-export const settlementCoverage = 115;
-export const seniorShare = 65;
+export const reference = allWeatherVault.reference;
+export const coverage = allWeatherVault.coverage;
+export const settlementCoverage = allWeatherVault.settlementCoverage;
+export const seniorShare = allWeatherVault.seniorShare;
 export const symbols = ["deJAAA", "deJTRSY", "CETES", "XAUM"] as const;
-export type SymbolName = (typeof symbols)[number];
+export type SymbolName = CollateralSymbol;
 export const feeds = symbols;
 export type Feed = SymbolName;
-export const contracts = { ...deployment.contracts, tokens: deployment.contracts.tokens as Record<string, string> };
-export const assets = {
-  deJAAA: { name: "AAA-rated CLOs", feed: "deJAAA", source: "Centrifuge", color: "#80adf2", decimals: 18 },
-  deJTRSY: { name: "US Treasury bills", feed: "deJTRSY", source: "Centrifuge", color: "#9a8cda", decimals: 18 },
-  CETES: { name: "Mexican treasury bills", feed: "CETES", source: "Etherfuse", color: "#64c4ab", decimals: 7 },
-  XAUM: { name: "Gold", feed: "XAUM", source: "Matrixdock", color: "#edbb64", decimals: 9 },
-} as const;
+export const contracts = allWeatherVault.contracts;
+export const assets = allAssets;
 
 export type Snapshot = { obs_ts: bigint[]; prices: bigint[] };
 export type Pending = Snapshot & { new_nav: bigint; tripped_at: bigint; partial: boolean };
@@ -40,6 +43,7 @@ export type BasketRow = {
 };
 
 export type Protocol = {
+  vaultId?: VaultId;
   ledger: number;
   supply: bigint;
   totalShares: bigint;
@@ -50,7 +54,7 @@ export type Protocol = {
   minObs: bigint;
   pending: Pending | null;
   basket: BasketRow[];
-  live: Record<Feed, boolean | null>;
+  live: Record<string, boolean | null>;
   pack: bigint[];
   rate: bigint;
 };
@@ -148,6 +152,7 @@ export type Receipt = {
 export type FollowUp = { label: string; go: () => void };
 
 export type TradeContext = {
+  config: VaultConfig;
   vault: Protocol;
   wallet: Wallet | null;
   balances: Balances | null;

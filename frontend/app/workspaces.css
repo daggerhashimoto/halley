@@ -1,6 +1,6 @@
 :root {
-  --senior: #f6d196;
-  --junior: #99bcff;
+  --senior: #343d54;
+  --junior: var(--accent);
 }
 .orrery {
   position: absolute;
@@ -16,22 +16,8 @@
   place-items: center;
   z-index: -1;
 }
-.star-cloud {
-  position: absolute;
-  inset: -31% -23%;
-  background: var(--galaxy) center / cover no-repeat;
-  mask-image: radial-gradient(ellipse closest-side,#000 25%, transparent);
-  opacity: .57;
-  z-index: -1;
-}
 .orrery > svg:first-of-type { position: absolute; width: 100%; inset: 0; overflow: visible; }
-.orbit-guide { transform-origin: 170px 130px; animation: precession 180s linear infinite; }
-.polar { position: absolute; color: #ffebbd; filter: drop-shadow(0 0 5px #ffb55a); transform: translate(-50%,-50%); }
-.orrery .polar:nth-of-type(2) { left: 77%; top: 27%; }
-.orrery .polar:nth-of-type(3) { left: 26%; top: 79%; }
-.orrery .polar:nth-of-type(4) { left: 33%; top: 13%; color: #c9d8ff; }
 
-/* The left page stays open to the sky. The right ticket holds the active task. */
 .ledger-section { min-width: 0; container-type: inline-size; position: relative; }
 .twin-coins { position: relative; width: 46%; aspect-ratio: 1.32; }
 .twin-coins > .medal, .twin-coins > .tranche-coin {
@@ -93,11 +79,6 @@
 }
 
 /* Shared ticket controls */
-.modes [aria-pressed=true] {
-  color: #fff5dc;
-  background: linear-gradient(174deg, #f8d99f29, #faf5e811);
-  box-shadow: inset 0 1px 1px #f4d49e44, 0 2px 4px #0003, inset 0 0 0 1px #efc68824;
-}
 .ticket .modes + h2 { margin: 28px 0 10px; text-wrap: balance; }
 .ticket .help { font-size: 14px; color: var(--ink2); }
 .tranche-options { margin-top: 21px; }
@@ -111,7 +92,7 @@
   text-align: left;
   border: 1px solid var(--rule);
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--r);
   gap: 12px;
   font-size: 16px;
   font-weight: 595;
@@ -140,10 +121,10 @@
 
 /* Account sheets and on-chain receipts */
 dialog[open] {
-  box-shadow: inset 0 1px 0 #f6da9c42, 0 24px 70px #0009;
-  background: radial-gradient(ellipse at 15% 0, #22355670, transparent 56%), linear-gradient(155deg,#101930,#0b1223);
+  box-shadow: 0 20px 80px #020b2436;
+  background: var(--surface);
 }
-dialog::backdrop { background: #030611be; backdrop-filter: blur(9px); }
+dialog::backdrop { background: #161e3945; backdrop-filter: blur(9px); }
 .panel > p:first-of-type:not(.address-text, .warning, .field-error) { color: var(--ink2); }
 .panel .info-pair h3 { margin: 0; }
 .info-pair .medal { margin-top: 3px; }
@@ -176,7 +157,7 @@ dialog:has(.receipt, .activity-log, .pf-report, .pf-choices, .pf-claim) {
 }
 .panel:has(.receipt, .activity-log, .pf-report, .pf-choices, .pf-claim) .section-title {
   margin-bottom: 6px; padding-block: 13px 5px; border: 0;
-  background: linear-gradient(115deg, #192844, #10182b 80%);
+  background: var(--surface);
 }
 .panel:has(.receipt, .activity-log, .pf-report, .pf-choices, .pf-claim) .section-title h2:not(.sr-only) {
   font: 500 clamp(30px, 7vw, 36px)/1.16 var(--face); letter-spacing: -.03em;
@@ -206,25 +187,80 @@ dialog:has(.receipt, .activity-log, .pf-report, .pf-choices, .pf-claim) {
 .history-item > svg, .receipt-brief > svg { flex: none; color: var(--ink3); }
 .receipt-brief > svg { margin-left: auto; }
 .history-item:hover, .receipt-brief:hover { color: var(--accent); }
-.receipt .receipt-title { text-align: center; margin: 0 auto 14px; overflow-wrap: anywhere; }
-.receipt-title .position-seal { width: clamp(78px, 14svh, 126px); margin: -10px auto 0; }
-.receipt-title[data-position=USDC] .position-seal { --tone: #aed2ff; --chroma: 161, 208, 255; }
-.receipt .receipt-title strong {
-  display: flex; align-items: center; justify-content: center; gap: 5px; margin: 5px 0 8px;
-  font: 540 15px/1.35 var(--body);
+/* A compact header keeps the active vault or receipt title visible on scroll. */
+dialog:has(.receipt, .vault-sheet) { width: min(498px, 100% - 24px); }
+.panel:has(.receipt, .vault-sheet) .section-title { margin-bottom: 0; padding-block: 10px; border-bottom: 1px solid var(--line); }
+.panel:has(.receipt, .vault-sheet) .section-title h2:not(.sr-only) {
+  display: flex; align-items: center; gap: 9px; padding: 0;
+  font: 610 clamp(17px, 4vw, 20px)/1.25 var(--body); letter-spacing: -.02em;
 }
-.receipt-title h3 { font: 500 clamp(27px, 8.5cqw, 37px)/1.16 var(--face); letter-spacing: -.027em; }
-.panel .receipt-title h3 { margin: 0 auto 8px; }
+.panel:has(.receipt, .vault-sheet) .section-title h2 svg { color: var(--accent); }
+.panel:has(.receipt, .vault-sheet) .section-title .icon-button { background: transparent; }
+.panel:has(.receipt, .vault-sheet) .section-title .icon-button:hover { background: var(--light); }
+.receipt-title {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: 24px var(--inset) 18px; margin: 0 calc(-1 * var(--inset)) 16px;
+  background: linear-gradient(125deg, var(--surface) 38%, var(--cover-edge));
+  border-bottom: 1px solid var(--line);
+}
+.receipt-title > .optical, .receipt-title > .position-seal {
+  position: absolute; inset: 0 -21% 13% 48%; z-index: -1;
+  mask-image: linear-gradient(90deg, transparent 10%, #0004 23%, black 52%),
+              linear-gradient(0deg, transparent, black 28%);
+  mask-composite: intersect;
+}
+.receipt-title > .optical-vault { inset: -18% -20% 10% 45%; }
+.receipt-title > .position-seal {
+  display: grid; width: 48%; inset: 38% -4% auto auto; margin: 0; transform: translateY(-50%);
+  mask-image: linear-gradient(90deg, transparent, black 32%);
+}
+.receipt-title .position-seal:not([data-token$=USD]) {
+  right: 6%; width: min(26%, 82px); top: 36%; mask: none;
+}
+.receipt-title h3 {
+  max-width: 65%; overflow-wrap: anywhere; text-wrap: balance;
+  font: 650 clamp(24px, 7cqw, 32px)/1.12 var(--face); letter-spacing: -.033em;
+}
+.panel .receipt-title h3 { margin: 0; }
+.receipt-value { display: flex; flex-direction: column; }
+.receipt-action { display: block; font: 535 16px/1.25 var(--body); color: var(--ink2); letter-spacing: -.015em; }
+.receipt-value > b {
+  display: block; width: fit-content; margin: 9px 0 4px;
+  font: 690 clamp(16px, min(13cqw, 99cqw / var(--characters)), 59px)/1.04 var(--face);
+  letter-spacing: -.048em;
+}
+.receipt-value > span { font: 560 clamp(19px, 5.25cqw, 24px)/1.2 var(--body); color: var(--ink); }
+.receipt-status {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-top: 23px; font: 535 15px/1.34 var(--body);
+}
+.receipt-status strong { display: flex; align-items: center; gap: 8px; font-weight: 565; }
+.receipt-status time { color: var(--ink2); font-size: 14px; }
+.receipt-status .result-icon { background: none; width: 18px; height: 18px; }
+.receipt-status .spinner {
+  color: var(--accent); width: 17px; height: 17px; border-color: currentColor currentColor var(--line) var(--line);
+}
+.receipt[data-pending=true] .receipt-status { color: var(--accent); }
+.receipt-title + .receipt-fold { margin-top: -9px; border-top: 0; }
+.receipt > .receipt-fold summary { color: var(--ink); font-weight: 580; }
+.receipt > .receipt-fold .pair > span { color: var(--ink3); }
+.receipt > .receipt-fold .pair b { display: inline-flex; font-weight: 535; }
+.receipt > .receipt-fold .link { min-height: 35px; }
+@container (max-width: 350px) {
+  .receipt-title { padding-block: 18px 15px; }
+  .receipt-status { margin-top: 18px; font-size: 14px; }
+  .receipt-action { font-size: 14px; }
+}
 .receipt-claim { padding-bottom: 18px; }
 .receipt-claim p, .receipt .help { color: var(--ink2); line-height: 1.45; text-wrap: pretty; font-size: 15px; }
 .receipt .pair { min-height: 36px; flex-wrap: wrap; gap: 3px 12px; padding-block: 6px; border: none; font-size: 15px; }
 .receipt .pair b { margin-left: auto; overflow-wrap: anywhere; }
-.receipt > .pair:first-of-type, .receipt-title + .pair, .receipt .result-basket { border-top: 1px solid var(--rule); padding-top: 14px; }
+.receipt .result-basket { border-top: 1px solid var(--line); padding-top: 14px; }
 .receipt .result-basket { margin-block: 13px; }
 .result-basket .pair > span { color: var(--ink2); }
 .panel .result-basket h3 { font: 495 15px/1.35 var(--body); color: var(--ink3); margin: 0 0 7px; }
 .panel .result-basket h3.claim-created { color: var(--accent); margin-top: 14px; }
-.receipt .primary + .secondary { border: none; color: var(--ink2); margin-top: 6px; }
+.receipt .primary + .secondary { margin-top: 10px; }
 .receipt .destination { font-size: var(--caption); }
 .receipt .pair:has(.destination) { flex-direction: column; align-items: stretch; gap: 6px; padding-block: 14px; }
 .receipt .pair:has(.destination) b { text-align: left; margin-left: 0; }
@@ -273,8 +309,6 @@ dialog:has(.receipt, .activity-log, .pf-report, .pf-choices, .pf-claim) {
   .panel .profile small { font-size: 13px; }
   .panel .breakdown td, .panel .breakdown th { padding-block: 8px; }
   .order-hero { font-size: 25px; }
-  .receipt-title strong { font-size: 27px; }
-  .receipt .seal { margin-block: 28px; }
   .delta { gap: 5px; }
   .address-actions { gap: 9px; }
 }

@@ -3,11 +3,12 @@ import type { Balances, Protocol } from "@/lib/model";
 import { cent, type RiskBalances } from "@/lib/portfolio";
 import { day, performance, type History } from "@/lib/performance";
 import { dollarValue } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Icon, Panel, Primary } from "./ui";
 import { Pair } from "./instruments";
 
 const ranges = [1, 7, 30] as const;
-type Range = (typeof ranges)[number];
+export type PerformanceRange = (typeof ranges)[number];
 type Report = NonNullable<ReturnType<typeof performance>>;
 
 function dollars(value: bigint) {
@@ -93,56 +94,67 @@ function Curve({ report }: { report: Report }) {
   </>;
 }
 
-function Chart({ report, days, choose, expand }: {
-  report: Report; days: Range; choose: (range: Range) => void; expand?: () => void;
+export function PerformancePeriod({ days, choose }: {
+  days: PerformanceRange; choose: (range: PerformanceRange) => void;
 }) {
-  const summary = <span className="pf-return"><b>{dollars(report.gain)}</b> <span>({percent(report.percent)})</span></span>;
+  return <div className="pf-ranges" role="group" aria-label="Performance period">
+    {ranges.map(range => <button key={range} aria-pressed={days === range}
+      title={range === 1 ? "24 hours" : range + " days"} onClick={() => choose(range)}>
+      {range === 1 ? "24h" : range + "d"}
+    </button>)}
+  </div>;
+}
+
+function Chart({ report, days, choose, expand }: {
+  report: Report; days: PerformanceRange; choose: (range: PerformanceRange) => void; expand?: () => void;
+}) {
+  const gain = dollars(report.gain);
+  const summary = <span className="pf-return" data-wide={gain.length > 12 || undefined}>
+    <b>{gain}</b> <span>({percent(report.percent)})</span>
+  </span>;
   return <div className="pf-chart" data-direction={report.gain <= -cent ? "loss" : report.gain >= cent ? "gain" : "flat"}>
     <div className="pf-chart-head">
       {expand ? <button className="pf-change" aria-haspopup="dialog" onClick={expand}>
         <span className="sr-only">Performance </span>{summary}<Icon name="info" size={16} />
       </button> : summary}
-      <div className="pf-ranges" role="group" aria-label="Performance period">
-        {ranges.map(range => <button key={range} aria-pressed={days === range}
-          title={range === 1 ? "24 hours" : range + " days"} onClick={() => choose(range)}>
-          {range === 1 ? "24h" : range + "d"}
-        </button>)}
-      </div>
+      {!expand && <PerformancePeriod days={days} choose={choose} />}
     </div>
     <Curve key={days} report={report} />
   </div>;
 }
 
-export function PortfolioPerformance({ vault, balances, risk, total }: {
+export function PortfolioPerformance({ vault, balances, risk, total, days, choose }: {
   vault: Protocol; balances: Balances; risk: RiskBalances; total: bigint;
+  days: PerformanceRange; choose: (range: PerformanceRange) => void;
 }) {
-  const [days, choose] = useState<Range>(7);
+  const cfg = useVault();
   const [open, setOpen] = useState(false);
   const [attempt, retry] = useState(0);
-  const [data, setData] = useState<{ address: string; total: bigint; history?: History }>();
+  const [data, setData] = useState<{ vaultId: string; address: string; total: bigint; history?: History }>();
   useEffect(() => {
     let current = true;
     const address = balances.address;
-    import("@/lib/portfolio-history").then(({ readHistory }) => readHistory(vault, balances, risk))
+    const vaultId = cfg.id;
+    import("@/lib/portfolio-history").then(({ readHistory }) => readHistory(vault, balances, risk, cfg))
       .then(history => {
-        if (current) setData({ address, total, history: history.value === total ? history : undefined });
+        if (current) setData({ vaultId, address, total, history: history.value === total ? history : undefined });
       })
-      .catch(() => { if (current) setData({ address, total }); });
+      .catch(() => { if (current) setData({ vaultId, address, total }); });
     return () => { current = false; };
-  }, [vault, balances, risk, attempt, total]);
-  if (data?.address !== balances.address || data.total !== total) {
+  }, [cfg, vault, balances, risk, attempt, total]);
+  if (data?.vaultId !== cfg.id || data.address !== balances.address || data.total !== total) {
     return <p className="pf-check" role="status">Reading performance…</p>;
   }
   const history = data.history;
   const report = history && performance(history, days);
   const close = () => setOpen(false);
-  if (!report && history && !open) return null;
-  return <section className="pf-performance" aria-label="Performance">
+  if (!report && history && !open) return <p className="pf-check">No changes yet</p>;
+  return <section className="pf-performance" aria-label={cfg.name + " performance"}>
     {report ? <Chart report={report} days={days} choose={choose} expand={() => setOpen(true)} /> :
       <button className="pf-check" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         Performance unavailable <Icon name="info" size={16} />
       </button>}
-    {open && <Panel title="Performance" close={close}>
+    {open && <Panel title={cfg.name + " performance"} close={close}>
       {report ? <div className="pf-report">
         <Chart report={report} days={days} choose={choose} />
         <div className="pf-math">

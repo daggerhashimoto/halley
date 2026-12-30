@@ -5,8 +5,8 @@ import { reference, zapTargets } from "../lib/model.ts";
 
 test("All-Weather uses the Option 4 basket and senior means and junior median", () => {
   assert.ok(hasEstimates);
-  assert.deepEqual(zapTargets.map(estimatedApy), ["5.32%", "5.32%", "3.77%", "11.51%"]);
-  assert.deepEqual(zapTargets.map(afterOneYear), ["$1,053.20", "$1,053.20", "$1,037.70", "$1,115.10"]);
+  assert.deepEqual(zapTargets.map(token => estimatedApy(token)), ["5.32%", "5.32%", "3.77%", "11.51%"]);
+  assert.deepEqual(zapTargets.map(token => afterOneYear(token)), ["$1,053.20", "$1,053.20", "$1,037.70", "$1,115.10"]);
 });
 
 test("a different basket cannot inherit All-Weather estimates", () => {

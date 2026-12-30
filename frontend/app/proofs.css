@@ -34,17 +34,13 @@
 
 .proof-topics {
   display: grid; grid-template-columns: 1fr 1fr 1.24fr 1fr; gap: 2px; margin-bottom: 18px;
-  border: 1px solid var(--line); background: #0408138c; border-radius: 14px; padding: 4px;
+  border: 1px solid var(--line); background: var(--light); border-radius: var(--r); padding: 4px;
 }
 .proof-topics button {
   min-height: var(--target); color: var(--ink3); font-weight: 550; font-size: 1rem;
-  border-radius: 10px; line-height: 1.24; padding: 4px;
+  border-radius: var(--r); line-height: 1.24; padding: 4px;
 }
 .proof-topics button:hover { color: var(--ink); background: var(--light); }
-.proof-topics button[aria-pressed=true] {
-  color: #ffe6ba; background: linear-gradient(140deg, #cfa56532, #8c9ed21f);
-  box-shadow: inset 0 0 0 1px #f7ca836b, inset 0 1px #fff4d054, 0 3px 6px #0004;
-}
 .proof-topics button:focus-visible { outline-offset: -2px; }
 .proof-question {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; text-align: left;
@@ -53,11 +49,11 @@
   color: var(--ink2); border-bottom: 1px solid var(--line); scroll-margin-block: 10px;
 }
 .proof-question span { text-wrap: pretty; }
-.proof-question > svg:first-child { color: #b4c6e69e; transform: scale(.64); }
+.proof-question > svg:first-child { color: var(--ink3); transform: scale(.64); }
 .proof-question:hover { color: var(--ink); background: var(--light); }
 .proof-question[aria-controls] {
-  color: #ffdda5; border-color: transparent; border-radius: 11px;
-  background: linear-gradient(108deg, #b47a2b26, #b68d4e0a);
+  color: var(--accent); border-color: transparent; border-radius: var(--r);
+  background: var(--light);
   box-shadow: inset 0 0 0 1px #eebd727d;
 }
 .proof-question[aria-controls] > svg { color: var(--accent); }
@@ -83,7 +79,7 @@
   color: var(--accent); padding: 9px 0; font-size: .9375rem; overflow-wrap: anywhere;
 }
 .proof-reference + .proof-reference { border-top: 1px solid var(--line); }
-.proof-reference:hover { color: #ffedc8; text-decoration: underline; }
+.proof-reference:hover { color: var(--accent); text-decoration: underline; }
 .proof-reference code, .proof-source code, .proof-method code {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: .875rem; line-height: 1.5; letter-spacing: -.022em; min-width: 0;
@@ -96,7 +92,7 @@
 .proof-library > p { max-width: 66ch; }
 .proof-search {
   display: flex; gap: 12px; align-items: center; color: var(--ink3); min-height: 56px;
-  border: 1px solid var(--rule); padding-inline: 18px 6px; border-radius: 12px; background: #04081582;
+  border: 1px solid var(--rule); padding-inline: 18px 6px; border-radius: var(--r); background: var(--surface);
   margin-top: 22px;
 }
 .proof-search:focus-within { border-color: var(--accent); }
@@ -138,8 +134,8 @@ dialog:has(.proof-method) { width: min(590px, 100% - 32px); }
 .proof-source-actions { display: flex; justify-content: space-between; gap: 0 20px; margin: 10px 0; flex-wrap: wrap; }
 .proof-source-actions a { min-height: var(--target); }
 .proof-source pre, .proof-method pre {
-  margin: 0; padding: 16px; background: #050b19bd; border-radius: 10px;
-  color: #dbe6ff; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6;
+  margin: 0; padding: 16px; background: var(--surface); border-radius: var(--r);
+  color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6;
 }
 .proof-method pre { margin-top: 10px; }
 .proof-source code span { color: var(--accent); }

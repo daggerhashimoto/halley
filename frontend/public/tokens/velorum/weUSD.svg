@@ -1,10 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#e3e7ed">
-  <g transform="translate(50 50) scale(0.76) translate(-50 -50)">
-    <g transform="rotate(-23 50 50)">
-      <path fill-rule="evenodd" d="M88 54H31C34 71 56 76 67 62H86C71 102 10 92 10 50C10 0 92 -4 88 54Z M31 42H68C64 25 38 22 31 42Z"/>
-    </g>
-  </g>
-  <g transform="rotate(-23 50 50)">
-    <path stroke="#e3e7ed" fill="none" stroke-width="8" d="M11 35A42 42 0 0 1 89 35 M11 65A42 42 0 0 0 89 65"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 78">
+  <linearGradient id="top" x2=".8" y2="1">
+    <stop offset="0" stop-color="#839bc0"/>
+    <stop offset="0.5" stop-color="#ffffff"/>
+    <stop offset="1" stop-color="#a0b4da"/>
+  </linearGradient>
+  <linearGradient id="edge" x2="1">
+    <stop offset="0" stop-color="#3a4d75"/>
+    <stop offset="0.2" stop-color="#ffffff"/>
+    <stop offset="0.4" stop-color="#8c9ebb"/>
+    <stop offset="0.6" stop-color="#f5fcff"/>
+    <stop offset="0.8" stop-color="#789ace"/>
+    <stop offset="1" stop-color="#364669"/>
+  </linearGradient>
+  <path d="M2 38L69 10 98 26V40Q98 46 90 49L39 70Q32 73 25 70L8 63Q2 61 2 55Z" fill="url(#edge)" stroke="#12183c" stroke-opacity=".45"/>
+  <path d="M9 30L61 9Q69 6 76 9L92 16Q105 23 91 29L39 51Q32 54 24 51L8 44Q-5 37 9 30Z" fill="url(#top)" stroke="#313955" stroke-opacity=".55"/>
+  <path d="M4 41L26 51Q32 54 39 51L94 28" fill="none" stroke="white" stroke-opacity=".8" stroke-width="2"/>
 </svg>

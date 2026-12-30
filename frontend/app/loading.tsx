@@ -1,10 +1,12 @@
 "use client";
 
-import { OpeningHeader, ReadingTestnet } from "@/components/opening";
+import { OpeningHeader } from "@/components/opening";
 
 export default function Loading() {
   return <>
     <OpeningHeader />
-    <main className="shell"><ReadingTestnet /></main>
+    <main className="shell">
+      <p className="testnet-loading" role="status"><span className="spinner" aria-hidden="true" /> Reading Stellar Testnet…</p>
+    </main>
   </>;
 }

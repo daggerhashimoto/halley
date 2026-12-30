@@ -1,7 +1,7 @@
 .pf-performance, .pf-report { container-type: inline-size; }
 .pf-chart { color: var(--ink2); }
-.pf-chart[data-direction=gain] { color: #a6e7cd; }
-.pf-chart[data-direction=loss] { color: #ffc2b2; }
+.pf-chart[data-direction=gain] { color: var(--gain); }
+.pf-chart[data-direction=loss] { color: var(--loss); }
 .pf-check, .pf-change, .pf-chart-head, .pf-ranges, .pf-dates { display: flex; align-items: center; gap: 6px; }
 .pf-chart-head, .pf-dates { justify-content: space-between; }
 .pf-chart-head { min-height: 44px; flex-wrap: wrap; }
@@ -22,7 +22,7 @@ button.pf-check:hover, .pf-change:hover svg { color: var(--accent); }
 }
 .pf-ranges button[aria-pressed=true] { color: var(--accent); }
 .pf-ranges button[aria-pressed=true]::before {
-  content: ""; position: absolute; inset: 5px 2px; border-radius: 8px; pointer-events: none;
+  content: ""; position: absolute; inset: 5px 2px; border-radius: var(--r); pointer-events: none;
   background: #eac48c17; box-shadow: inset 0 0 0 1px #eac48c55;
 }
 .pf-ranges button:hover { color: var(--ink); }
@@ -41,7 +41,7 @@ button.pf-check:hover, .pf-change:hover svg { color: var(--accent); }
 .pf-marker { position: absolute; inset-block: 0; width: 1px; background: #e8ecf990; pointer-events: none; }
 .pf-readout {
   position: absolute; z-index: 2; padding: 5px 9px; top: 0; pointer-events: none; transform: translateX(-50%);
-  width: max-content; max-width: 210px; overflow-wrap: anywhere; background: #101a2e;
+  width: max-content; max-width: 210px; overflow-wrap: anywhere; background: var(--surface);
   box-shadow: 0 0 0 1px #d7e3ff4d, 0 4px 11px #04081195; color: var(--ink); font: 510 13px/1.35 var(--body); border-radius: 6px;
 }
 .pf-dates { font-size: 13px; color: var(--ink3); padding: 7px 0 5px; }
@@ -50,11 +50,25 @@ button.pf-check:hover, .pf-change:hover svg { color: var(--accent); }
 .pf-report .pf-chart-head { margin-top: 12px; }
 .pf-report .pf-return { font-size: clamp(17px, 5.2cqw, 23px); }
 .pf-report .pf-plot { height: clamp(98px, 30cqw, 136px); }
+.pf-performance .pf-plot { height: clamp(54px, 22cqw, 82px); margin-top: 0; }
+@container (max-width: 255px) {
+  .pf-performance .pf-readout { max-width: 100%; left: 50% !important; font-size: 12px; }
+  .pf-performance .pf-dates { font-size: 12px; flex-wrap: wrap; gap: 3px; }
+  .pf-performance .pf-dates span:nth-last-child(2):not(:first-child) { order: 3; width: 100%; }
+  .pf-performance .pf-return { font-size: 13px; gap: 1px 4px; }
+  .pf-performance .pf-return[data-wide] { font-size: 12px; text-align: left; letter-spacing: -.035em; }
+  .pf-performance .pf-change:has([data-wide]) { position: relative; }
+  .pf-performance .pf-return[data-wide] span { flex-basis: 100%; }
+  .pf-performance .pf-return[data-wide] + svg { position: absolute; right: 0; bottom: 4px; }
+  .pf-performance .pf-chart-head { min-height: 46px; }
+  .pf-performance .pf-return span { overflow-wrap: anywhere; }
+  .pf-performance .pf-check { font-size: 13px; }
+}
 .pf-math { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .pf-math .pair { min-height: 35px; gap: 15px; color: var(--ink2); font-size: 16px; margin: 0; }
 .pf-math .pair b { font: 540 17px/1.3 var(--body); color: var(--ink); }
 .pf-math .pair:last-child { border-top: 1px solid var(--rule); padding-top: 13px; margin-top: 10px; color: var(--ink); }
-.pf-math .pair:last-child b { color: #ffe2ac; font: 520 27px/1 var(--face); }
+.pf-math .pair:last-child b { color: var(--ink); font: 520 27px/1 var(--face); }
 .pf-report p { font: 450 15px/1.45 var(--body); text-wrap: pretty; color: var(--ink2); margin-top: 12px; }
 .pf-report .more p { margin-top: 6px; font-size: 14px; }
 @container (max-width: 339px) {

@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { TradeContext } from "@/lib/model";
+import type { SymbolName, TradeContext } from "@/lib/model";
 import type { PriceRule, Reading } from "@/lib/read";
 import { estimatePriceEdit, priceBreaches, shockBps } from "@/lib/simulation";
 import { inputUnits } from "@/lib/units";
 import { Coin, Icon, Primary } from "./ui";
 import { PriceMoves } from "./price-limits";
 
-const choices = [
-  { name: "Credit", token: "deJAAA", bps: 100 },
-  { name: "T-bills", token: "deJTRSY", bps: 50 },
-  { name: "Peso", token: "CETES", bps: 200 },
-  { name: "Gold", token: "XAUM", bps: 500 },
-] as const;
-type Choice = (typeof choices)[number];
+type Choice = { name: string; token: SymbolName; bps: number };
 type Unit = "%" | "bps";
 const size = (bps: number, unit: Unit) => unit === "%" ? inputUnits(BigInt(bps), 2) : String(bps);
 
@@ -20,15 +14,20 @@ export function SharedPriceEditor({ context, back, done, readings, rules }: {
   context: TradeContext; back: () => void; done: () => void;
   readings?: Reading[]; rules?: PriceRule[] | null;
 }) {
-  const { busy, wallet, balances, loadError, connect, review } = context;
+  const { config: cfg, busy, wallet, balances, loadError, connect, review } = context;
+  const choices: Choice[] = cfg.symbols
+    .filter(token => cfg.assets[token].mutableShock)
+    .map(token => ({ name: cfg.assets[token].groupLabel, token, bps: cfg.assets[token].shockBps }));
+  const crossChainFeeds = cfg.symbols.filter(token => !cfg.assets[token].mutableShock);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [choice, setChoice] = useState<Choice>(choices[0]);
+  const [selectedToken, setSelectedToken] = useState<SymbolName>(choices[0].token);
+  const choice = choices.find(c => c.token === selectedToken) ?? choices[0];
   const [unit, setUnit] = useState<Unit>("%");
   const [input, setInput] = useState(size(choice.bps, unit));
   const bps = shockBps(input, unit);
   const [down, setDown] = useState(false);
-  const estimated = readings && bps ? estimatePriceEdit(readings, choice.token, down ? -bps : bps) : undefined;
-  const estimatedBreaches = rules && estimated ? priceBreaches(context.vault.accepted.prices, estimated, rules) : undefined;
+  const estimated = readings && bps ? estimatePriceEdit(readings, choice.token, down ? -bps : bps, cfg) : undefined;
+  const estimatedBreaches = rules && estimated ? priceBreaches(context.vault.accepted.prices, estimated, rules, cfg) : undefined;
   const incomplete = estimated?.every(price => price === null);
   const locked = busy || !balances || !!loadError;
 
@@ -50,9 +49,12 @@ export function SharedPriceEditor({ context, back, done, readings, rules }: {
     <button className="link back-sync" onClick={back}><Icon name="right" size={16} />Back to sync</button>
     <h2 ref={heading} tabIndex={-1}>Edit shared prices</h2>
     <p className="help">Each change applies to the current Testnet price. Everyone sees it, even before the next sync.</p>
+    {crossChainFeeds.length > 0 && <p className="help">
+      {crossChainFeeds.join(", ")} rates are pushed from EVM via LayerZero V2. Only native Stellar feeds can be edited here.
+    </p>}
     <div className="sim-presets" role="group" aria-label="Shared price changes">
-      {choices.map(c => <button key={c.name} aria-pressed={c === choice}
-        onClick={() => { setChoice(c); setInput(size(c.bps, unit)); }}>
+      {choices.map(c => <button key={c.token} aria-pressed={c.token === choice.token}
+        onClick={() => { setSelectedToken(c.token); setInput(size(c.bps, unit)); }}>
         <Coin symbol={c.token} size={29} /><span>{c.name}</span><b>{c.token}</b>
       </button>)}
     </div>

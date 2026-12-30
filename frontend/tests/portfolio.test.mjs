@@ -6,8 +6,8 @@ import { readHistory } from "../lib/portfolio-history.ts";
 import { integer, rpc } from "../lib/rpc.ts";
 import { groupActivity, inputLabel, recordLabel } from "../lib/activity.ts";
 import { day, extendHistory, performance, reconstruct } from "../lib/performance.ts";
-import { consistent, displayBalance, displayCash, holdings, isSmall, percentOf, positionValue } from "../lib/portfolio.ts";
-import { DOLLAR as D, ONE_SHARE as S, SHARES } from "../lib/units.ts";
+import { combinedPortfolio, consistent, displayBalance, displayCash, holdings, isSmall, percentOf, positionValue } from "../lib/portfolio.ts";
+import { assetsFor, DOLLAR as D, ONE_SHARE as S, SHARES } from "../lib/units.ts";
 
 const vault = { supply: 110n * D, totalShares: 100n * S, rate: 11n * D / 10n };
 const wallet = { address: "owner", shares: 10n * S, eusd: 11n * D, wrapped: 0n, underlying: 0n };
@@ -39,6 +39,39 @@ test("positions value the four tokens once and keep loose assets and claims sepa
     ["sUSD", 6n * D, 5n * S], ["xBASKET", 25n * D / 10n, 2n * S],
   ]);
   assert.equal(rows.reduce((v, r) => v + r.value, 0n), replay([], balances, split).value);
+});
+
+test("the unified portfolio values each position once before rounding, excluding loose assets and claims", () => {
+  const little = S / 250n;
+  const common = { ...wallet, usdc: 90n * D, collateral: [D], claims: [3n * D] };
+  const a = { vault: { ...vault, vaultId: "all-weather" },
+    balances: { ...common, shares: little, eusd: assetsFor(little, vault) }, risk };
+  const b = { vault: { ...vault, vaultId: "omnichain-yield" },
+    balances: { ...common, wrapped: little, underlying: assetsFor(little, vault) },
+    risk: { ...risk, account: { shares: 5n * S, senior: 6n * D, junior: 2n * S } } };
+  const portfolio = combinedPortfolio({ "all-weather": a, "omnichain-yield": b }, wallet.address);
+  const dust = assetsFor(little, vault);
+  assert.deepEqual(portfolio.groups.map(g => g.total), [dust, 195n * D / 10n + dust]);
+  assert.equal(portfolio.total, 195n * D / 10n + 2n * dust);
+  assert.equal(positionValue(portfolio.positions, portfolio.total), "$19.51");
+  assert.deepEqual(portfolio.positions.map(row => row.token), ["eUSD", "eUSD", "weUSD", "sUSD", "xBASKET"]);
+});
+
+test("a missing, mislabeled or inconsistent vault never produces a partial wallet total", () => {
+  const a = { vault: { ...vault, vaultId: "all-weather" }, balances: wallet, risk };
+  const b = { ...a, vault: { ...vault, vaultId: "omnichain-yield" } };
+  for (const bad of [undefined, a, { ...b, vault: null }, { ...b, balances: null },
+    { ...b, balances: { ...wallet, address: "another owner" } },
+    { ...b, risk: null }, { ...b, risk: { ...risk, account: null } },
+    { ...b, balances: { ...wallet, eusd: wallet.eusd - 1n } }]) {
+    const portfolio = combinedPortfolio({ "all-weather": a, "omnichain-yield": bad }, wallet.address);
+    assert.equal(portfolio.total, undefined);
+    assert.equal(portfolio.groups[0].total, wallet.eusd);
+    assert.equal(portfolio.groups[1].total, undefined);
+    if (bad === a || bad?.balances?.address !== wallet.address) assert.deepEqual(portfolio.groups[1].rows, []);
+  }
+  const empty = { ...b, balances: { ...wallet, shares: 0n, eusd: 0n } };
+  assert.equal(combinedPortfolio({ "all-weather": a, "omnichain-yield": empty }, wallet.address).total, wallet.eusd);
 });
 
 test("a residual share survives rounding and a nearly full allocation stays below 100%", () => {

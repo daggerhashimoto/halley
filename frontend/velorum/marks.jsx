@@ -2,6 +2,8 @@ import { assets, symbols } from '@/lib/model';
 import { motion } from 'motion/react';
 
 const paths = {
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42',
+  moon: 'M20.8 14.3A9.25 9.25 0 0 1 9.7 3.2 9.1 9.1 0 1 0 20.8 14.3Z',
   arrow: 'M3.5 12h16M13 5.5l6.5 6.5-6.5 6.5',
   diagonal: 'M5 19 19 5M6 5h13v13',
   chevron: 'm6 9 6 6 6-6',
@@ -45,8 +47,16 @@ export function Logo() {
 }
 export const palette = symbols.map(symbol => assets[symbol].color);
 
+const artAliases = {
+  hyUSD: 'eUSD',
+  hYIELD: 'weUSD',
+  syUSD: 'sUSD',
+  xYIELD: 'xBASKET',
+};
+
 export function TokenArt({ symbol }) {
-  return <img className="token-art" src={`/tokens/velorum/${symbol}.svg`} alt="" draggable={false} />;
+  const file = artAliases[symbol] || symbol;
+  return <img className="token-art" src={`/tokens/velorum/${file}.svg`} alt="" draggable={false} />;
 }
 
 export function Token({ symbol, size = 36 }) {

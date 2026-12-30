@@ -2,12 +2,14 @@ import type { PriceRule } from "@/lib/read";
 import type { PriceBreach } from "@/lib/model";
 import { priceBreaches } from "@/lib/simulation";
 import { formatUnits } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Coin } from "./ui";
 
 export function PriceLimits({ accepted, prices, rules, estimate = false }: {
   accepted: bigint[]; prices: (bigint | null)[]; rules: PriceRule[]; estimate?: boolean;
 }) {
-  return <PriceMoves moves={priceBreaches(accepted, prices, rules)} estimate={estimate} />;
+  const cfg = useVault();
+  return <PriceMoves moves={priceBreaches(accepted, prices, rules, cfg)} estimate={estimate} />;
 }
 
 export function PriceMoves({ moves, estimate = false }: { moves: PriceBreach[]; estimate?: boolean }) {

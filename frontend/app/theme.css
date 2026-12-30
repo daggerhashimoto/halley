@@ -1,0 +1,119 @@
+/* Keep the action blue deep enough for white type, and lift the blue used for text. */
+:root {
+  --action-fill: linear-gradient(180deg, #6396ff, #3470ec 37%, #306ced 74%, #356ee9 94%, #275ee0);
+  --action-edge: #1f51bd;
+  --action-depth: 0 3px 6px #093c9d1a, 0 7px 16px -6px #155af057;
+  --action-shine: inset 0 1px #b1d4ff80, inset 1px 0 #88b4ff55, inset -1px 0 #88b4ff55, inset 0 -1px #1749c6b3;
+  --logo-filter: none;
+  --asset-filter: brightness(.32) saturate(2.5);
+  --cash-filter: brightness(.54) saturate(4);
+  --seal-blend: multiply;
+  --studio: #e3e7f2;
+  --cover-edge: #ccd4f0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #090b10;
+  --surface: #12151d;
+  --ink: #f5f6fb;
+  --ink2: #d1d6e4;
+  --ink3: #a0a8bd;
+  --accent: #84aaff;
+  --action-edge: #0f2b78;
+  --action-depth: 0 2px 3px #0205154d, 0 7px 17px -5px #155af052;
+  --light: #94aaff0f;
+  --line: #ccdaff25;
+  --rule: #c7d5ff4d;
+  --gain: #57dfb3;
+  --loss: #ff8d96;
+  --amber: #ffbe71;
+  --senior: #d0d7ef;
+  --logo-filter: invert(1);
+  --asset-filter: none;
+  --cash-filter: none;
+  --seal-blend: normal;
+  --studio: #0a0d15;
+  --cover-edge: #142049;
+}
+[data-theme="dark"] .canvas {
+  background: linear-gradient(113deg, #0c0f16, #080a10 72%, #0c0f17);
+}
+[data-theme="dark"] .vault-positions, [data-theme="dark"] .vault-option {
+  --chroma: 100, 131, 255;
+}
+[data-theme="dark"] .primary:disabled { background: #272d3c; color: #a9b2c7; }
+[data-theme="dark"] .notice.warning { background: #f9a3450e; border-color: #f7bc6e66; }
+[data-theme="dark"] dialog::backdrop { background: #02030ab0; }
+[data-theme="dark"] .sim-comparison .result-track i { border-color: var(--ink); }
+[data-theme="dark"] :is(.brand .logo, .rs-source image) { mix-blend-mode: screen; }
+
+/* One bevel for actions and selected tabs. Keep the hit area still on press. */
+@media (forced-colors: none) {
+  :is(.primary, .secondary, .rs-go, .wallet, .max):not(:disabled),
+  .selected-tab, .vault-list button[aria-current],
+  :is(.modes, .proof-topics, .pf-presets) button[aria-pressed=true],
+  .simulator .sim-targets button[aria-pressed=true] {
+    color: white;
+    background: var(--action-fill);
+    border: 1px solid var(--action-edge);
+    border-radius: var(--r);
+    box-shadow: var(--action-shine), var(--action-depth);
+    text-shadow: 0 1px 2px #0d338664;
+    transition: box-shadow .16s, filter .16s;
+  }
+  .selected-tab, .vault-list button[aria-current],
+  :is(.modes, .proof-topics, .pf-presets, .sim-targets) button[aria-pressed=true] {
+    box-shadow: var(--action-shine), 0 2px 5px #10235336;
+  }
+  .rs-go[aria-pressed=true]:enabled {
+    background: var(--light); color: var(--accent); border-color: currentColor;
+    box-shadow: inset 0 1px 4px #07184018; text-shadow: none;
+  }
+  :is(.secondary, .max):hover:not(:disabled) {
+    background: var(--action-fill); color: white; border-color: var(--action-edge);
+  }
+  @media (hover: hover) {
+    :is(.primary, .secondary, .rs-go, .wallet, .max):not(:disabled, [aria-pressed=true]):hover {
+      filter: saturate(1.1) brightness(1.035);
+    }
+  }
+  :is(.primary, .secondary, .rs-go, .wallet, .max):not(:disabled, [aria-pressed=true]):active {
+    box-shadow: inset 0 2px 5px #00257085, inset 0 -1px #619bff;
+    filter: brightness(.94);
+  }
+}
+
+.theme-switch { position: relative; }
+[data-theme="light"] .show-sun, [data-theme="dark"] .show-moon { display: none; }
+.mast .wallet { font-size: clamp(14px, 1.16vw, 17px); font-weight: 580; }
+.mast .controls { gap: clamp(6px, 1vw, 15px); }
+.mast .appearance { margin-right: clamp(-15px, -1vw, -6px); }
+.appearance .tip-placement { right: 50%; transform: translateX(50%); }
+@media (min-width: 861px) and (max-width: 1210px) {
+  .mast { gap: 2.2vw; }
+  .mast nav { gap: 1.8vw; }
+  .mast .controls { gap: 6px; }
+  .mast .appearance { margin-right: -6px; }
+}
+@media (max-width: 860px) {
+  /* Keep the Activity tooltip clear of the adjacent theme switch. */
+  .mast .controls .tip-placement { right: 50%; transform: translateX(50%); top: 100%; padding: 5px 0 0; }
+}
+@media (max-width: 490px) {
+  .mast .controls { gap: 0; }
+  .mast .wallet { font-size: 13px; }
+  .mast .appearance { margin: 0; }
+  .mast .appearance svg { width: 18px; }
+}
+@media (max-width: 359px) {
+  .mast .brand { font-size: 22px; }
+  .mast .wallet { font-size: 12px; gap: 3px; }
+}
+@media (max-width: 330px) {
+  .mast .wallet svg { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .theme-switch svg { transition: transform .36s var(--move); }
+  .theme-switch:is(:hover, :focus-visible) .show-sun { transform: rotate(35deg); }
+  .theme-switch:is(:hover, :focus-visible) .show-moon { transform: rotate(-15deg); }
+}

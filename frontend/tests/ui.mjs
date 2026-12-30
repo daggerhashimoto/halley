@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import report from "../verification/proofs.json" with { type: "json" };
+import allWeather from "../lib/testnet.json" with { type: "json" };
+import omnichain from "../lib/omnichain-yield.json" with { type: "json" };
 import { chromium, firefox, webkit } from "playwright";
 
 const base = process.env.APP_URL || "http://127.0.0.1:3000";
@@ -30,6 +32,13 @@ try {
   const button = name => page.getByRole("button", { name, exact: typeof name === "string" }).first();
   const open = target => item('[data-do="' + target + '"]').click();
   const modal = page.getByRole("dialog");
+  const checkContracts = async ({ contracts, riskSplit, zapper }) => {
+    await modal.locator("summary").click();
+    const expected = [contracts.elasticVault, contracts.weUsd, contracts.crossChainRateOracle,
+      contracts.stressOracle, contracts.basketFaucet, riskSplit.trancheVault, riskSplit.xBasket, zapper?.contract].filter(Boolean);
+    const links = await modal.locator("details a").evaluateAll(anchors => anchors.map(a => a.href));
+    assert.deepEqual(links.sort(), expected.map(id => "https://stellar.expert/explorer/testnet/contract/" + id).sort());
+  };
   const escape = async () => {
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
@@ -125,7 +134,19 @@ try {
   };
 
   await page.goto(base);
-  await item(".asset").first().waitFor();
+  const cards = item(".vault-card");
+  const enterVault = id => item('.vault-card[data-vault="' + id + '"] .vault-entry');
+  await cards.last().waitFor();
+  const theme = () => item("html").evaluate(root => getComputedStyle(root).colorScheme);
+  assert.equal(await theme(), "dark", "start in dark mode even on a light system");
+  await button("Switch to light mode").press("Enter");
+  assert.equal(await theme(), "light");
+  await page.reload();
+  await cards.last().waitFor();
+  assert.equal(await theme(), "light", "remember the explicit light preference");
+  await button("Switch to dark mode").click();
+  assert.equal(await theme(), "dark");
+  await page.mouse.move(0, 0);
   const brand = page.getByRole("button", { name: "Halley vault", exact: true });
   assert.equal(await brand.innerText(), "Halley");
   await brand.locator('img[src="/halley.svg"]').evaluate(image => image.decode());
@@ -135,6 +156,57 @@ try {
   }
   await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  assert.deepEqual(await cards.locator("h2").allTextContents(), ["All-Weather", "Omnichain Yield"]);
+  assert.deepEqual(await cards.locator("dl > div:first-child dd").allTextContents(), ["5.32%", "5.71%"]);
+  assert.equal(await item(".ticket").count(), 0);
+  for (const card of await cards.all()) {
+    assert.match(await card.locator("dd").last().innerText(), /^\$[\d,]+\.\d{2}$/);
+  }
+  const images = await cards.evaluateAll(nodes => nodes.map(n => n.querySelector(".optical image").getAttribute("href")));
+  assert.equal(new Set(images).size, 2);
+  await fit("vault comparison");
+  for (const width of [320, 390, 700, 701, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 810 });
+    const [a, b] = await cards.evaluateAll(nodes => nodes.map(card => {
+      const box = card.getBoundingClientRect();
+      return { right: box.right, left: box.left, heights: [...card.querySelectorAll("dt, dd, .primary")].map(n => n.getBoundingClientRect().top) };
+    }));
+    assert.ok(a.right < b.left, "side by side at " + width);
+    // Grid tracks can differ by a fractional layout unit in WebKit.
+    assert.ok(a.heights.every((top, i) => Math.abs(top - b.heights[i]) < .25),
+      "aligned APY, TVL and buttons at " + width);
+  }
+  for (const motion of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion: motion });
+    for (const card of await cards.all()) {
+      const art = card.locator(".optical");
+      const figures = card.locator(".vault-figures");
+      const before = await figures.boundingBox();
+      const box = await art.boundingBox();
+      await page.mouse.move(box.x + box.width * .8, box.y + box.height * .3);
+      if (motion === "reduce") {
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert.equal(await cards.locator("[data-lit]").count(), 0);
+      } else {
+        await card.locator('.optical[data-lit="upper"]').waitFor();
+        assert.equal(await cards.locator("[data-lit]").count(), 1);
+      }
+      assert.deepEqual(await figures.boundingBox(), before, "hover keeps both metrics stationary");
+      await page.mouse.move(1, 1);
+      await card.locator(".optical[data-lit]").waitFor({ state: "hidden" });
+    }
+  }
+  await enterVault("omnichain-yield").press("Enter");
+  await page.getByRole("heading", { name: "Omnichain Yield basket" }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("vault"), "omnichain-yield");
+  await page.goBack();
+  await cards.last().waitFor();
+  await page.goForward();
+  await page.getByRole("heading", { name: "Omnichain Yield basket" }).waitFor();
+  await button("All vaults").click();
+  await enterVault("all-weather").click();
+  await item(".asset").first().waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("vault"), "all-weather");
   assert.ok(await unit("USDC").isChecked());
   assert.ok(await unit("eUSD").isChecked());
   assert.equal(await page.getByLabel("Pay up to", { exact: true }).inputValue(), "50");
@@ -168,6 +240,104 @@ try {
     assert.ok(third > first);
   }
   const budget = page.getByLabel("Pay up to", { exact: true });
+  const vaults = page.getByRole("group", { name: "Vaults", exact: true });
+  assert.equal(await vaults.locator("[aria-current]").innerText(), "All-Weather");
+  await budget.fill("24.50");
+  await vaults.getByRole("button", { name: "Omnichain Yield" }).press("Enter");
+  await page.getByRole("heading", { name: "Omnichain Yield basket" }).waitFor();
+  assert.equal(await vaults.locator("[aria-current]").innerText(), "Omnichain Yield");
+  assert.equal(await page.title(), "Vault · Omnichain Yield · Halley");
+  assert.equal(await item(".summary .optical-vault").getAttribute("data-vault"), "omnichain-yield");
+  assert.match(await item(".summary h1").innerText(), /hyUSD/);
+  assert.deepEqual(await item(".asset .token img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
+    ["hSUSDAI", "hSUSDE", "hSYRUPUSDC", "deJAAA"].map(symbol => "/tokens/velorum/" + symbol + ".svg"));
+  await fit("Omnichain Yield");
+  await vaults.getByRole("button", { name: "Omnichain Yield" }).click();
+  await modal.locator(".vault-sheet .optical-vault[data-vault='omnichain-yield']").waitFor();
+  assert.equal(await modal.locator(".vault-sheet dd").innerText(), await item(".summary .total").innerText());
+  await checkContracts(omnichain);
+  await fit("Omnichain Yield details");
+  await escape();
+  await open("Risk");
+  const riskCards = item(".risk-card");
+  await riskCards.locator(".rs-go:enabled").nth(3).waitFor();
+  assert.equal(await page.title(), "Risk split · Halley");
+  assert.equal(await item(".vault-list, .risk-task").count(), 0);
+  assert.deepEqual(await riskCards.locator("h2").allInnerTexts(), ["All-Weather", "Omnichain Yield"]);
+  assert.deepEqual(await riskCards.locator("h3").allInnerTexts(), ["sUSD", "xBASKET", "syUSD", "xYIELD"]);
+  assert.deepEqual(await riskCards.locator(".apy-button b").allInnerTexts(), ["3.77%", "11.51%", "4.28%", "11.42%"]);
+  assert.deepEqual(await riskCards.evaluateAll(nodes => nodes.map(n => n.querySelector(".optical image").getAttribute("href"))), images);
+  await fit("both risk pools");
+  await page.setViewportSize({ width: 768, height: 950 });
+  await item(".history").hover();
+  await item(".mast .tip").filter({ hasText: "Activity" }).waitFor();
+  await button("Switch to light mode").click();
+  assert.equal(await theme(), "light");
+  await page.mouse.move(0, 0);
+  await button("Switch to dark mode").click();
+  await page.mouse.move(0, 0);
+  for (const width of [320, 390, 600, 701, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [a, b] = await riskCards.evaluateAll(cards => cards.map(card => {
+      const { left, right } = card.getBoundingClientRect();
+      const rows = [...card.querySelectorAll(".risk-cover, h3, .apy-button b, .rs-go, .risk-links")];
+      return { left, right, heights: rows.map(el => el.getBoundingClientRect().height), tops: rows.map(el => el.getBoundingClientRect().top) };
+    }));
+    assert.ok(a.right < b.left && a.heights[0] > 70 && b.heights[0] > 70, "two illustrated pools at " + width);
+    assert.ok(a.tops.every((top, i) => Math.abs(top - b.tops[i]) < 1), "aligned positions and APYs at " + width);
+  }
+  const firstRiskRow = riskCards.first().locator(".risk-row").first();
+  await firstRiskRow.hover();
+  const [firstTier, secondTier, paired, remaining] = await riskCards.locator(".risk-row")
+    .evaluateAll(rows => rows.map(row => getComputedStyle(row).backgroundColor));
+  assert.equal(firstTier, paired);
+  assert.equal(secondTier, remaining);
+  assert.notEqual(firstTier, secondTier, "hover pairs the same tier across vaults");
+  await page.mouse.move(0, 0);
+  await riskCards.last().locator(".apy-button").last().click();
+  assert.deepEqual(await modal.locator(".apy-study tbody th").allInnerTexts(), ["hyUSD", "hYIELD", "syUSD", "xYIELD"]);
+  await escape();
+  for (const [token, name, apy] of [["sUSD", "All-Weather", "3.77%"], ["syUSD", "Omnichain Yield", "4.28%"],
+    ["xBASKET", "All-Weather", "11.51%"], ["xYIELD", "Omnichain Yield", "11.42%"]]) {
+    await button("Choose " + token).click();
+    await item(".rs-order-head").getByRole("heading", { name: "Mint " + token }).waitFor();
+    assert.equal(await vaults.locator("[aria-current]").innerText(), name);
+    await item(".risk-task :is(.rs-route, .pause-notice)").first().waitFor();
+    if (!await item(".pause-notice").count()) {
+      assert.equal(await item(".rs-order-head .apy-button b").innerText(), apy);
+      assert.ok(await page.getByLabel("Pay up to", { exact: true }).isVisible());
+    }
+    if (token === "sUSD") {
+      await page.goBack();
+      await riskCards.last().waitFor();
+      await page.goForward();
+      await item(".rs-order-head").getByRole("heading", { name: "Mint sUSD" }).waitFor();
+      await page.goBack();
+    }
+    else if (token === "syUSD") await page.keyboard.press("Escape");
+    else await button("Back to positions").click();
+    await riskCards.last().waitFor();
+    assert.equal(new URL(page.url()).hash, "#risk");
+  }
+  await button("Compare $10 in Omnichain Yield").click();
+  await item(".rs-reference").waitFor();
+  assert.equal(await vaults.locator("[aria-current]").innerText(), "Omnichain Yield");
+  assert.deepEqual(await item(".rs-option h2").allInnerTexts(), ["syUSD", "xYIELD"]);
+  await button("Back to positions").click();
+  await button("Pool guide for Omnichain Yield").click();
+  await item(".rs-learn").waitFor();
+  assert.deepEqual(await item(".optical-callout text").allTextContents(), ["syUSD", "xYIELD"]);
+  await fit("Omnichain Yield risk split");
+  await open("Simulator");
+  await button("Simulate hSYRUPUSDC only").waitFor();
+  await fit("Omnichain Yield simulator");
+  await open("Overview");
+  await enterVault("omnichain-yield").click();
+  await item(".summary .total").waitFor();
+  await vaults.getByRole("button", { name: "All-Weather" }).click();
+  await page.getByRole("heading", { name: "All-Weather basket" }).waitFor();
+  assert.equal(await item(".summary .optical-vault").getAttribute("data-vault"), "all-weather");
+  assert.equal(await budget.inputValue(), "50", "a vault switch starts a fresh order");
   await button("Request 1,000 USDC").click();
   await modal.getByText(/Connect to review your request for 1,000 USDC/).waitFor();
   await escape();
@@ -188,6 +358,18 @@ try {
         el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
     });
     assert.ok(fits, "fit the USDC amount and position copy at 200% text and " + width + "px");
+    const clear = await item(".summary").evaluate(summary => {
+      const cover = summary.querySelector(".optical-vault");
+      const art = cover.getBoundingClientRect();
+      // Only the shaded side of the photograph may sit behind enlarged text.
+      if (getComputedStyle(cover).maskImage === "none") return false;
+      const labels = summary.querySelectorAll(".total, .apy-button, .rates > span, .token-difference");
+      return Array.from(labels).every(el => {
+        const box = el.getBoundingClientRect();
+        return !box.width || box.right <= art.left + art.width * .73 || box.top >= art.bottom - 1;
+      });
+    });
+    assert.ok(clear, "keep enlarged labels on the shaded part of the vault cover at " + width + "px");
   }
   await item("html").evaluate(el => el.style.removeProperty("font-size"));
   await budget.fill("24.50");
@@ -217,7 +399,7 @@ try {
     "The basket tracks corporate loans, US Treasury bills, Mexican government bills and gold.");
   assert.deepEqual(await page.getByRole("tablist", { name: "Transaction type" }).getByRole("tab").allInnerTexts(),
     ["Mint", "Redeem", "Wrap"]);
-  assert.equal(await page.title(), "Vault · Halley · Stellar Testnet");
+  assert.equal(await page.title(), "Vault · All-Weather · Halley");
   const originalRoute = page.url();
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await skip.focus();
@@ -225,8 +407,22 @@ try {
   await skip.press("Enter");
   assert.ok(await item("main").evaluate(el => el === document.activeElement));
   assert.equal(page.url(), originalRoute);
-  assert.equal(await item(".dust").first().evaluate(el => getComputedStyle(el).animationName), "none");
-  assert.equal(await item(".atlas").evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  const art = item(".optical-vault");
+  assert.equal(await art.evaluate(el => getComputedStyle(el).animationName), "none");
+  assert.equal(await art.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  assert.equal(await art.locator(".optical-piece").count(), 4);
+  await art.evaluate(async el => {
+    const image = new Image();
+    const url = el.querySelector(".optical-piece image")?.getAttribute("href");
+    if (!url || !el.clientWidth || !el.clientHeight) throw Error("Missing vault artwork");
+    image.src = url;
+    await image.decode();
+  });
+  const box = await art.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  assert.equal(await art.getAttribute("data-lit"), null, "skip pointer motion when reduced");
+  await page.mouse.move(0, 0);
   // On a landscape phone, tabbing to a partly visible row must reveal its whole outline.
   await page.setViewportSize({ width: 844, height: 390 });
   await item('[data-do="details"]').focus();
@@ -466,8 +662,7 @@ try {
   await fit("eUSD balance example");
   await escape();
   await open("details");
-  await modal.locator("summary").click();
-  assert.equal(await modal.getByRole("link").count(), 6);
+  await checkContracts(allWeather);
   await fit("vault details");
   await escape();
 
@@ -631,20 +826,30 @@ try {
     await fit("large token comparison");
     await escape();
     await open("Overview");
+    await enterVault("all-weather").click();
     await item(".asset").first().waitFor();
   }
 
   await open("Portfolio");
   await item(".pf-welcome").waitFor();
+  assert.deepEqual(await item(".pf-welcome.optical-cover > .optical-vault").evaluateAll(nodes => nodes.map(node => node.dataset.vault)),
+    ["all-weather", "omnichain-yield"]);
+  assert.equal(await item("main > .vault-list").count(), 0);
+  assert.deepEqual(await item(".pf-explore .apy-button b").allInnerTexts(), ["5.32%", "5.71%"]);
   await fit("disconnected portfolio");
-  await item(".pf-message .apy-button").click();
+  await item(".pf-message .apy-button").first().click();
   await modal.locator(".apy-study").waitFor();
   await escape();
-  await button("Explore the vault").click();
+  await button("Explore Omnichain Yield").click();
+  await modal.getByRole("heading", { name: "Omnichain Yield basket" }).waitFor();
+  await escape();
+  await button("Explore All-Weather").click();
+  await modal.getByRole("heading", { name: "All-Weather basket" }).waitFor();
   assert.equal(await item(".pf-choices b").count(), 4);
   assert.deepEqual(await item(".pf-choices strong").allInnerTexts(), ["55%", "25%", "12%", "8%"]);
   await fit("explore the vault");
   await button("Get basket tokens").click();
+  await page.waitForFunction(() => document.activeElement?.matches(".pf-editor h2"));
   const packs = page.getByLabel("Basket packs");
   await packs.fill("0");
   await item(".field-error").waitFor();
@@ -683,7 +888,7 @@ try {
   await page.mouse.move(1, 1);
   await page.setViewportSize({ width: 1366, height: 800 });
   await button("Back to portfolio").click();
-  await button("Explore the vault").click();
+  await button("Explore All-Weather").click();
   await button("How the tokens connect").click();
   await modal.getByText("Bigger price swings").waitFor();
   const protocolLogos = ["eUSD", "weUSD", "sUSD", "xBASKET"].map(symbol => "/tokens/velorum/" + symbol + ".svg");
@@ -691,10 +896,11 @@ try {
     .evaluateAll(images => images.map(img => img.getAttribute("src"))), protocolLogos);
   await fit("token map");
   await modal.getByRole("button", { name: "Compare risks" }).click();
+  await button("Pool guide for All-Weather").click();
   await item(".rs-learn").waitFor();
   await page.waitForFunction(() => document.title.startsWith("Risk split · "));
   assert.equal(await item('nav [aria-current="page"]').innerText(), "Risk split");
-  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vault", "Portfolio", "Risk split", "Simulator", "Proofs"]);
+  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vaults", "Portfolio", "Risk split", "Simulator", "Proofs"]);
   assert.equal(await item(".risk .ticket, .risk .risk-chart, .risk .result-track").count(), 0);
   assert.equal(await item(".rs-description").count(), 2);
   assert.equal(await item('.rs-source image[href="/halley.svg"]').count(), 1);
@@ -714,6 +920,7 @@ try {
     await item(".shared-info .sync-preview .status").waitFor();
     assert.equal(new URL(page.url()).hash, "#simulator/shared");
     await open("Risk");
+    await button("Pool guide for All-Weather").click();
     await item(".rs-learn").waitFor();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -888,8 +1095,22 @@ try {
   await search.waitFor();
   await page.reload();
   await item(".proof-count").waitFor();
-  assert.equal(await page.title(), "Theorem library · Halley · Stellar Testnet");
+  assert.equal(await page.title(), "Theorem library · All-Weather · Halley");
   assert.equal(await item(".proof-reference").count(), report.theorems);
+
+  // A deep link must never paint the other vault's balance before hydration.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const first = document.querySelector(".vault-list [aria-current]");
+      if (!first) return;
+      window.firstVault = first.textContent;
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(new URL("?vault=omnichain-yield", base).href);
+  await item(".summary h1").filter({ hasText: "hyUSD" }).waitFor();
+  assert.equal(await page.evaluate(() => window.firstVault), "Omnichain Yield");
   assert.ok(calls.length && calls.every(m => m === "simulateTransaction"));
   assert.deepEqual(errors, []);
   console.log(name, "browser checks passed with read-only RPC calls");

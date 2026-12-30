@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { quantity as fmt, SHARES } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Details, ExplorerLink, Icon, Panel, Primary } from "./ui";
 import type { Elastic } from "./use-elastic";
 
 type WalletProps = { app: Elastic; close: () => void; portfolio: () => void; starter?: "basket" | "usdc" };
 
 export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
+  const cfg = useVault();
+  const { eUSD, weUSD } = cfg.tokens;
   const { connection, connectNotice, connect, wallet, balances } = app;
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -31,10 +34,10 @@ export function WalletPanel({ app, close, portfolio, starter }: WalletProps) {
     </div>
     {copyError && <p className="help" role="status">Select the address above to copy it manually.</p>}
     {balances && <Details rows={[
-      ["eUSD balance", fmt(balances.eusd)],
-      ["eUSD shares", fmt(balances.shares, SHARES)],
-      ["weUSD balance", fmt(balances.wrapped, SHARES)],
-      ["Value of weUSD in eUSD", fmt(balances.underlying)],
+      [`${eUSD} balance`, fmt(balances.eusd)],
+      [`${eUSD} shares`, fmt(balances.shares, SHARES)],
+      [`${weUSD} balance`, fmt(balances.wrapped, SHARES)],
+      [`Value of ${weUSD} in ${eUSD}`, fmt(balances.underlying)],
     ]} />}
     <button className="link more-link" onClick={portfolio}>View all holdings in Portfolio <Icon name="right" /></button>
     {wallet.kind === "demo" && <p className="help">Your key stays in this browser after you disconnect. Clearing site data deletes it. Use this wallet only on Stellar Testnet. Never send real funds.</p>}

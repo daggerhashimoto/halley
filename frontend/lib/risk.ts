@@ -1,12 +1,18 @@
 import type { TrancheState } from "./read.ts";
-import { coverage, settlementCoverage, seniorShare, type Action, type Receipt, type epochs } from "./model.ts";
+import { type Action, type Receipt, type epochs } from "./model.ts";
+import { defaultVault, type VaultConfig } from "./vaults.ts";
 import { assetsFor, DOLLAR, formatUnits, projectSplit, quantity, type SharePrice } from "./units.ts";
 
-export const epochExplanation: Record<(typeof epochs)[number], string> = {
-  "Positive rebase": "Part of the pool’s gain goes to sUSD. The rest stays with xBASKET.",
-  Buffered: "The pool covers the sUSD claim. It stays unchanged this time, and xBASKET holds the rest.",
-  Shortfall: "The pool can’t cover the full sUSD claim. xBASKET has no backing left, and sUSD is worth less than its claim.",
-};
+export function epochExplanationFor(cfg: VaultConfig = defaultVault): Record<(typeof epochs)[number], string> {
+  const { sUSD, xBASKET } = cfg.tokens;
+  return {
+    "Positive rebase": `Part of the pool’s gain goes to ${sUSD}. The rest stays with ${xBASKET}.`,
+    Buffered: `The pool covers the ${sUSD} claim. It stays unchanged this time, and ${xBASKET} holds the rest.`,
+    Shortfall: `The pool can’t cover the full ${sUSD} claim. ${xBASKET} has no backing left, and ${sUSD} is worth less than its claim.`,
+  };
+}
+
+export const epochExplanation: Record<(typeof epochs)[number], string> = epochExplanationFor(defaultVault);
 
 // These projections are educational. Orders always use the contract's preview.
 export const exampleStake = 10n * DOLLAR;
@@ -30,11 +36,12 @@ export function displayBound(value: bigint, decimals: number, side: "max" | "min
 // Mirror tranche-vault's senior_yield and payable_senior_yield. Only a rise
 // above the paid high counts. A partial payment advances the mark in whole
 // rate units, so it may be a few stroops below the available headroom.
-export function settlement(pool: TrancheState, rate: bigint, backing: bigint) {
+export function settlement(pool: TrancheState, rate: bigint, backing: bigint, cfg: VaultConfig = defaultVault) {
   const { senior_nav_usd: claim, hwm_rate: high } = pool;
-  const eligible = (next: bigint) => next > high && high > 0n ? claim * (next - high) * BigInt(seniorShare) / (high * 100n) : 0n;
+  const eligible = (next: bigint) => next > high && high > 0n
+    ? claim * (next - high) * BigInt(cfg.seniorShare) / (high * 100n) : 0n;
   const owed = eligible(rate);
-  const room = backing * 100n / BigInt(settlementCoverage) - claim;
+  const room = backing * 100n / BigInt(cfg.settlementCoverage) - claim;
   if (!owed || room <= 0n) return { owed, paid: 0n, high };
   const mark = owed <= room ? rate : high + (rate - high) * room / owed;
   const paid = eligible(mark);
@@ -46,11 +53,11 @@ function proportional(stake: bigint, after: bigint, before: bigint) {
   return before > 0n ? stake * after / before : null;
 }
 
-export function compareHoldings(pool: TrancheState, move: number, settle = false) {
+export function compareHoldings(pool: TrancheState, move: number, settle = false, cfg: VaultConfig = defaultVault) {
   const { total_nav_usd: nav, senior_nav_usd: claim } = pool;
   const scale = BigInt(100 + move);
   const rate = pool.current_weusd_rate * scale / 100n;
-  const { owed, paid } = settle ? settlement(pool, rate, nav * scale / 100n) : { owed: 0n, paid: 0n };
+  const { owed, paid } = settle ? settlement(pool, rate, nav * scale / 100n, cfg) : { owed: 0n, paid: 0n };
   const after = projectSplit(nav, claim + paid, move);
   return {
     after, owed, paid, rate,
@@ -66,12 +73,19 @@ export function firstSeniorLoss(pool: TrancheState) {
   return -Number(pool.junior_nav_usd * 100n / pool.total_nav_usd + 1n);
 }
 
-export function depositImpact(pool: TrancheState, vault: SharePrice, token: Position,
-  amount: bigint, output: bigint, move: number) {
+export function depositImpact(
+  pool: TrancheState,
+  vault: SharePrice,
+  token: Position,
+  amount: bigint,
+  output: bigint,
+  move: number,
+  cfg: VaultConfig = defaultVault,
+) {
   const deposit = assetsFor(amount, vault);
   const senior = token === "sUSD";
   // Only a junior deposit can add backing for the entry settlement.
-  const entry = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd + (senior ? 0n : deposit));
+  const entry = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd + (senior ? 0n : deposit), cfg);
   const claim = pool.senior_nav_usd + entry.paid + (senior ? deposit : 0n);
   const total = assetsFor(pool.weusd_balance + amount, vault);
   const before = projectSplit(total, claim, 0);
@@ -79,7 +93,7 @@ export function depositImpact(pool: TrancheState, vault: SharePrice, token: Posi
   // move against the new claim and high, without paying pre-entry gains twice.
   const factor = BigInt(100 + move);
   const updated = { ...pool, senior_nav_usd: claim, hwm_rate: entry.high };
-  const { paid } = settlement(updated, pool.current_weusd_rate * factor / 100n, total * factor / 100n);
+  const { paid } = settlement(updated, pool.current_weusd_rate * factor / 100n, total * factor / 100n, cfg);
   const after = projectSplit(total, claim + paid, move);
   const outstanding = (senior ? pool.total_senior_shares : pool.total_junior_shares) + output;
   const currentValue = (senior ? before.senior : before.junior) * output / outstanding;
@@ -92,23 +106,24 @@ export function positionAmount(amount: bigint, decimals: number) {
     formatUnits(amount, decimals, 2);
 }
 
-export function tradePause(pool: TrancheState, token: Position, mint: boolean) {
+export function tradePause(pool: TrancheState, token: Position, mint: boolean, cfg: VaultConfig = defaultVault) {
+  const { sUSD, xBASKET } = cfg.tokens;
   const junior = token === "xBASKET";
   if ((mint || junior) && pool.underlying_status !== 0) {
-    return "The basket valuation is on hold. Only sUSD redemptions can proceed until prices are live.";
+    return `The basket valuation is on hold. Only ${sUSD} redemptions can proceed until prices are live.`;
   }
   if (junior && !pool.junior_nav_usd) {
-    return "xBASKET has no remaining backing. The pool has to recover above the sUSD claim before xBASKET has value again.";
+    return `${xBASKET} has no remaining backing. The pool has to recover above the ${sUSD} claim before ${xBASKET} has value again.`;
   }
   if (!mint && !junior && !pool.eff_senior_nav_usd) {
-    return "The pool has no remaining value to return for sUSD.";
+    return `The pool has no remaining value to return for ${sUSD}.`;
   }
-  const { owed, paid } = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd);
+  const { owed, paid } = settlement(pool, pool.current_weusd_rate, pool.total_nav_usd, cfg);
   if (mint && !junior && !pool.mint_senior_allowed) {
-    return owed > paid ? "The pool needs more backing to settle gains owed to sUSD before new sUSD can be issued." :
-      "The pool needs more backing before it can issue sUSD. New deposits must leave at least " + coverage + "% coverage.";
+    return owed > paid ? `The pool needs more backing to settle gains owed to ${sUSD} before new ${sUSD} can be issued.` :
+      `The pool needs more backing before it can issue ${sUSD}. New deposits must leave at least ${cfg.coverage}% coverage.`;
   }
   if (!mint && junior && !pool.redeem_junior_allowed) {
-    return "The pool needs more backing before anyone can redeem xBASKET. A withdrawal must leave at least " + coverage + "% coverage, including gains owed to sUSD.";
+    return `The pool needs more backing before anyone can redeem ${xBASKET}. A withdrawal must leave at least ${cfg.coverage}% coverage, including gains owed to ${sUSD}.`;
   }
 }

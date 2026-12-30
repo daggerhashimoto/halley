@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { settlementCoverage, seniorShare, assets, symbols } from "@/lib/model";
+import { tokenLabel, type VaultConfig } from "@/lib/vaults";
 import type { TrancheState } from "@/lib/read";
 import { compareHoldings, exampleStake, firstSeniorLoss, type depositImpact, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits as fmt, quantity, weight } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Scale } from "./instruments";
 import { Coin, Icon } from "./ui";
 import { Constellation, PositionButton, positions, RiskSeal, type Choices } from "./risk-positions";
@@ -18,6 +19,7 @@ const riskTokens = [
 export function StakeValues({ result, bars = false, stake = exampleStake }: {
   result: Pick<Result, "weUSD" | "sUSD" | "xBASKET"> & { eUSD?: bigint | null }; bars?: boolean; stake?: bigint;
 }) {
+  const cfg = useVault();
   const outcomes = result.eUSD === undefined ? riskTokens : [
     ["eUSD", "Count changes"], ["weUSD", "Price changes"], ["sUSD", "Losses last"], ["xBASKET", "Losses first"],
   ] as const;
@@ -29,7 +31,7 @@ export function StakeValues({ result, bars = false, stake = exampleStake }: {
     {outcomes.map(([token, label]) => {
       const value = result[token] ?? null;
       return <div key={token} data-symbol={token} className="outcome">
-        <span className="token-name"><Coin symbol={token} size={36} />{token}</span>
+        <span className="token-name"><Coin symbol={token} size={36} />{tokenLabel(cfg, token)}</span>
         {bars && <>
           <span className="outcome-role">{label}</span>
           <span className="result-track" aria-hidden="true">
@@ -54,19 +56,20 @@ function Movement({ move, change }: Omit<Scenario, "pool">) {
   </div>;
 }
 
-function story(result: Result, token: Position) {
+function story(result: Result, token: Position, cfg: VaultConfig) {
+  const { sUSD, xBASKET } = cfg.tokens;
   const value = result[token];
   if (value === null) return "A comparison needs a positive starting value.";
   if (token === "sUSD") {
-    if (value < exampleStake) return "The drop exceeds xBASKET’s value. sUSD covers the difference.";
-    if (value > exampleStake) return result.paid ? "Your balance grows as sUSD shares in gains above the previous paid price." :
-      "The basket recovers, restoring part of the value owed to sUSD.";
-    return result.weUSD !== null && result.weUSD < exampleStake ? "xBASKET covers this drop. Your sUSD balance stays the same." :
-      "No new gains are paid to sUSD at this price.";
+    if (value < exampleStake) return `The drop exceeds ${xBASKET}’s value. ${sUSD} covers the difference.`;
+    if (value > exampleStake) return result.paid ? `Your balance grows as ${sUSD} shares in gains above the previous paid price.` :
+      `The basket recovers, restoring part of the value owed to ${sUSD}.`;
+    return result.weUSD !== null && result.weUSD < exampleStake ? `${xBASKET} covers this drop. Your ${sUSD} balance stays the same.` :
+      `No new gains are paid to ${sUSD} at this price.`;
   }
-  if (value === 0n) return "The drop uses all of xBASKET’s value.";
-  if (value < exampleStake) return "xBASKET covers losses first, so the token price falls.";
-  return value > exampleStake ? "The token price rises with the gains left after sUSD gets its share." : "The value left for xBASKET stays the same.";
+  if (value === 0n) return `The drop uses all of ${xBASKET}’s value.`;
+  if (value < exampleStake) return `${xBASKET} covers losses first, so the token price falls.`;
+  return value > exampleStake ? `The token price rises with the gains left after ${sUSD} gets its share.` : `The value left for ${xBASKET} stays the same.`;
 }
 
 function Change({ from, to }: { from: bigint; to: bigint }) {
@@ -81,7 +84,9 @@ export function Comparison({ pool, move, change, deposit, ...choices }: Scenario
     budget: string; paid?: bigint;
   };
 }) {
-  const result = compareHoldings(pool, move, true);
+  const cfg = useVault();
+  const { weUSD, sUSD, xBASKET } = cfg.tokens;
+  const result = compareHoldings(pool, move, true, cfg);
   const selected = deposit?.selected;
   const rising = move >= 0;
   return <>
@@ -95,14 +100,15 @@ export function Comparison({ pool, move, change, deposit, ...choices }: Scenario
     <Constellation stake={deposit ? <>{move > 0 ? "+" : "−"}{Math.abs(move)}%<small>basket</small></> : <>$10<small>in each</small></>} move={move} />
     <div className="rs-branches rs-simulation" aria-live="polite" aria-atomic="true">
       {positions.map(token => {
+        const shown = tokenLabel(cfg, token);
         const impact = token === selected ? deposit?.impact : deposit?.other;
         const value = deposit ? impact?.value : result[token];
-        return <section className="rs-option" data-symbol={token} key={token} aria-label={token}>
-          <h2><RiskSeal token={token} size={56} />{token}</h2>
+        return <section className="rs-option" data-symbol={token} key={token} aria-label={shown}>
+          <h2><RiskSeal token={token} size={56} />{shown}</h2>
           <strong className="rs-result">{value != null ? dollarValue(value) : "—"}</strong>
           {deposit ? impact ? <Change from={impact.currentValue} to={impact.value} /> :
             <span className="rs-change">{deposit.otherError ? "Unavailable" : "Checking…"}</span> :
-            <p className="rs-description">{story(result, token)}</p>}
+            <p className="rs-description">{story(result, token, cfg)}</p>}
           <PositionButton token={token} selected={selected} {...choices} />
         </section>;
       })}
@@ -112,15 +118,15 @@ export function Comparison({ pool, move, change, deposit, ...choices }: Scenario
       {deposit.otherError && <p className="rs-note" role="status">{deposit.otherError}
         {" "}<button className="link" onClick={deposit.retry}>Retry</button></p>}
       <details className="more rs-math"><summary>How are these calculated?</summary>
-        <p>Each example puts the whole deposit into one position. The pool starts at {dollarValue(pool.total_nav_usd)}, with {dollarValue(pool.senior_nav_usd)} owed to sUSD.</p>
+        <p>Each example puts the whole deposit into one position. The pool starts at {dollarValue(pool.total_nav_usd)}, with {dollarValue(pool.senior_nav_usd)} owed to {sUSD}.</p>
         <p>{deposit.paid !== undefined ? <>The quote spends about {quantity(deposit.paid)} USDC for </> : "You deposit "}
-          {dollarValue(deposit.impact.deposit)} of weUSD. The change shown is relative to the value of your new position, excluding any positions you already own.</p>
-        <p>{rising ? "sUSD shares in eligible gains above the previous paid price. xBASKET receives what remains." :
-          "xBASKET covers losses first. Once its value runs out, sUSD also loses value."} Actual prices and settlement can differ.</p>
+          {dollarValue(deposit.impact.deposit)} of {weUSD}. The change shown is relative to the value of your new position, excluding any positions you already own.</p>
+        <p>{rising ? `${sUSD} shares in eligible gains above the previous paid price. ${xBASKET} receives what remains.` :
+          `${xBASKET} covers losses first. Once its value runs out, ${sUSD} also loses value.`} Actual prices and settlement can differ.</p>
       </details>
     </> : <>
       {result.weUSD !== null && <p className="rs-reference"><Coin symbol="weUSD" size={23} />
-        <span>Keeping $10 in weUSD would give you <b>{dollarValue(result.weUSD)}</b>.</span></p>}
+        <span>Keeping $10 in {weUSD} would give you <b>{dollarValue(result.weUSD)}</b>.</span></p>}
       <p className="rs-note">Based on the {pool.underlying_status ? "last accepted" : "current"} pool. These examples show existing holdings after settlement.</p>
     </>}
   </>;
@@ -129,19 +135,22 @@ export function Comparison({ pool, move, change, deposit, ...choices }: Scenario
 const chapters = ["The basket", "Sharing gains", "Covering losses"] as const;
 
 function Outcome({ token, value, children }: { token: Position; value: bigint | null; children: ReactNode }) {
+  const cfg = useVault();
   return <section className="rs-option" data-symbol={token}>
     <RiskSeal token={token} />
-    <h2>{token}</h2>
+    <h2>{tokenLabel(cfg, token)}</h2>
     <strong className="rs-result">{value === null ? "—" : dollarValue(value)}</strong>
     <p className="rs-description">{children}</p>
   </section>;
 }
 
 export function Walkthrough({ pool, details, compare }: { pool: TrancheState; details: () => void; compare: () => void }) {
+  const cfg = useVault();
+  const { eUSD, weUSD, sUSD, xBASKET } = cfg.tokens;
   const [chapter, setChapter] = useState(0);
   const gain = chapter === 1;
   const move = gain ? 10 : -10;
-  const result = compareHoldings(pool, move, true);
+  const result = compareHoldings(pool, move, true, cfg);
   const threshold = firstSeniorLoss(pool);
   return <div className="rs-walk">
     <h1 tabIndex={-1}>How the pool works</h1>
@@ -152,24 +161,24 @@ export function Walkthrough({ pool, details, compare }: { pool: TrancheState; de
     </div>
     <div aria-live="polite">
       {!chapter ? <>
-        <p className="rs-intro">Both positions share a pool of weUSD. Its price follows the four assets in the All-Weather basket.</p>
+        <p className="rs-intro">Both positions share a pool of {weUSD}. Its price follows the four assets in the {cfg.name} basket.</p>
         <Constellation />
         <div className="rs-branches">
-          <Outcome token="sUSD" value={pool.eff_senior_nav_usd}>sUSD has first claim on the pool. Your balance can change as the pool shares gains.</Outcome>
-          <Outcome token="xBASKET" value={pool.junior_nav_usd}>xBASKET holds the rest. Your token count stays fixed while the price changes.</Outcome>
+          <Outcome token="sUSD" value={pool.eff_senior_nav_usd}>{sUSD} has first claim on the pool. Your balance can change as the pool shares gains.</Outcome>
+          <Outcome token="xBASKET" value={pool.junior_nav_usd}>{xBASKET} holds the rest. Your token count stays fixed while the price changes.</Outcome>
         </div>
         <p className="rs-note">Current pool value · {dollarValue(pool.total_nav_usd)}</p>
-        <div className="rs-assets">{symbols.map(symbol => <span key={symbol}>
-          <Coin symbol={symbol} size={28} /><b>{symbol}</b>{assets[symbol].name}
+        <div className="rs-assets">{cfg.symbols.map(symbol => <span key={symbol}>
+          <Coin symbol={symbol} size={28} /><b>{symbol}</b>{cfg.assets[symbol].name}
         </span>)}</div>
       </> : <>
         <p className="rs-intro">If the basket {gain ? "grows" : "falls"} 10%, here’s how $10 in each position could look after settlement.</p>
         <Constellation stake={<>$10<small>in each</small></>} move={move} />
         <div className="rs-branches rs-simulation">
-          {positions.map(token => <Outcome key={token} token={token} value={result[token]}>{story(result, token)}</Outcome>)}
+          {positions.map(token => <Outcome key={token} token={token} value={result[token]}>{story(result, token, cfg)}</Outcome>)}
         </div>
-        <p className="rs-explanation">{gain ? <>sUSD can earn {seniorShare}% of the growth on its portion above the previous paid price of {quantity(pool.hwm_rate)} eUSD per weUSD. The pool must keep at least {(settlementCoverage / 100).toFixed(2)}× coverage after payment.</> :
-          <>xBASKET currently covers the first {dollarValue(pool.junior_nav_usd)} of losses.{threshold !== null && <> At a {Math.abs(threshold)}% drop, the pool would no longer cover the full value of sUSD.</>}</>}</p>
+        <p className="rs-explanation">{gain ? <>{sUSD} can earn {cfg.seniorShare}% of the growth on its portion above the previous paid price of {quantity(pool.hwm_rate)} {eUSD} per {weUSD}. The pool must keep at least {(cfg.settlementCoverage / 100).toFixed(2)}× coverage after payment.</> :
+          <>{xBASKET} currently covers the first {dollarValue(pool.junior_nav_usd)} of losses.{threshold !== null && <> At a {Math.abs(threshold)}% drop, the pool would no longer cover the full value of {sUSD}.</>}</>}</p>
       </>}
     </div>
     <div className="rs-steps">

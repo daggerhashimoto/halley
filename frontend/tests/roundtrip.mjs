@@ -41,10 +41,14 @@ async function chooseUnit(page, name) {
   if (await page.locator(".ticket .amount-label .unit").first().innerText() === name) return;
   await btn(page, name === "Shares" ? /by shares$/ : /by eUSD$/).click();
 }
-const nav = (page, key) => page.locator('[data-do="' + key + '"]').click();
-const position = (page, token) => page.locator('.pf-entry[data-symbol="' + token + '"]');
+async function nav(page, key) {
+  await page.locator('[data-do="' + key + '"]').click();
+  if (key === "Overview") await page.locator('.vault-card[data-vault="all-weather"] a').click();
+}
+const position = (page, token) => page.locator('.pf-list[data-vault="all-weather"] .pf-entry[data-symbol="' + token + '"]');
+const basketFunds = page => page.locator(".pf-funds").filter({ hasText: /basket tokens/i });
 async function openStarter(page) {
-  await btn(page, "Explore the vault").click();
+  await btn(page, /^Explore (All-Weather|the vault)$/).click();
   await btn(dialog(page), "Get basket tokens").click();
   await page.getByLabel("Basket packs").waitFor();
 }
@@ -81,7 +85,7 @@ async function wallet(width, fromStarter = false) {
         request.postDataJSON().method === "sendTransaction") submissions++;
   });
   page.setDefaultTimeout(40000);
-  await page.goto(base.href);
+  await page.goto(new URL("?vault=all-weather", base).href);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   if (fromStarter) {
     await selectBasket(page);
@@ -319,7 +323,7 @@ async function exitAfterFailure(owner) {
   await page.unrouteAll({ behavior: "wait" });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("about:blank");
-  await page.goto(base.origin);
+  await page.goto(new URL("?vault=all-weather", base.origin).href);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   await page.locator(".capacity").waitFor();
   await nav(page, "wallet");
@@ -384,6 +388,7 @@ async function syncAndSettle(owner) {
   assert.equal(after.supply, preview.rebase.after);
   console.log("Accepted reserve", formatUnits(before.supply), "to", formatUnits(after.supply), "eUSD");
 
+  await btn(page, "Pool guide for All-Weather").click();
   await btn(page, "Pool details").click();
   const epoch = await previewEpoch();
   await dialog(page).getByText("Settlement details", { exact: true }).click();
@@ -482,7 +487,7 @@ async function starterJourney() {
   await confirm(owner, "mint_shares");
   const existing = (await readBalances(address)).shares;
   assert.ok(existing > 0n);
-  await page.locator(".pf-funds").filter({ hasText: "in basket tokens" }).click();
+  await basketFunds(page).click();
   await btn(dialog(page), "Mint eUSD").click();
   await page.getByLabel("You mint", { exact: true }).fill("3");
   await btn(page, "Review mint").click();
@@ -620,7 +625,7 @@ async function guidedJourney(syncFirst = false) {
   await confirm(owner, "unwrap", { next: "Redeem eUSD" });
   await btn(page, "Review redemption").click();
   await confirm(owner, "redeem_shares", { next: "View portfolio" });
-  await page.locator(".pf-funds").filter({ hasText: "in basket tokens" }).waitFor();
+  await basketFunds(page).waitFor();
   assert.equal(await page.locator(".pf-entry").count(), 0);
   await checkUI(page, "back-to-basket");
   await verifyEmpty(owner, syncFirst ? 9 : 7);
@@ -719,7 +724,10 @@ async function vaultJourney() {
   const junior = account.junior * pool.junior_nav_usd / pool.total_junior_shares;
   const expected = portfolioValue(balances, reserve.basket, account.senior, junior);
   assert.equal(await total.innerText(), dollarValue(expected.positions));
-  await page.locator(".pf-funds").filter({ hasText: dollarValue(expected.collateral) }).waitFor();
+  await basketFunds(page).click();
+  assert.equal(await dialog(page).locator(".breakdown tfoot td").innerText(), dollarValue(expected.collateral));
+  await page.keyboard.press("Escape");
+  await dialog(page).waitFor({ state: "hidden" });
   assert.ok([balances.eusd, balances.wrapped, account.senior, account.junior].every(n => n > 0n));
   await checkUI(page, "all-positions");
   await page.setViewportSize({ width: 375, height: 812 });

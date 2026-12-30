@@ -1,0 +1,80 @@
+{
+  "id": "omnichain-yield",
+  "name": "Omnichain Yield",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contracts": {
+    "tokens": {
+      "hSUSDAI": "CAKCFV72HLVDLRZFJAJAL2TLDICNJ2OASFIP4WTNFIYWABKLWI53VFGL",
+      "hSUSDE": "CBLERWB5MNDAQO27WHK3VRLH34ZGU4PDGTZ3ZQL5MVYVDSODIVHE3O5F",
+      "hSYRUPUSDC": "CBXPBDI2NPHVDAKYD5ET3EYLF3YCDS5Q2AJTARKMJ6DILAN36IEVCOWZ",
+      "deJAAA": "CAGPXM2ITGYUAWMMYAALXNIHOKC3WZAFF63TNG4LY5OYLLDIIXAMTNL4"
+    },
+    "crossChainRateOracle": "CDQRGXOJU6YLXB4XKATAURGZK6JDSS74WE3R4O47ZG7E4KEVZ277WOX5",
+    "stressOracle": "CANFIAPMKG3KRJLBA6NN36ZOQUD2FYQMZNZOEMNMSQYILFRXFCTVQRQP",
+    "basketFaucet": null,
+    "elasticVault": "CBFM4CD4BBLNA5JZHBNBGNGXJCJBSEZDEN5I4VWGYP7N4IKPJO7JIJLT",
+    "weUsd": "CAFO3XVLKCYWLC6YVN7BNHKMG3UEU2GYKDA2PGSYRS7PHNWG3BKI25CN"
+  },
+  "riskSplit": {
+    "trancheVault": "CBMN7P25PDIQ6SCMYW24ZXY4FF76AHHL2HTAELUI7O4EEZTA57E3HDTD",
+    "xBasket": "CB66HICKUQOP4ZF42RJFRKV6OJZTEKBAKJR4ANSSPA64NTYL25SIS47V",
+    "seniorYieldShareBps": 7500,
+    "minCrBps": 11500
+  },
+  "reference": {
+    "capturedAtUtc": "2026-12-30T20:06:00.000Z",
+    "assets": [
+      {
+        "symbol": "hSUSDAI",
+        "targetBps": 3000,
+        "price8": "113413603",
+        "observedAtUtc": "2026-12-30T20:05:00.000Z"
+      },
+      {
+        "symbol": "hSUSDE",
+        "targetBps": 2500,
+        "price8": "126623329",
+        "observedAtUtc": "2026-12-30T20:05:00.000Z"
+      },
+      {
+        "symbol": "hSYRUPUSDC",
+        "targetBps": 2500,
+        "price8": "120054400",
+        "observedAtUtc": "2026-12-30T20:05:00.000Z"
+      },
+      {
+        "symbol": "deJAAA",
+        "targetBps": 2000,
+        "price8": "106052657",
+        "observedAtUtc": "2026-12-29T05:51:00.000Z"
+      }
+    ]
+  },
+  "zapper": {
+    "usdc": "CBJVSSAVA56GFQIMJEH7YQWN5EDM74BW2NCKSPRU5TL47FANQNWTV3TL",
+    "contract": "CDIAZXMMYOCL2JCFJDKBEYLJHDSIKG2VIS3T7S256BOKI7BJX54LPT2D",
+    "pools": {
+      "hSUSDAI": {
+        "venue": "SushiV3",
+        "pool": "CB753GGC3SZ2RM3G2L5NCF47BOCCEIWF2ZYQMUTWJJUHZIXDQFXC5DF7",
+        "feeBps": 5
+      },
+      "hSUSDE": {
+        "venue": "SushiV3",
+        "pool": "CC5CCVIGH74XNWQCCJIYIG7LXMV2R6V5YTBNVVDZ4CFGEI4MHQZ2JRPA",
+        "feeBps": 5
+      },
+      "hSYRUPUSDC": {
+        "venue": "SushiV3",
+        "pool": "CBYFO5PWHIF3PZ722UIT5PQXNZYS3TXRFIDE25DAAO6WUJUIGZFR5NMG",
+        "feeBps": 5
+      },
+      "deJAAA": {
+        "venue": "SushiV3",
+        "pool": "CCGHNBZUXPJRJPC7FU2JUTB2XGEVHEG352NPXTA7N5J2U2MOQB3O2ASF",
+        "feeBps": 5
+      }
+    }
+  }
+}

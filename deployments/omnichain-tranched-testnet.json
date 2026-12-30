@@ -1,0 +1,276 @@
+{
+  "layerzero": {
+    "stellarEndpoint": "CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV",
+    "stellarUln": "CCMLPCAWCPIIMXOHJJKU3NZLOFTT2O6QTB2UUFPN6SEHLK35QRHVKKMB",
+    "stellarActiveDvn": "CB7EWGPRGD3R3CD2DIYIVXMOEFDINVBGBFFQLFMEMXFWJFJIMHA7ZLSA",
+    "evmEndpoint": "0x6edce65403992e310a62460808c4b910d972f10f"
+  },
+  "rails": {
+    "deployedAtUtc": "2026-12-30T20:05:20.811Z",
+    "stellar": {
+      "eid": 40600,
+      "deployer": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+      "deployerBytes32": "0xe8441136c163a33b4157258c313d734b8c0b083f060dfd1ae619a7f74f5ab847",
+      "hSUSDAI": "CAKCFV72HLVDLRZFJAJAL2TLDICNJ2OASFIP4WTNFIYWABKLWI53VFGL",
+      "hSUSDE": "CBLERWB5MNDAQO27WHK3VRLH34ZGU4PDGTZ3ZQL5MVYVDSODIVHE3O5F",
+      "hSYRUPUSDC": "CBXPBDI2NPHVDAKYD5ET3EYLF3YCDS5Q2AJTARKMJ6DILAN36IEVCOWZ",
+      "crossChainRateOracle": "CDQRGXOJU6YLXB4XKATAURGZK6JDSS74WE3R4O47ZG7E4KEVZ277WOX5",
+      "baseUsdOracle": "CBOZELJIDVKHU2KS5RN3A4QZCMTSXHF4TDXBETWN7SB77XCO44YOQLJW",
+      "baseUsdc": "CBJVSSAVA56GFQIMJEH7YQWN5EDM74BW2NCKSPRU5TL47FANQNWTV3TL"
+    },
+    "evm": {
+      "eid": 40231,
+      "chainId": 421614,
+      "rpcUrl": "https://sepolia-rollup.arbitrum.io/rpc",
+      "lzEndpoint": "0x6edce65403992e310a62460808c4b910d972f10f",
+      "deployer": "0xF34d8fdAe3629030738afa10356f94aEa98F7f5f",
+      "mockUsdc6": "0x62fD67E256370d1741C219bAF8A1De9A86C31973",
+      "mockUsd18": "0x48535bd54c240e9F32f4AD7A9CFAce09F3F8cbA8",
+      "mockSusdaiVault": "0xbE654b88744ab8CaEc85C4222F63133cFC48CC0B",
+      "mockSusdeVault": "0x982867a797b429e98b05904Ec4f98d17324aC589",
+      "mockSyrupVault": "0x6726Ca3E0F1E0be541032e0feC0565C69eBf316a",
+      "susdaiAdapter": "0xa0777A1e39Ffa786e1861e49367ADe87AAdd2e3A",
+      "susdeAdapter": "0x89E8833a2074Ec5B3F6347629194A73515586134",
+      "syrupAdapter": "0xd5b9E809E77626f9509C224523C8BA403f2b3225",
+      "ratePusher": "0x46d1dFa0E644027Edd3DEf1C066E4cc89f018B4e"
+    },
+    "initialBridgeMessages": {
+      "RatePush3": {
+        "evmTxHash": "0x0921029603547eebcf7c67e91c92b383f511c7053be62993425930953bcab414",
+        "stellarTxHash": "8642d64f50d226caf1efd36cb660f8418c01322c4b4a61909681d70a93549d29"
+      },
+      "msUSDai": {
+        "evmTxHash": "0x118db2d37a3806b265e283729ad69e5e66f0995ed781e495c29d604d094ed8bc",
+        "stellarTxHash": "be1e1f069ab69ae33b24d7ea105063c368cb2016c443b16b4724d3934dc62fa2"
+      },
+      "msUSDe": {
+        "evmTxHash": "0xcbd7c5c030514704618dc0c77ee2f3a45bcc9f4bb24b46d1dfb723116dddac73",
+        "stellarTxHash": "b0038056152586dcf7c9bc21cd7f154d115d0ac67a1eddd8ceafc5059208a8ee"
+      },
+      "msyrupUSDC": {
+        "evmTxHash": "0xa8503bc9abacb0fd3ffaf80edebf64ae61535fcc85fb341d4b042c1ca1780988",
+        "stellarTxHash": "72f4557ca3c46f6cfab59254c4d339e63cbaeb3280465ca35a21645a4c069e58"
+      }
+    }
+  },
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "admin": "GDUEIEJWYFR2GO2BK4SYYMJ5ONFYYCYIH4DA37I24YM2P52PLK4EPRR6",
+  "deployedAtUtc": "2026-12-30T20:08:35.353Z",
+  "profile": "100% Organic Yield (0% Merkl) — Tranched Omnichain Credit & DeFi Vault",
+  "basketWeightsBps": {
+    "hSUSDAI": 3000,
+    "hSUSDE": 2500,
+    "hSYRUPUSDC": 2500,
+    "deJAAA": 2000
+  },
+  "trancheConfig": {
+    "seniorYieldShareBps": 7500,
+    "minCrBps": 11500,
+    "initialCrBps": 12500
+  },
+  "tokens": {
+    "reserve": {
+      "address": "CBFM4CD4BBLNA5JZHBNBGNGXJCJBSEZDEN5I4VWGYP7N4IKPJO7JIJLT",
+      "name": "Halley Omnichain Yield Reserve",
+      "symbol": "hyUSD",
+      "decimals": 7
+    },
+    "wrapped": {
+      "address": "CAFO3XVLKCYWLC6YVN7BNHKMG3UEU2GYKDA2PGSYRS7PHNWG3BKI25CN",
+      "name": "Halley Omnichain Yield",
+      "symbol": "hYIELD",
+      "decimals": 13
+    },
+    "senior": {
+      "address": "CBMN7P25PDIQ6SCMYW24ZXY4FF76AHHL2HTAELUI7O4EEZTA57E3HDTD",
+      "name": "Halley Omnichain Senior Yield",
+      "symbol": "syUSD",
+      "decimals": 7
+    },
+    "junior": {
+      "address": "CB66HICKUQOP4ZF42RJFRKV6OJZTEKBAKJR4ANSSPA64NTYL25SIS47V",
+      "name": "Halley Omnichain Junior Yield",
+      "symbol": "xYIELD",
+      "decimals": 13
+    }
+  },
+  "contracts": {
+    "elasticVault": "CBFM4CD4BBLNA5JZHBNBGNGXJCJBSEZDEN5I4VWGYP7N4IKPJO7JIJLT",
+    "hYield": "CAFO3XVLKCYWLC6YVN7BNHKMG3UEU2GYKDA2PGSYRS7PHNWG3BKI25CN",
+    "trancheVault": "CBMN7P25PDIQ6SCMYW24ZXY4FF76AHHL2HTAELUI7O4EEZTA57E3HDTD",
+    "xYield": "CB66HICKUQOP4ZF42RJFRKV6OJZTEKBAKJR4ANSSPA64NTYL25SIS47V",
+    "basketZapper": "CDIAZXMMYOCL2JCFJDKBEYLJHDSIKG2VIS3T7S256BOKI7BJX54LPT2D",
+    "usdc": "CBJVSSAVA56GFQIMJEH7YQWN5EDM74BW2NCKSPRU5TL47FANQNWTV3TL",
+    "oracles": {
+      "crossChainRateOracle": "CDQRGXOJU6YLXB4XKATAURGZK6JDSS74WE3R4O47ZG7E4KEVZ277WOX5",
+      "stressOracle": "CANFIAPMKG3KRJLBA6NN36ZOQUD2FYQMZNZOEMNMSQYILFRXFCTVQRQP"
+    },
+    "collateral": {
+      "hSUSDAI": "CAKCFV72HLVDLRZFJAJAL2TLDICNJ2OASFIP4WTNFIYWABKLWI53VFGL",
+      "hSUSDE": "CBLERWB5MNDAQO27WHK3VRLH34ZGU4PDGTZ3ZQL5MVYVDSODIVHE3O5F",
+      "hSYRUPUSDC": "CBXPBDI2NPHVDAKYD5ET3EYLF3YCDS5Q2AJTARKMJ6DILAN36IEVCOWZ",
+      "deJAAA": "CAGPXM2ITGYUAWMMYAALXNIHOKC3WZAFF63TNG4LY5OYLLDIIXAMTNL4"
+    },
+    "pools": {
+      "hSUSDAI": {
+        "venue": "SushiV3",
+        "pool": "CB753GGC3SZ2RM3G2L5NCF47BOCCEIWF2ZYQMUTWJJUHZIXDQFXC5DF7",
+        "usdcIsToken0": true,
+        "feeBps": 5
+      },
+      "hSUSDE": {
+        "venue": "SushiV3",
+        "pool": "CC5CCVIGH74XNWQCCJIYIG7LXMV2R6V5YTBNVVDZ4CFGEI4MHQZ2JRPA",
+        "usdcIsToken0": false,
+        "feeBps": 5
+      },
+      "hSYRUPUSDC": {
+        "venue": "SushiV3",
+        "pool": "CBYFO5PWHIF3PZ722UIT5PQXNZYS3TXRFIDE25DAAO6WUJUIGZFR5NMG",
+        "usdcIsToken0": true,
+        "feeBps": 5
+      },
+      "deJAAA": {
+        "venue": "SushiV3",
+        "pool": "CCGHNBZUXPJRJPC7FU2JUTB2XGEVHEG352NPXTA7N5J2U2MOQB3O2ASF",
+        "usdcIsToken0": true,
+        "feeBps": 5,
+        "sharedWithVault1": true
+      }
+    }
+  },
+  "wasmSha256": {
+    "elasticVault": "2132e80e472657e1e26063e79964214c75050d84205ca1315eb85acca21dbbe2",
+    "weUsd": "40db859f3359e59e9bfc754f14a2be65c280c8d44b8a15803ce55f954b1c1050",
+    "trancheVault": "d3acc327cfcddbf74beed89d59c4727539b886ced2565c55cee6072b34026aeb",
+    "xBasketToken": "485ae95f5a15ec733379b5f2de8a51eef1c3936b912c7d9966a5c7681db55e6e",
+    "basketZapper": "88791906e7f7b43d1c74f583e167f4a313297efa65bfce0314fae7f0dafa3ea2",
+    "crossChainOft": "ccdaeca69aa74925c48488d76f287e1e391d27738bcf31e3afb7800181f3a38a",
+    "crossChainOracle": "026c382ac03d1f6778e10a63f9a58ad6f62bcc5bc0bb9f39c61899e324fc77b0"
+  },
+  "initialization": {
+    "initialSnapshot": {
+      "accepted": {
+        "obs_ts": [
+          1798660990,
+          1798660990,
+          1798660990,
+          1798661162
+        ],
+        "prices": [
+          "11341360",
+          "12662332",
+          "12005440",
+          "10605265"
+        ]
+      },
+      "min_obs_ts": 1798660990,
+      "nav_usd": "3250000010",
+      "status": 0
+    },
+    "initialBasketState": [
+      {
+        "pool_balance": "8596852571",
+        "price_obs_ts": 1798660990,
+        "price_usd": "11341360",
+        "reserved_claims": "0",
+        "token": "CAKCFV72HLVDLRZFJAJAL2TLDICNJ2OASFIP4WTNFIYWABKLWI53VFGL",
+        "token_decimals": 8,
+        "value_usd": "974999998"
+      },
+      {
+        "pool_balance": "6416669529",
+        "price_obs_ts": 1798660990,
+        "price_usd": "12662332",
+        "reserved_claims": "0",
+        "token": "CBLERWB5MNDAQO27WHK3VRLH34ZGU4PDGTZ3ZQL5MVYVDSODIVHE3O5F",
+        "token_decimals": 8,
+        "value_usd": "812499999"
+      },
+      {
+        "pool_balance": "67677654",
+        "price_obs_ts": 1798660990,
+        "price_usd": "12005440",
+        "reserved_claims": "0",
+        "token": "CBXPBDI2NPHVDAKYD5ET3EYLF3YCDS5Q2AJTARKMJ6DILAN36IEVCOWZ",
+        "token_decimals": 6,
+        "value_usd": "812500014"
+      },
+      {
+        "pool_balance": "61290311852179083038",
+        "price_obs_ts": 1798661162,
+        "price_usd": "10605265",
+        "reserved_claims": "0",
+        "token": "CAGPXM2ITGYUAWMMYAALXNIHOKC3WZAFF63TNG4LY5OYLLDIIXAMTNL4",
+        "token_decimals": 18,
+        "value_usd": "649999999"
+      }
+    ],
+    "initialTrancheState": {
+      "cr_bps": 12500,
+      "current_weusd_rate": "10000000",
+      "eff_senior_nav_usd": "1000000000",
+      "hwm_rate": "10000000",
+      "junior_leverage_bps": 49999,
+      "junior_nav_usd": "250000001",
+      "last_epoch_ts": 1798661222,
+      "mint_senior_allowed": true,
+      "redeem_junior_allowed": true,
+      "senior_nav_usd": "1000000000",
+      "total_junior_shares": "250000001000000",
+      "total_nav_usd": "1250000001",
+      "total_senior_shares": "1000000000000000",
+      "underlying_min_obs_ts": 1798660990,
+      "underlying_status": 0,
+      "weusd_balance": "1250000000000000"
+    }
+  },
+  "flagshipVault1Untouched": {
+    "elasticVault": "CB2TLUBBJ3YTWWW72YZLFH7RZJOZCVHEEXSWAP6QU5D3O65VKNWZSM7B",
+    "weUsd": "CAO4ZTI5T2UOLZKWJ6YBG2GVRHARG3WQD376B5OEFIDTXEO73R5PVDMU",
+    "trancheVault": "CAQHAL63OCLSPBVMTJY4YBOTCX6OXZPN7UYK5KYKZGYPNXSZJP6G2UGQ",
+    "xBasket": "CBPSUJDFMH2MQDPRL3HYKKTC3PSMGGV3D3CPG2X47FKEUFADD6CJ3IWP"
+  },
+  "smokeTests": {
+    "completedAtUtc": "2026-12-30T20:10:49.420Z",
+    "zapInSenior": {
+      "txHash": "07914d815f21844c6907ef933537bb57ebbe28f29cff01f598ca2a5e0ba295ce",
+      "usdcSpent": "503223028",
+      "sharesOut": "500000000000000"
+    },
+    "zapInJunior": {
+      "txHash": "a0bb50424281213528e793cb08dca5f119774c470b93bb96c3e4f388f97d385f",
+      "usdcSpent": "253663798",
+      "xYieldOut": "249999995000000"
+    },
+    "crossChainTrancheEpoch": {
+      "evmRateBumpPercent": 1,
+      "evmPushTxHash": "0x6a2f69056e05c6aedc66f3237d9a230e13c843be050a97c37638401219f519f5",
+      "stellarOracleReceiveTxHash": "2b38f65e693daa42135053ecdca8f05f07323c23190beba720d6f786865c4a85",
+      "syncRebaseTxHash": "7c99b22c053a724ef48df0a911a0bedc516ea11781e6a329c954dc08fc563c37",
+      "syncEpochTxHash": "94bcf3273616199f96a75a162a7316e44bc849919324b40854f37743f71555a8",
+      "seniorYieldShareBps": 7500,
+      "crBeforeBps": 13333,
+      "crAfterBps": 13359,
+      "baseGainBps": 79,
+      "seniorGainBps": 59,
+      "juniorGainBps": 139,
+      "hYieldRateBefore7": "10000000",
+      "hYieldRateAfter7": "10079999",
+      "syUsdBefore7": "500000000",
+      "syUsdAfter7": "502999962",
+      "xYieldPriceBefore7": "10000000",
+      "xYieldPriceAfter7": "10139998"
+    },
+    "zapOutJunior": {
+      "txHash": "f6e3699b59ec2a05ec402eb4b140fc036e18f6bf7a5ecb39b7c17c777dffe9cc",
+      "usdcOut": "254915141"
+    },
+    "zapOutSenior": {
+      "txHash": "d331a2d59e75913dbc3525416eca89d2d6a62b6733d86584c3337c9285cf18f5",
+      "usdcOut": "501715761"
+    }
+  }
+}

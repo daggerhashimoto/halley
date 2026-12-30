@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 720" fill="#090b10">
+  <g stroke="#090b10" fill="none" stroke-width="2">
+    <path d="M536 196 650 68H770"/>
+    <path d="M511 448 616 607H770"/>
+  </g>
+  <g stroke="#fff" stroke-width="2.5">
+    <circle cx="536" cy="196" r="6"/>
+    <circle cx="511" cy="448" r="6"/>
+  </g>
+  <g text-anchor="end" font-family="Helvetica Neue,Arial,sans-serif" font-size="31" font-weight="700" letter-spacing="-1">
+    <text x="770" y="56">sUSD</text>
+    <text x="770" y="595">xBASKET</text>
+  </g>
+</svg>

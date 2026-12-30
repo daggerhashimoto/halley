@@ -1,12 +1,20 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
-import { Star, palette } from "@/velorum/marks";
 import { NumberFlow } from "@/velorum/components/ui/atelier";
-import { symbols, type Protocol } from "@/lib/model";
+import { type Protocol } from "@/lib/model";
+import { vaultPalette } from "@/lib/vaults";
 import { basketValue, tokenValue, dollarValue, formatUnits, quantity, money, weight } from "@/lib/units";
+import { useVault } from "./vault-context";
 import { Coin, Icon } from "./ui";
 
 export function Pair({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <div className="pair"><span>{label}</span><b>{children}</b></div>;
+}
+
+export function ReceiptAmount({ amount, unit, label }: { amount?: string; unit: string; label?: string }) {
+  return <h3 className="receipt-value" aria-label={label}>
+    {amount && <><b style={{ "--characters": amount.length } as CSSProperties}>{amount}</b>{" "}</>}
+    <span>{unit}</span>
+  </h3>;
 }
 
 export function Delta({ from, to }: { from: string; to: string }) {
@@ -31,7 +39,7 @@ export function Scale({ label, value, change, range }: {
         {Array.from({ length: 61 }, (_, i) => <i key={i} style={{ height: i % 10 === 0 ? 15 : i % 5 === 0 ? 11 : 6 }} />)}
       </div>
       <div className="gauge"><i /></div>
-      <span className="needle"><Star size={14} /></span>
+      <span className="needle" aria-hidden="true" />
       <input id={id} type="range" min={-range} max={range} value={value} aria-valuetext={percent(value)}
         onChange={e => change(Number(e.target.value))} />
     </div>
@@ -52,11 +60,12 @@ export function PrecisionToggle({ exact, setExact }: { exact: boolean; setExact:
 export function Breakdown({ amounts, vault, label, exact = false }: {
   amounts: bigint[] | undefined; vault: Protocol; label: string; exact?: boolean;
 }) {
+  const cfg = useVault();
   const fmt = exact ? formatUnits : quantity;
   const total = amounts && basketValue(amounts, vault.basket);
   return <div className="breakdown-wrap" data-exact={exact}><table className="breakdown" aria-label={label}>
     <thead><tr><th>Asset</th><th>Units</th><th>Value</th></tr></thead>
-    <tbody>{symbols.map((symbol, i) => {
+    <tbody>{cfg.symbols.map((symbol, i) => {
       const value = amounts && tokenValue(amounts[i], vault.basket[i]);
       return <tr key={symbol}>
         <th scope="row"><span className="token-name"><Coin symbol={symbol} size={26} />{symbol}</span></th>
@@ -69,17 +78,17 @@ export function Breakdown({ amounts, vault, label, exact = false }: {
 }
 
 export function Allocation({ vault }: { vault: Protocol }) {
+  const colors = vaultPalette(useVault());
   const total = vault.basket.reduce((sum, row) => sum + row.value_usd, 0n);
   return <div className="bar-map" aria-hidden="true">{vault.basket.map((row, i) =>
-    <i key={row.token} style={{ flex: weight(row.value_usd, total), background: palette[i] }} />)}</div>;
+    <i key={row.token} style={{ flex: weight(row.value_usd, total), background: colors[i] }} />)}</div>;
 }
 
 // The concentric dial gives each view a distinct center. Only the colored arcs encode data.
 export function Orrery({ children, portion }: { children: ReactNode; portion?: number }) {
   return <div className="orrery" aria-hidden="true">
-    <div className="star-cloud" />
     <svg viewBox="0 0 340 260" fill="none" stroke="currentColor">
-      <g className="orbit-guide">
+      <g>
         <circle cx="170" cy="130" r="120" strokeDasharray="1 7" opacity=".58" />
         <circle cx="170" cy="130" r="111" opacity=".32" />
         {Array.from({ length: 72 }, (_, i) => <path key={i}
@@ -94,7 +103,6 @@ export function Orrery({ children, portion }: { children: ReactNode; portion?: n
         <circle cx="170" cy="130" r="87" stroke="var(--senior)" pathLength="100" strokeDasharray={portion + " 100"} />
       </g>}
     </svg>
-    <Star size={21} className="polar" /><Star size={15} className="polar" /><Star size={12} className="polar" />
     {children}
   </div>;
 }

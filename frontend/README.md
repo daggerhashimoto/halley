@@ -1,6 +1,6 @@
 # Velorum web app
 
-Runs on Stellar Testnet, live at [velorum.0ai.run](https://velorum.0ai.run).
+Runs on Stellar Testnet, live at [velorum.0ai.run](https://velorum.0ai.run) and [halley.finance](https://halley.finance).
 Next.js, deployed as a Cloudflare Worker.
 
 ## Run
@@ -50,12 +50,14 @@ tests against the current deployment.
 
 ## Deploy
 
-With a Cloudflare account that manages `0ai.run`:
+Use the Cloudflare account that manages both `0ai.run` and `halley.finance`.
+Both domains use the same Worker. `www.halley.finance` redirects to `halley.finance`.
 
 ```sh
 pnpm preview         # build and run the Worker locally
 pnpm run deploy
 APP_URL=https://velorum.0ai.run pnpm test:ui
+APP_URL=https://halley.finance pnpm test:ui
 ```
 
 Pushing to GitHub does not deploy.

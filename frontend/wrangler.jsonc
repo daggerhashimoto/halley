@@ -8,7 +8,9 @@
   "preview_urls": false,
   "dev": { "host": "localhost" },
   "routes": [
-    { "pattern": "velorum.0ai.run", "custom_domain": true }
+    { "pattern": "velorum.0ai.run", "custom_domain": true },
+    { "pattern": "halley.finance", "custom_domain": true },
+    { "pattern": "www.halley.finance", "custom_domain": true }
   ],
   "assets": {
     "binding": "ASSETS",

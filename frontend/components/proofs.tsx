@@ -104,7 +104,7 @@ export default function Proofs({ library }: { library: boolean }) {
               <Icon name="info" size={17} />How we check
             </button>
           </div>
-          <p>See how Velorum calculates balances, shares gains and handles withdrawals. Lean 4 checks these rules in a model of the contracts.</p>
+          <p>See how Halley calculates balances, shares gains and handles withdrawals. Lean 4 checks these rules in a model of the contracts.</p>
           <div className="proof-evidence">
             <a href="#proofs/library"><b>{format(report.theorems)}</b> theorems checked <Icon name="right" size={15} /></a>
             <button onClick={() => setMethod(true)} aria-haspopup="dialog">

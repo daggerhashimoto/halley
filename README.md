@@ -1,9 +1,9 @@
-# Velorum
+# Halley
 
 A reserve on Stellar backed by a basket of tokenized assets. Deposit the basket to mint **eUSD**,
 and redeem eUSD for the basket at any time.
 
-**Try it on Stellar Testnet at [velorum.0ai.run](https://velorum.0ai.run) or [halley.finance](https://halley.finance).** Everything there uses test tokens. You can look around without a wallet.
+**Try it on Stellar Testnet at [halley.finance](https://halley.finance).** Everything there uses test tokens. You can look around without a wallet.
 
 | Token | What it is |
 | --- | --- |

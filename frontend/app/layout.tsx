@@ -14,9 +14,19 @@ import "./portfolio-performance.css";
 import "./proofs.css";
 import "./apy.css";
 
+const title = "Halley · Stellar Testnet";
+const description = "Explore the four-token All-Weather basket, mint eUSD and try Risk split with simulated prices on Stellar Testnet.";
+const home = "https://halley.finance/";
+const images = [{ url: "/halley-share.jpg", width: 1200, height: 630, alt: "Halley’s gold and blue comet against the night sky" }];
+
 export const metadata: Metadata = {
-  title: "Velorum · Stellar Testnet",
-  description: "Explore the four-token All-Weather basket, mint eUSD and try Risk split with simulated prices on Stellar Testnet.",
+  title,
+  description,
+  applicationName: "Halley",
+  metadataBase: new URL(home),
+  alternates: { canonical: home },
+  openGraph: { title, description, siteName: "Halley", url: home, type: "website", images },
+  twitter: { card: "summary_large_image", title, description, images },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

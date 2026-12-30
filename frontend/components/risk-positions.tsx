@@ -3,7 +3,6 @@ import { symbols } from "@/lib/model";
 import type { readRisk } from "@/lib/read";
 import { positionAmount, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits, SHARES, USD } from "@/lib/units";
-import { Logo } from "@/velorum/marks";
 import { Coin, Icon } from "./ui";
 import { ApyButton } from "./apy";
 
@@ -30,7 +29,7 @@ function Basket() {
       <path d="m370 35 1 6 6 1-6 1-1 6-1-6-6-1 6-1Z" fill="#c7dcff" />
       <circle cx="91" cy="22" r="2" fill="#ffdda1" />
       <circle cx="322" cy="17" r="1.5" fill="#d8e7ff" />
-      <g transform="translate(168 18)"><Logo size={64} /></g>
+      <image href="/halley.svg" x="178" y="28" width="44" height="44" />
     </svg>
     {symbols.map(symbol => <Coin key={symbol} symbol={symbol} size={40} />)}
   </div>;

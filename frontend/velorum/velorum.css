@@ -322,10 +322,11 @@ header {
   padding-top: 6px;
 }
 .brand .logo {
+  object-fit: contain;
   transition: transform 0.55s var(--move);
 }
-.brand:hover .logo {
-  transform: rotate(18deg);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .brand:hover .logo { transform: translate(-2px, 2px); }
 }
 nav {
   display: flex;

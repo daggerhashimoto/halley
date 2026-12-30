@@ -1,5 +1,5 @@
 #![no_std]
-//! Stateless single-transaction USDC zapper for Velorum's `eUSD`, `weUSD`,
+//! Stateless single-transaction USDC zapper for Halley's `eUSD`, `weUSD`,
 //! `sUSD` and `xBASKET`.
 //!
 //! * **`zap_in`**: pulls at most `max_usdc_in` from `user`, executes direct
@@ -32,7 +32,7 @@ pub use storage::{AquariusRoute, Config, PoolRoute, SushiV3Route};
 
 use interfaces::{ElasticVaultClient, TrancheVaultClient, WeUsdClient};
 
-/// Which Velorum position `zap_in` mints or `zap_out` unwinds.
+/// Which Halley position `zap_in` mints or `zap_out` unwinds.
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]

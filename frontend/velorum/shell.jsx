@@ -15,9 +15,9 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
         window.scrollTo(0, 0);
       }}>Skip to main content</a>
       <div className="shell mast">
-        <button className="brand" aria-label="Velorum vault" onClick={() => go('Overview')}>
+        <button className="brand" aria-label="Halley vault" onClick={() => go('Overview')}>
           <Logo />
-          <span>Velorum</span>
+          <span>Halley</span>
         </button>
         <nav aria-label="Main navigation" onPointerLeave={() => setHover(null)}>
           {Object.entries(screens).map(([key, title]) => (

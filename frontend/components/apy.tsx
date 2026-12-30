@@ -20,7 +20,7 @@ function Estimates({ close }: { close: () => void }) {
       <p>These estimates come from simulations. Gold prices, exchange rates and pool coverage can change the result, including a loss. Testnet tokens pay no real yield.</p>
       <details>
         <summary>How we estimated APY <Icon name="down" size={16} /></summary>
-        <p>Velorum’s All-Weather study ran {report.mc_paths.toLocaleString("en-US")} one-year simulations starting at {report.init_cr / 100}% coverage. It used the original basket weights and the pool’s {report.senior_share / 100}% sUSD gain share and {report.min_cr / 100}% coverage floor.</p>
+        <p>Halley’s All-Weather study ran {report.mc_paths.toLocaleString("en-US")} one-year simulations starting at {report.init_cr / 100}% coverage. It used the original basket weights and the pool’s {report.senior_share / 100}% sUSD gain share and {report.min_cr / 100}% coverage floor.</p>
         <p>The study reports the average return for the basket and sUSD. For xBASKET it reports the median. The middle 90% of xBASKET outcomes ranged from {report.mc.j_p05.toFixed(2)}% to {report.mc.j_p95.toFixed(2)}%.</p>
         <a className="link" href={report.source} target="_blank" rel="noreferrer">Simulation report · {report.generated_utc} <Icon name="external" size={16} /></a>
       </details>

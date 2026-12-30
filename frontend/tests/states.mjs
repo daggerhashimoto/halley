@@ -825,7 +825,7 @@ try {
   await audit("sim-mismatch");
   holdings.clear();
   await btn("Refresh balances").click();
-  await page.getByText("Your wallet has no Velorum holdings yet.").waitFor();
+  await page.getByText("Your wallet has no Halley holdings yet.").waitFor();
   await audit("sim-empty");
 
   // Give the synthetic account exact contract-consistent shares in all four

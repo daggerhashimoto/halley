@@ -1,4 +1,4 @@
-// Against a running Velorum frontend. No wallet access or submitted transactions.
+// Against a running Halley frontend. No wallet access or submitted transactions.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -126,6 +126,13 @@ try {
 
   await page.goto(base);
   await item(".asset").first().waitFor();
+  const brand = page.getByRole("button", { name: "Halley vault", exact: true });
+  assert.equal(await brand.innerText(), "Halley");
+  await brand.locator('img[src="/halley.svg"]').evaluate(image => image.decode());
+  assert.equal(await item('link[rel="canonical"]').evaluate(link => link.href), "https://halley.finance/");
+  for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
+    assert.equal(await item(selector).getAttribute("content"), "https://halley.finance/halley-share.jpg");
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   assert.ok(await unit("USDC").isChecked());
@@ -208,7 +215,7 @@ try {
     "The basket tracks corporate loans, US Treasury bills, Mexican government bills and gold.");
   assert.deepEqual(await page.getByRole("tablist", { name: "Transaction type" }).getByRole("tab").allInnerTexts(),
     ["Mint", "Redeem", "Wrap"]);
-  assert.equal(await page.title(), "Vault · Velorum · Stellar Testnet");
+  assert.equal(await page.title(), "Vault · Halley · Stellar Testnet");
   const originalRoute = page.url();
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await skip.focus();
@@ -688,6 +695,7 @@ try {
   assert.deepEqual(await item("nav button").allInnerTexts(), ["Vault", "Portfolio", "Risk split", "Simulator", "Proofs"]);
   assert.equal(await item(".risk .ticket, .risk .risk-chart, .risk .result-track").count(), 0);
   assert.equal(await item(".rs-description").count(), 2);
+  assert.equal(await item('.rs-source image[href="/halley.svg"]').count(), 1);
   assert.deepEqual(await item(".rs-source .token").evaluateAll(tokens => tokens.map(t => t.dataset.token)), ["deJAAA", "deJTRSY", "CETES", "XAUM"]);
   await item(".rs-option .rs-seal").evaluateAll(images => Promise.all(images.map(image => image.decode())));
   await fit("risk split");
@@ -878,7 +886,7 @@ try {
   await search.waitFor();
   await page.reload();
   await item(".proof-count").waitFor();
-  assert.equal(await page.title(), "Theorem library · Velorum · Stellar Testnet");
+  assert.equal(await page.title(), "Theorem library · Halley · Stellar Testnet");
   assert.equal(await item(".proof-reference").count(), report.theorems);
   assert.ok(calls.length && calls.every(m => m === "simulateTransaction"));
   assert.deepEqual(errors, []);

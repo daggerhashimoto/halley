@@ -138,7 +138,7 @@ export function Simulator({ context, details, last, initialAsset, shared, change
         <div ref={resultAnchor}>
           {ready && !empty ? <BasketEffect now={now} after={after} /> :
             empty ? <div className="sim-state">
-              <p>Your wallet has no Velorum holdings yet.</p>
+              <p>Your wallet has no Halley holdings yet.</p>
               <button className="link" onClick={toggleWallet}>Use the example</button>
               <a className="link" href="#portfolio">Get a starter basket <Icon name="arrow" /></a>
             </div> :

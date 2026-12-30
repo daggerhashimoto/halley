@@ -73,7 +73,7 @@ export function Dashboard({ initial }: { initial: Protocol | null }) {
   const pageTitle = shared && view === "Simulator" ? "Shared Testnet simulator" :
     library && view === "Proofs" ? "Theorem library" : screens[view];
   useEffect(() => {
-    document.title = pageTitle + " · Velorum · Stellar Testnet";
+    document.title = pageTitle + " · Halley · Stellar Testnet";
   }, [pageTitle]);
 
   useEffect(() => {

@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { assets, symbols } from '@/lib/model';
 import { motion } from 'motion/react';
 
@@ -41,37 +40,8 @@ export const Star = ({ size = 16, ...props }) => (
     <path d="M20 0C21.8 16.9 23.1 18.2 40 20C23.1 21.8 21.8 23.1 20 40C18.2 23.1 16.9 21.8 0 20C16.9 18.2 18.2 16.9 20 0Z" />
   </svg>
 );
-export function Logo({ size = 48 }) {
-  const id = useId();
-  return (
-    <svg width={size} height={size} aria-hidden="true" viewBox="0 0 64 64" className="logo" fill="none">
-      <defs>
-        <linearGradient id={id + '-sunlit'} x1="0" y1="0" x2="1" y2=".6">
-          <stop stopColor="#ffe6aa" />
-          <stop offset=".48" stopColor="#fff9df" />
-          <stop offset="1" stopColor="#edaf60" />
-        </linearGradient>
-        <linearGradient id={id + '-leaf'} x1="0" y1="0" x2=".65" y2="1">
-          <stop stopColor="#ffcf7a" />
-          <stop offset=".5" stopColor="#ad632e" />
-          <stop offset="1" stopColor="#ffde97" />
-        </linearGradient>
-      </defs>
-      {[0, 90, 180, 270].map((angle) => (
-        <g key={angle} transform={'rotate(' + angle + ' 32 32)'}>
-          <path fill={'url(#' + id + '-sunlit)'} d="M32 1v31l-5.5-5.5Z" />
-          <path fill={'url(#' + id + '-leaf)'} d="M32 1v31l5.5-5.5Z" />
-          <path fill={'url(#' + id + '-sunlit)'} d="M37.5 26.5 44 20l-3.6 6Z" />
-          <path fill={'url(#' + id + '-leaf)'} d="M37.5 26.5 44 20l-6 3.6Z" />
-          <path
-            fill={'url(#' + id + '-sunlit)'}
-            d="M48.8 9.5q.4 4.9 5.8 5.7-5.4.4-5.8 5.7-.7-5.3-5.8-5.7 5.1-.8 5.8-5.7"
-          />
-        </g>
-      ))}
-      <path fill="#fff8db" d="m32 25 1.3 5.7L39 32l-5.7 1.3L32 39l-1.3-5.7L25 32l5.7-1.3Z" />
-    </svg>
-  );
+export function Logo() {
+  return <img className="logo" src="/halley.svg" width="48" height="48" alt="" draggable={false} />;
 }
 export const palette = symbols.map(symbol => assets[symbol].color);
 

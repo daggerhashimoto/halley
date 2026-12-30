@@ -1,6 +1,6 @@
-# Velorum web app
+# Halley web app
 
-Runs on Stellar Testnet, live at [velorum.0ai.run](https://velorum.0ai.run) and [halley.finance](https://halley.finance).
+Runs on Stellar Testnet, live at [halley.finance](https://halley.finance).
 Next.js, deployed as a Cloudflare Worker.
 
 ## Run
@@ -92,7 +92,8 @@ from a starter basket through eUSD and weUSD to xBASKET and back to the four bas
 ## Deploy
 
 Use the Cloudflare account that manages both `0ai.run` and `halley.finance`.
-Both domains use the same Worker. `www.halley.finance` redirects to `halley.finance`.
+The existing `velorum` Worker serves `halley.finance` and the legacy `velorum.0ai.run` address.
+`www.halley.finance` redirects to `halley.finance`.
 
 ```sh
 pnpm preview         # build and run the Worker locally
@@ -137,9 +138,15 @@ To clear the hold, sync again once prices are back within the limits, or after a
 with fresh prices within 2% of the held ones. Nothing happens on a timer. The limits are 3% for
 deJAAA, 2% for deJTRSY, 5% for CETES, 10% for XAUM and 15% for the whole basket.
 
+## Halley logo
+
+Use [the comet](public/halley.svg) for the standalone mark and [the horizontal logo](public/halley-horizontal.svg)
+for the full name on dark backgrounds. The wordmark uses outlined Newsreader. The phone icon,
+favicon and [link preview](public/halley-share.jpg) share the same gold and blue tails.
+
 ## Token marks
 
-The marks in `public/tokens/velorum/` are drawn for Velorum. deJAAA and deJTRSY follow
+The marks in `public/tokens/velorum/` are drawn for Halley. deJAAA and deJTRSY follow
 [Centrifuge](https://centrifuge.io/.well-known/stellar.toml), CETES
 [Etherfuse](https://static.etherfuse.com/stablebond/spl-cetes.png), XAUM
 [Matrixdock](https://www.matrixdock.com/xaum) and USDC [Circle](https://www.circle.com/usdc-icon).

@@ -1,4 +1,4 @@
-# Velorum proofs
+# Halley proofs
 
 Lean 4 proofs about the contracts' accounting: eUSD, weUSD, and the pool that splits weUSD
 into sUSD and xBASKET.

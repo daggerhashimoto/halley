@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#101728"/><path fill="#f3c98c" d="M32 2l5 23 14-12-12 14 23 5-23 5 12 14-14-12-5 23-5-23-14 12 12-14-23-5 23-5-12-14 14 12z"/><circle cx="32" cy="32" r="5" fill="#fff8e1"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Halley</title>
+  <rect width="64" height="64" rx="14" fill="#0b1426"/>
+  <path d="M5.31 48.92C-5.69 25.33 26 9 62 4C41 11 26 22 19 29.04A14 14 0 0 0 5.31 48.92Z" fill="#ffda99"/>
+  <path d="M25 30.876C35 23 48 16 59 12C36 28 43 57 18 57A14 14 0 0 0 25 30.876Z" fill="#a3c5ff"/>
+  <circle cx="18" cy="43" r="9.6" fill="#fff5da"/>
+</svg>

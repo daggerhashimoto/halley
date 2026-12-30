@@ -3,7 +3,7 @@ import { Logo } from "@/velorum/marks";
 export function OpeningHeader() {
   return <header>
     <div className="shell mast opening">
-      <div className="brand"><Logo /><span>Velorum</span></div>
+      <div className="brand"><Logo /><span>Halley</span></div>
       <span className="smallprint">Stellar Testnet</span>
     </div>
   </header>;

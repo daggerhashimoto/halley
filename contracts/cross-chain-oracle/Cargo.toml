@@ -1,0 +1,23 @@
+[package]
+name = "cross-chain-oracle"
+description = "SEP-40 price feed on Stellar fed by LayerZero V2 cross-chain ERC-4626 / Spark PSM3 share rates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["hazmat-address"] }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils", "hazmat-address"] }
+cross-chain-oft = { path = "../cross-chain-oft" }
+elastic-vault = { path = "../elastic-vault" }
+weusd-wrapper = { path = "../weusd-wrapper" }
+tranche-vault = { path = "../tranche-vault" }
+xbasket-token = { path = "../xbasket-token" }
+mock-rwa-faucet = { path = "../mock-rwa-faucet" }

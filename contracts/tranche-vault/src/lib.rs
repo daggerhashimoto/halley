@@ -137,6 +137,57 @@ impl TrancheVault {
         );
     }
 
+    /// Overrides the senior SEP-41 token `name` and `symbol` before `initialize`.
+    ///
+    /// Defaults to `"Senior Elastic USD"` / `"sUSD"` when never called.
+    pub fn set_metadata(env: Env, name: String, symbol: String) -> Result<(), Error> {
+        storage::config(&env).admin.require_auth();
+        if storage::is_initialized(&env) {
+            return Err(Error::AlreadyInitialized);
+        }
+        if name.is_empty() || symbol.is_empty() {
+            return Err(Error::InvalidMetadata);
+        }
+        storage::set_metadata(&env, &name, &symbol);
+        storage::extend_instance(&env);
+        Ok(())
+    }
+
+    /// Overrides the pinned junior token's SEP-41 `name` and `symbol` before `initialize`.
+    pub fn set_junior_metadata(env: Env, name: String, symbol: String) -> Result<(), Error> {
+        let config = storage::config(&env);
+        config.admin.require_auth();
+        if storage::is_initialized(&env) {
+            return Err(Error::AlreadyInitialized);
+        }
+        if name.is_empty() || symbol.is_empty() {
+            return Err(Error::InvalidMetadata);
+        }
+        XBasketClient::new(&env, &config.xbasket).set_metadata(&name, &symbol);
+        storage::extend_instance(&env);
+        Ok(())
+    }
+
+    /// Configures senior's share of new collateral gains in basis points (`1..=10_000`)
+    /// before `initialize`. Defaults to [`SENIOR_YIELD_SHARE_BPS`] (`6_500` = 65%).
+    pub fn set_senior_yield_share_bps(env: Env, bps: u32) -> Result<(), Error> {
+        storage::config(&env).admin.require_auth();
+        if storage::is_initialized(&env) {
+            return Err(Error::AlreadyInitialized);
+        }
+        if bps == 0 || bps > math::BPS_DENOMINATOR as u32 {
+            return Err(Error::InvalidYieldShare);
+        }
+        storage::set_senior_yield_share_bps(&env, bps);
+        storage::extend_instance(&env);
+        Ok(())
+    }
+
+    /// Senior's configured share of new collateral gains, in basis points.
+    pub fn senior_yield_share_bps(env: Env) -> u32 {
+        storage::senior_yield_share_bps(&env)
+    }
+
     /// Seeds both tranches from the admin's weUSD and locks the seed forever.
     ///
     /// The seed keeps both share supplies above zero, which is what makes
@@ -600,11 +651,11 @@ impl TokenInterface for TrancheVault {
     }
 
     fn name(env: Env) -> String {
-        String::from_str(&env, "Senior Elastic USD")
+        storage::token_name(&env)
     }
 
     fn symbol(env: Env) -> String {
-        String::from_str(&env, "sUSD")
+        storage::token_symbol(&env)
     }
 }
 
@@ -874,7 +925,13 @@ impl Pool {
         if rate <= hwm_rate {
             return Ok(0);
         }
-        math::mul_bps_div_floor(env, nav, rate - hwm_rate, SENIOR_YIELD_SHARE_BPS, hwm_rate)
+        math::mul_bps_div_floor(
+            env,
+            nav,
+            rate - hwm_rate,
+            storage::senior_yield_share_bps(env),
+            hwm_rate,
+        )
     }
 
     /// How much of that yield leaves sUSD 115% covered by `backing`, and the mark

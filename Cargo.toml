@@ -8,6 +8,8 @@ members = [
     "contracts/tranche-vault",
     "contracts/basket-zapper",
     "contracts/mock-dex-pools",
+    "contracts/cross-chain-oft",
+    "contracts/cross-chain-oracle",
 ]
 
 [workspace.package]

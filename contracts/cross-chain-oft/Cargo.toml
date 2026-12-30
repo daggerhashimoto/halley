@@ -1,0 +1,18 @@
+[package]
+name = "cross-chain-oft"
+description = "LayerZero V2 wire-compatible SEP-41 Omnichain Fungible Token for bridged Base yield shares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["hazmat-address"] }
+stellar-tokens = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils", "hazmat-address"] }

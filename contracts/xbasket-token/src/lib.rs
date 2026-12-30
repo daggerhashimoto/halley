@@ -35,11 +35,14 @@ pub enum Error {
     UseRedeem = 2,
     /// The vault can never spend xBASKET sent to it.
     InvalidRecipient = 3,
+    MetadataLocked = 4,
+    InvalidMetadata = 5,
 }
 
 #[contracttype]
 enum DataKey {
     Vault,
+    MetadataLocked,
 }
 
 #[contract]
@@ -62,9 +65,38 @@ impl XBasketToken {
         vault(&env)
     }
 
+    /// One-time pre-mint override of SEP-41 `name` and `symbol`, authorized
+    /// exclusively by the pinned `TrancheVault`.
+    pub fn set_metadata(env: Env, name: String, symbol: String) -> Result<(), Error> {
+        vault(&env).require_auth();
+        if env
+            .storage()
+            .instance()
+            .get(&DataKey::MetadataLocked)
+            .unwrap_or(false)
+            || TotalSupply::total_supply(&env) > 0
+        {
+            return Err(Error::MetadataLocked);
+        }
+        if name.is_empty() || symbol.is_empty() {
+            return Err(Error::InvalidMetadata);
+        }
+        Base::set_metadata(&env, DECIMALS, name, symbol);
+        env.storage()
+            .instance()
+            .set(&DataKey::MetadataLocked, &true);
+        extend_instance(&env);
+        Ok(())
+    }
+
     pub fn mint(env: Env, to: Address, amount: i128) -> Result<(), Error> {
         vault(&env).require_auth();
         require_positive(amount)?;
+        if TotalSupply::total_supply(&env) == 0 {
+            env.storage()
+                .instance()
+                .set(&DataKey::MetadataLocked, &true);
+        }
         TotalSupply::mint(&env, &to, amount);
         extend_instance(&env);
         Ok(())

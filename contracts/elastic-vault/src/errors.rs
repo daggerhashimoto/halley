@@ -40,6 +40,7 @@ pub enum Error {
     /// `initialize` needs a fresh reading for every asset.
     OracleUnavailable = 45,
     PriceOutOfBounds = 46,
+    InvalidMetadata = 47,
 
     NoPendingSnapshot = 60,
     PendingNavMismatch = 61,

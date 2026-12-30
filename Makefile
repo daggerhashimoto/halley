@@ -43,6 +43,8 @@ build-wasm: mock-token mock-faucet mock-oracle mock-sushi mock-aquarius
 	$(BUILD) --package xbasket-token --out-dir $(WASM_DIR)
 	$(BUILD) --package tranche-vault --out-dir $(WASM_DIR)
 	$(BUILD) --package basket-zapper --out-dir $(WASM_DIR)
+	$(BUILD) --package cross-chain-oft --out-dir $(WASM_DIR)
+	$(BUILD) --package cross-chain-oracle --out-dir $(WASM_DIR)
 
 # mock-rwa-faucet holds three contracts, each built with only its own feature.
 # They share one Cargo output file, so they must never be built concurrently.

@@ -6,7 +6,7 @@
 //! * `Temporary`: nominal allowances, kept by OpenZeppelin's allowance helpers.
 //!   Their `Allowance`/`Meta`/`Balance` keys do not overlap with [`DataKey`].
 
-use soroban_sdk::{contracttype, Address, Env, Vec};
+use soroban_sdk::{contracttype, Address, Env, String, Vec};
 
 use crate::errors::Error;
 use crate::oracle::Sep40Asset;
@@ -33,6 +33,8 @@ enum DataKey {
     AcceptedSnapshot,
     PendingSnapshot,
     ReservedClaims,
+    TokenName,
+    TokenSymbol,
     Shares(Address),
     Claim(Address, Address),
 }
@@ -235,6 +237,25 @@ pub fn reserved_claims(env: &Env) -> Result<Vec<i128>, Error> {
         .instance()
         .get(&DataKey::ReservedClaims)
         .ok_or(Error::NotInitialized)
+}
+
+pub fn set_metadata(env: &Env, name: &String, symbol: &String) {
+    env.storage().instance().set(&DataKey::TokenName, name);
+    env.storage().instance().set(&DataKey::TokenSymbol, symbol);
+}
+
+pub fn token_name(env: &Env) -> String {
+    env.storage()
+        .instance()
+        .get(&DataKey::TokenName)
+        .unwrap_or_else(|| String::from_str(env, "Elastic USD"))
+}
+
+pub fn token_symbol(env: &Env) -> String {
+    env.storage()
+        .instance()
+        .get(&DataKey::TokenSymbol)
+        .unwrap_or_else(|| String::from_str(env, "eUSD"))
 }
 
 // ---- Persistent ----

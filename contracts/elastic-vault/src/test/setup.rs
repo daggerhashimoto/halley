@@ -253,3 +253,39 @@ fn touched_entries_stay_alive_and_empty_ones_are_deleted() {
     assert!(!still_stored);
     assert_eq!(world.vault.valuation_status(), ValuationStatus::Live);
 }
+
+#[test]
+fn metadata_can_be_customized_before_initialize_and_freezes_after() {
+    let world = World::uninitialized(demo_basket());
+    let env = &world.env;
+    let empty = soroban_sdk::String::from_str(env, "");
+    let name = soroban_sdk::String::from_str(env, "Halley Omnichain Yield Reserve");
+    let symbol = soroban_sdk::String::from_str(env, "hyUSD");
+
+    assert_eq!(
+        world.vault.name(),
+        soroban_sdk::String::from_str(env, "Elastic USD")
+    );
+    assert_eq!(
+        world.vault.symbol(),
+        soroban_sdk::String::from_str(env, "eUSD")
+    );
+    assert_eq!(
+        world.vault.try_set_metadata(&empty, &symbol),
+        Err(Ok(Error::InvalidMetadata))
+    );
+    assert_eq!(
+        world.vault.try_set_metadata(&name, &empty),
+        Err(Ok(Error::InvalidMetadata))
+    );
+
+    world.vault.set_metadata(&name, &symbol);
+    assert_eq!(world.vault.name(), name);
+    assert_eq!(world.vault.symbol(), symbol);
+
+    world.initialize();
+    assert_eq!(
+        world.vault.try_set_metadata(&name, &symbol),
+        Err(Ok(Error::AlreadyInitialized))
+    );
+}

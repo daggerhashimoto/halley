@@ -159,3 +159,38 @@ fn every_mutating_call_extends_the_instance() {
     after(&|| token.approve(&user, &spender, &10, &expiry));
     after(&|| token.transfer_from(&spender, &user, &spender, &1));
 }
+
+#[test]
+fn metadata_can_be_set_once_by_vault_before_first_mint() {
+    let (env, token) = token();
+    let empty = String::from_str(&env, "");
+    let name = String::from_str(&env, "Halley Omnichain Junior Yield");
+    let symbol = String::from_str(&env, "xYIELD");
+
+    assert_eq!(
+        token.try_set_metadata(&empty, &symbol),
+        Err(Ok(Error::InvalidMetadata))
+    );
+    token.set_metadata(&name, &symbol);
+    assert_eq!(env.auths()[0].0, token.vault());
+    assert_eq!(token.name(), name);
+    assert_eq!(token.symbol(), symbol);
+    assert_eq!(
+        token.try_set_metadata(&name, &symbol),
+        Err(Ok(Error::MetadataLocked))
+    );
+
+    // Even if never renamed, minting locks metadata permanently (even after burn to 0).
+    let (env2, token2) = self::token();
+    let user = Address::generate(&env2);
+    token2.mint(&user, &100);
+    token2.burn_by_vault(&user, &100);
+    assert_eq!(token2.total_supply(), 0);
+    assert_eq!(
+        token2.try_set_metadata(
+            &String::from_str(&env2, "Late Rename"),
+            &String::from_str(&env2, "LATE"),
+        ),
+        Err(Ok(Error::MetadataLocked))
+    );
+}

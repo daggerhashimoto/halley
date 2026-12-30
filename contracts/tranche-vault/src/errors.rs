@@ -37,4 +37,6 @@ pub enum Error {
     SeniorYieldOwed = 29,
 
     SeedTooSmall = 40,
+    InvalidMetadata = 41,
+    InvalidYieldShare = 42,
 }

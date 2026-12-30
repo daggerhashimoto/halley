@@ -268,3 +268,80 @@ fn worthless_collateral_cannot_seed_a_vault() {
         Err(Ok(Error::ZeroNav))
     );
 }
+
+#[test]
+fn metadata_and_yield_share_can_be_configured_before_initialize() {
+    let world = ScriptedWorld::new(USD, DOLLAR);
+    let env = &world.env;
+    world.weusd.faucet(&world.admin, &(125 * DOLLAR));
+
+    assert_eq!(
+        world.vault.name(),
+        soroban_sdk::String::from_str(env, "Senior Elastic USD")
+    );
+    assert_eq!(
+        world.vault.symbol(),
+        soroban_sdk::String::from_str(env, "sUSD")
+    );
+    assert_eq!(world.vault.senior_yield_share_bps(), 6_500);
+
+    let empty = soroban_sdk::String::from_str(env, "");
+    let s_name = soroban_sdk::String::from_str(env, "Halley Omnichain Senior Yield");
+    let s_sym = soroban_sdk::String::from_str(env, "syUSD");
+    let j_name = soroban_sdk::String::from_str(env, "Halley Omnichain Junior Yield");
+    let j_sym = soroban_sdk::String::from_str(env, "xYIELD");
+
+    assert_eq!(
+        world.vault.try_set_metadata(&empty, &s_sym),
+        Err(Ok(Error::InvalidMetadata))
+    );
+    assert_eq!(
+        world.vault.try_set_junior_metadata(&j_name, &empty),
+        Err(Ok(Error::InvalidMetadata))
+    );
+    assert_eq!(
+        world.vault.try_set_senior_yield_share_bps(&0),
+        Err(Ok(Error::InvalidYieldShare))
+    );
+    assert_eq!(
+        world.vault.try_set_senior_yield_share_bps(&10_001),
+        Err(Ok(Error::InvalidYieldShare))
+    );
+
+    world.vault.set_metadata(&s_name, &s_sym);
+    world.vault.set_junior_metadata(&j_name, &j_sym);
+    world.vault.set_senior_yield_share_bps(&7_500);
+
+    assert_eq!(world.vault.name(), s_name);
+    assert_eq!(world.vault.symbol(), s_sym);
+    assert_eq!(world.xbasket.name(), j_name);
+    assert_eq!(world.xbasket.symbol(), j_sym);
+    assert_eq!(world.vault.senior_yield_share_bps(), 7_500);
+
+    world.vault.initialize(&(100 * DOLLAR), &(25 * DOLLAR));
+
+    // Frozen after initialize.
+    assert_eq!(
+        world.vault.try_set_metadata(&s_name, &s_sym),
+        Err(Ok(Error::AlreadyInitialized))
+    );
+    assert_eq!(
+        world.vault.try_set_junior_metadata(&j_name, &j_sym),
+        Err(Ok(Error::AlreadyInitialized))
+    );
+    assert_eq!(
+        world.vault.try_set_senior_yield_share_bps(&8_000),
+        Err(Ok(Error::AlreadyInitialized))
+    );
+
+    // +10% collateral appreciation pays exact 75% to senior ($100 -> $107.50)
+    // and leaves the rest ($137.50 - $107.50 = $30.00, i.e. +20%!) to junior.
+    world.weusd.set_price(&(11 * USD / 10), &DOLLAR);
+    assert_eq!(
+        world.vault.sync_epoch(),
+        crate::EpochOutcome::PositiveRebase
+    );
+    let state = world.vault.tranche_state();
+    assert_eq!(state.senior_nav_usd, 1075 * USD / 10);
+    assert_eq!(state.junior_nav_usd, 30 * USD);
+}

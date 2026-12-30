@@ -7,7 +7,7 @@
 //!   helpers. Their `Allowance`/`Meta`/`Balance` keys do not overlap with
 //!   [`DataKey`].
 
-use soroban_sdk::{contracttype, Address, Env};
+use soroban_sdk::{contracttype, Address, Env, String};
 
 use crate::errors::Error;
 
@@ -23,6 +23,9 @@ enum DataKey {
     Config,
     Senior,
     LockedSeniorShares,
+    TokenName,
+    TokenSymbol,
+    SeniorYieldShareBps,
     SeniorShares(Address),
 }
 
@@ -94,6 +97,38 @@ pub fn locked_senior_shares(env: &Env) -> i128 {
         .instance()
         .get(&DataKey::LockedSeniorShares)
         .unwrap_or(0)
+}
+
+pub fn set_metadata(env: &Env, name: &String, symbol: &String) {
+    env.storage().instance().set(&DataKey::TokenName, name);
+    env.storage().instance().set(&DataKey::TokenSymbol, symbol);
+}
+
+pub fn token_name(env: &Env) -> String {
+    env.storage()
+        .instance()
+        .get(&DataKey::TokenName)
+        .unwrap_or_else(|| String::from_str(env, "Senior Elastic USD"))
+}
+
+pub fn token_symbol(env: &Env) -> String {
+    env.storage()
+        .instance()
+        .get(&DataKey::TokenSymbol)
+        .unwrap_or_else(|| String::from_str(env, "sUSD"))
+}
+
+pub fn set_senior_yield_share_bps(env: &Env, bps: u32) {
+    env.storage()
+        .instance()
+        .set(&DataKey::SeniorYieldShareBps, &bps);
+}
+
+pub fn senior_yield_share_bps(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::SeniorYieldShareBps)
+        .unwrap_or(crate::SENIOR_YIELD_SHARE_BPS)
 }
 
 // ---- Persistent ----

@@ -211,3 +211,47 @@ fn weusd_transfers_are_exact_across_rebases() {
     world.vault.redeem_all(&to, &to, &world.no_min());
     assert!(world.holdings(&to).iter().all(|&held| held > 0));
 }
+
+#[test]
+fn wrapper_metadata_can_be_set_once_before_first_wrap() {
+    let world = World::new();
+    let env = &world.env;
+    let weusd = &world.weusd;
+    let empty = soroban_sdk::String::from_str(env, "");
+    let name = soroban_sdk::String::from_str(env, "Halley Omnichain Yield");
+    let symbol = soroban_sdk::String::from_str(env, "hYIELD");
+
+    assert_eq!(
+        weusd.name(),
+        soroban_sdk::String::from_str(env, "Wrapped Elastic USD")
+    );
+    assert_eq!(weusd.symbol(), soroban_sdk::String::from_str(env, "weUSD"));
+    assert_eq!(
+        weusd.try_set_metadata(&empty, &symbol),
+        Err(Ok(weusd_wrapper::Error::InvalidMetadata))
+    );
+
+    weusd.set_metadata(&name, &symbol);
+    assert_eq!(weusd.name(), name);
+    assert_eq!(weusd.symbol(), symbol);
+    assert_eq!(
+        weusd.try_set_metadata(&name, &symbol),
+        Err(Ok(weusd_wrapper::Error::MetadataLocked))
+    );
+
+    // Even if never explicitly renamed, wrapping permanently locks metadata
+    // (including after a full unwrap brings total_supply back to zero).
+    let world2 = World::new();
+    let user = world2.holder(DOLLAR_OF_SHARES);
+    let env2 = &world2.env;
+    world2.weusd.wrap_shares(&user, &DOLLAR_OF_SHARES);
+    world2.weusd.unwrap(&user, &DOLLAR_OF_SHARES);
+    assert_eq!(world2.weusd.total_supply(), 0);
+    assert_eq!(
+        world2.weusd.try_set_metadata(
+            &soroban_sdk::String::from_str(env2, "Late Rename"),
+            &soroban_sdk::String::from_str(env2, "LATE"),
+        ),
+        Err(Ok(weusd_wrapper::Error::MetadataLocked))
+    );
+}

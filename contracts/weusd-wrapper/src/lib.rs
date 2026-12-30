@@ -28,6 +28,7 @@ const INSTANCE_THRESHOLD: u32 = INSTANCE_EXTEND_TO - DAY_IN_LEDGERS;
 /// The parts of the eUSD vault this wrapper relies on.
 #[contractclient(name = "ElasticVaultClient")]
 pub trait ElasticVault {
+    fn admin(env: Env) -> Address;
     fn balance(env: Env, id: Address) -> i128;
     fn shares_of(env: Env, user: Address) -> i128;
     fn transfer_shares(env: Env, from: Address, to: Address, shares: i128);
@@ -42,11 +43,14 @@ pub enum Error {
     InvalidAmount = 1,
     /// Public burning is disabled; `unwrap` returns the backing shares.
     UseUnwrap = 2,
+    MetadataLocked = 3,
+    InvalidMetadata = 4,
 }
 
 #[contracttype]
 enum DataKey {
     EUsdContract,
+    MetadataLocked,
 }
 
 #[contractevent]
@@ -76,6 +80,32 @@ impl WeUsd {
             String::from_str(&env, "Wrapped Elastic USD"),
             String::from_str(&env, "weUSD"),
         );
+    }
+
+    /// One-time pre-launch override of the SEP-41 `name` and `symbol`.
+    ///
+    /// Authorized by the underlying vault's admin before any shares have ever
+    /// been wrapped. Defaults to `"Wrapped Elastic USD"` / `"weUSD"`.
+    pub fn set_metadata(env: Env, name: String, symbol: String) -> Result<(), Error> {
+        eusd_client(&env).admin().require_auth();
+        if env
+            .storage()
+            .instance()
+            .get(&DataKey::MetadataLocked)
+            .unwrap_or(false)
+            || TotalSupply::total_supply(&env) > 0
+        {
+            return Err(Error::MetadataLocked);
+        }
+        if name.is_empty() || symbol.is_empty() {
+            return Err(Error::InvalidMetadata);
+        }
+        Base::set_metadata(&env, DECIMALS, name, symbol);
+        env.storage()
+            .instance()
+            .set(&DataKey::MetadataLocked, &true);
+        extend_instance(&env);
+        Ok(())
     }
 
     /// Locks exactly `shares` eUSD shares and mints as many weUSD.
@@ -175,6 +205,11 @@ fn wrap(env: &Env, user: &Address, shares: i128) -> Result<i128, Error> {
         return Err(Error::InvalidAmount);
     }
     eusd_client(env).transfer_shares(user, &env.current_contract_address(), &shares);
+    if TotalSupply::total_supply(env) == 0 {
+        env.storage()
+            .instance()
+            .set(&DataKey::MetadataLocked, &true);
+    }
     TotalSupply::mint(env, user, shares);
     extend_instance(env);
     Wrap {

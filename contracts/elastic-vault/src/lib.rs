@@ -79,6 +79,22 @@ impl ElasticVault {
         storage::set_admin(&env, &admin);
     }
 
+    /// Overrides the SEP-41 token `name` and `symbol` before `initialize`.
+    ///
+    /// Defaults to `"Elastic USD"` / `"eUSD"` when never called.
+    pub fn set_metadata(env: Env, name: String, symbol: String) -> Result<(), Error> {
+        storage::admin(&env)?.require_auth();
+        if storage::is_initialized(&env) {
+            return Err(Error::AlreadyInitialized);
+        }
+        if name.is_empty() || symbol.is_empty() {
+            return Err(Error::InvalidMetadata);
+        }
+        storage::set_metadata(&env, &name, &symbol);
+        storage::extend_instance(&env);
+        Ok(())
+    }
+
     /// Seeds the vault from the admin's balances and locks the seed forever.
     ///
     /// The seed keeps `total_shares` and every pool above zero, which is what
@@ -512,11 +528,11 @@ impl TokenInterface for ElasticVault {
     }
 
     fn name(env: Env) -> String {
-        String::from_str(&env, "Elastic USD")
+        storage::token_name(&env)
     }
 
     fn symbol(env: Env) -> String {
-        String::from_str(&env, "eUSD")
+        storage::token_symbol(&env)
     }
 }
 

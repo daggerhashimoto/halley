@@ -3,7 +3,7 @@
 //! Declared here instead of depending on those crates, which would link their
 //! exported functions into this contract's WASM.
 
-use soroban_sdk::{contractclient, contracttype, Address, Env};
+use soroban_sdk::{contractclient, contracttype, Address, Env, String};
 
 /// Mirrors `elastic_vault::ValuationStatus`.
 #[contracttype]
@@ -34,4 +34,5 @@ pub trait XBasket {
     fn mint(env: Env, to: Address, amount: i128);
     fn burn_by_vault(env: Env, from: Address, amount: i128);
     fn total_supply(env: Env) -> i128;
+    fn set_metadata(env: Env, name: String, symbol: String);
 }

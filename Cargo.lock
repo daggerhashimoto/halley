@@ -445,6 +445,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "cross-chain-oft"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "stellar-tokens",
+]
+
+[[package]]
+name = "cross-chain-oracle"
+version = "0.1.0"
+dependencies = [
+ "cross-chain-oft",
+ "elastic-vault",
+ "mock-rwa-faucet",
+ "soroban-sdk",
+ "tranche-vault",
+ "weusd-wrapper",
+ "xbasket-token",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

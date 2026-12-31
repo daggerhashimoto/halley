@@ -25,6 +25,13 @@ const phases = {
   Confirmed: "Confirmed",
 };
 
+// Direct vault calls can have a method but no recorded token until confirmation.
+const reviewTokens: Partial<Record<Receipt["method"], Receipt["token"]>> = {
+  mint_shares: "eUSD", redeem_amount: "eUSD", redeem_shares: "eUSD", redeem_all: "eUSD",
+  wrap_amount: "eUSD", wrap_shares: "eUSD", unwrap: "weUSD",
+  mint_senior: "sUSD", redeem_senior: "sUSD", mint_junior: "xBASKET", redeem_junior: "xBASKET",
+};
+
 function LocalTime({ date, detailed = false }: { date: Date; detailed?: boolean }) {
   const includeYear = detailed || date.getFullYear() !== new Date().getFullYear();
   return <time dateTime={date.toISOString()} title={date.toLocaleString()}>
@@ -166,7 +173,7 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
   const claims = done && !!item.claimsCreated?.length;
   const available = claims && item.claimsCreated!.some(s => app.balances?.claims[cfg.symbols.indexOf(s)]);
   const date = new Date(item.time);
-  const { token, title } = recordLabel(item, cfg);
+  const { token = reviewTokens[item.method], title } = recordLabel(item, cfg);
   const follow = done && next && <Primary disabled={app.busy} onClick={next.go}>
     {app.busy ? "Refreshing balances…" : next.label} <Icon name="arrow" />
   </Primary>;
@@ -180,8 +187,7 @@ export function ReceiptPanel({ item, app, close, next, back }: ReceiptProps & { 
   return <Panel {...panel}>
     <section className="receipt" data-pending={pending}>
       <div className="receipt-title" role="status">
-        {token === "sUSD" || token === "xBASKET" ? <Optical scene={token} /> :
-          token ? <PositionSeal token={token} /> : <Optical scene="vault" />}
+        {token ? <PositionSeal token={token} /> : <Optical scene="vault" />}
         <ReceiptHeading title={title} />
         <div className="receipt-status">
           <strong className={pending || canceled ? "" : done ? "good" : "warning"}>

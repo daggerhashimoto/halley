@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Keypair, scValToNative, StrKey } from "@stellar/stellar-sdk/base";
 import manifest from "../../deployments/omnichain-tranched-testnet.json" with { type: "json" };
@@ -45,6 +46,20 @@ test("tokenLabel maps canonical roles to Omnichain Yield tickers", () => {
   assert.equal(tokenLabel(omnichainYieldVault, "xBASKET"), "xYIELD");
   assert.equal(tokenLabel(omnichainYieldVault, "sUSD shares"), "syUSD shares");
   assert.equal(tokenLabel(allWeatherVault, "sUSD"), "sUSD");
+});
+
+test("every vault position has a distinct token glyph even without color", () => {
+  const glyphs = new Set();
+  for (const cfg of vaults) {
+    for (const symbol of Object.values(cfg.tokens)) {
+      const svg = readFileSync(new URL(`../public/tokens/velorum/${symbol}.svg`, import.meta.url), "utf8");
+      const paths = [...svg.matchAll(/<path\b[^>]*\sd="([^"]+)"/g)].map(match => match[1]);
+      assert.ok(paths.length > 0, symbol);
+      const glyph = paths.join(" ");
+      assert.ok(!glyphs.has(glyph), "duplicate glyph for " + symbol);
+      glyphs.add(glyph);
+    }
+  }
 });
 
 test("Omnichain Yield uses 100% organic APY estimates and 75% senior yield share", () => {

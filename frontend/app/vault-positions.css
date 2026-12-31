@@ -89,11 +89,13 @@
 .position-explanations p { color: var(--ink2); font: 450 var(--detail)/1.37 var(--body); margin-top: 6px; text-wrap: pretty; }
 .position-explanations b { color: var(--tone); font-weight: 570; white-space: nowrap; }
 .position-seal {
+  --seal-size: 74%;
   flex: none; display: grid; place-items: center; width: clamp(71px, 24cqw, 105px);
-  aspect-ratio: 1; margin: -14px -8px -14px 1px; position: relative; color: var(--tone);
-  background: radial-gradient(closest-side, rgba(var(--chroma), .21), transparent);
+  aspect-ratio: 1; margin: -14px 0; position: relative;
 }
-.position-seal .token-art { position: relative; width: 32%; height: auto; aspect-ratio: 1; }
+.position-seal .token-art, .position-seal::after {
+  grid-area: 1 / 1; width: var(--seal-size); height: auto; aspect-ratio: 1;
+}
 
 .zap-receive {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 5px;

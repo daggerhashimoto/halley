@@ -3,6 +3,7 @@ import { tokenLabel } from "@/lib/vaults";
 import type { readRisk } from "@/lib/read";
 import { positionAmount, type Position } from "@/lib/risk";
 import { dollarValue, formatUnits, SHARES, USD } from "@/lib/units";
+import { tokenArtSrc } from "@/velorum/marks";
 import { useVault } from "./vault-context";
 import { Coin, Icon } from "./ui";
 import { ApyButton } from "./apy";
@@ -11,7 +12,9 @@ export const positions = ["sUSD", "xBASKET"] as const;
 export const roles = { sUSD: "More protection", xBASKET: "Higher growth potential" };
 
 export function RiskSeal({ token, size = 88 }: { token: Position; size?: number }) {
-  return <img className="rs-seal" src={token === "sUSD" ? "/optical/chrome.webp" : "/optical/blue.webp"} width={size} height={size} alt="" />;
+  const symbol = useVault().tokens[token];
+  return <img className="rs-seal" data-token={symbol} src={tokenArtSrc(symbol)}
+    width={size} height={size} alt="" draggable={false} />;
 }
 
 function Basket() {

@@ -1,5 +1,6 @@
 import { useId, memo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useVault } from '@/components/vault-context';
 import { Coin, palette } from '../../marks.jsx';
 
 // Aceternity Background Beams re-routed to follow the actual basket on mint and redeem.
@@ -9,6 +10,7 @@ const paths = palette.map((_, i) => {
   return 'M5 ' + y + ' C57 ' + y + ' 46 110 101 110 L144 110';
 });
 export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse:boolean,active:number|null,enabled:boolean,trigger:string}} */ { reverse, active, enabled, trigger }) {
+  const { tokens } = useVault();
   const reduced = useReducedMotion(),
     id = useId().replace(/[^a-z0-9]/gi, '');
   return (
@@ -102,7 +104,7 @@ export const BackgroundBeams = memo(function BackgroundBeams(/** @type {{reverse
         )}
       </svg>
       <div className="output-token">
-        <Coin shared size="var(--token-size)" />
+        <Coin symbol={tokens.eUSD} shared size="var(--token-size)" />
       </div>
     </div>
   );

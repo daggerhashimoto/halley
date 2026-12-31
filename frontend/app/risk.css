@@ -87,7 +87,7 @@
 }
 .rs-explanation { font-size: 16px; }
 .risk-main > .back-link, .risk-task > .back-link { margin: 0 auto 10px 0; display: flex; width: fit-content; }
-.rs-seal { display: block; flex: none; object-fit: contain; aspect-ratio: 1; mix-blend-mode: multiply; user-select: none; }
+.rs-seal { display: block; flex: none; object-fit: contain; aspect-ratio: 1; user-select: none; }
 .rs-figure { position: relative; margin: clamp(14px, 3cqw, 26px) 0 0; pointer-events: none; }
 .rs-source {
   display: flex; justify-content: center; align-items: center; gap: 8px;
@@ -284,10 +284,11 @@
 
 /* Quotes and receipts use the same units and purchase order. */
 dialog:has(.rs-review, .rs-pool) { width: min(532px, calc(100% - 24px)); max-height: min(92dvh, calc(100dvh - 22px)); }
+dialog:has(.rs-review) { max-height: calc(100dvh - 24px); }
 .rs-confirm { container: confirmation / inline-size; font-variant-numeric: tabular-nums; }
 .rs-confirm p { margin: 8px 0 0; font: 455 14px/1.5 var(--body); color: var(--ink2); }
 .rs-leg {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(92px, auto);
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(92px, auto);
   gap: 10px; align-items: center; color: var(--ink2); font: 460 14px/1.32 var(--body);
 }
 .rs-confirm .rs-leg strong {
@@ -297,7 +298,7 @@ dialog:has(.rs-review, .rs-pool) { width: min(532px, calc(100% - 24px)); max-hei
 .rs-leg strong span { display: inline-flex; align-items: center; gap: 2px; font: 530 16px/1.3 var(--body); letter-spacing: -.01em; }
 .rs-leg + .rs-connector + .rs-leg strong { color: var(--tone); }
 .rs-leg .icon-button { margin: -10px 0 -10px -5px; display: grid; place-items: center; }
-.rs-connector { margin: 2px 0 3px 10px; color: var(--ink3); }
+.rs-connector { margin: 2px 0 3px 6px; color: var(--ink3); }
 .rs-bound { text-align: right; max-width: 150px; justify-self: end; }
 .rs-bound b { font-weight: 550; font-size: 15px; margin-top: 6px; display: block; overflow-wrap: anywhere; color: var(--ink); }
 .rs-confirm .rs-return { margin-top: 14px; }
@@ -321,7 +322,7 @@ dialog:has(.rs-review, .rs-pool) { width: min(532px, calc(100% - 24px)); max-hei
 .rs-slip .pair b { overflow-wrap: anywhere; margin-left: auto; }
 .rs-slip .primary { margin-top: 10px; }
 @container confirmation (max-width: 389px) {
-  .rs-leg { grid-template-columns: 40px minmax(0, 1fr); gap: 3px 10px; }
+  .rs-leg { grid-template-columns: 32px minmax(0, 1fr); gap: 3px 10px; }
   .rs-bound { grid-column: 2; text-align: left; justify-self: start; max-width: 100%; }
   .rs-bound b { display: inline; margin-left: 6px; font-size: 14px; }
   .rs-confirm .rs-leg strong { font-size: 25px; }

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Token, Coin as Medal, TokenArt } from "@/velorum/marks";
-import { explorer, type SymbolName, type Protocol } from "@/lib/model";
+import { explorer, type Protocol } from "@/lib/model";
+import { tokenLabel } from "@/lib/vaults";
 import { shortId } from "@/lib/units";
+import { useVault } from "./vault-context";
 
 const paths = {
   receipt: "M5 21V3l3.5 2L12 3l3.5 2L19 3v18l-3.5-2-3.5 2-3.5-2L5 21ZM9 9h6m-6 5h4",
@@ -42,18 +44,19 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof paths;
   return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-export function Coin({ symbol, size = 34 }: { symbol: SymbolName | "eUSD" | "weUSD" | "Shares" | "sUSD" | "sUSD shares" | "xBASKET" | "USDC" | string; size?: number }) {
-  if (symbol === "sUSD" || symbol === "sUSD shares" || symbol === "syUSD" || symbol === "syUSD shares" || symbol === "xBASKET" || symbol === "xYIELD") {
-    const token = symbol === "xBASKET" || symbol === "xYIELD" ? "xBASKET" : "sUSD";
+export function Coin({ symbol, size = 34 }: { symbol: string; size?: number }) {
+  const cfg = useVault();
+  const token = symbol === "Shares" ? cfg.tokens.eUSD : tokenLabel(cfg, symbol).replace(/ shares$/, "");
+  if (token === cfg.tokens.sUSD || token === cfg.tokens.xBASKET) {
     return <span className="tranche-coin" data-token={token}
       style={{ width: size, height: size }} aria-hidden="true">
       <TokenArt symbol={token} />
     </span>;
   }
-  if (symbol === "eUSD" || symbol === "hyUSD" || symbol === "Shares" || symbol === "weUSD" || symbol === "hYIELD") {
-    return <Medal wrapped={symbol === "weUSD" || symbol === "hYIELD"} size={size} />;
+  if (token === cfg.tokens.eUSD || token === cfg.tokens.weUSD) {
+    return <Medal symbol={token} size={size} />;
   }
-  return <Token symbol={symbol} size={size} />;
+  return <Token symbol={token} size={size} />;
 }
 
 export function Ticket({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {

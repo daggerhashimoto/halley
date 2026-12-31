@@ -32,6 +32,13 @@ try {
   const button = name => page.getByRole("button", { name, exact: typeof name === "string" }).first();
   const open = target => item('[data-do="' + target + '"]').click();
   const modal = page.getByRole("dialog");
+  const weatherTokens = ["eUSD", "weUSD", "sUSD", "xBASKET"];
+  const omniTokens = ["hyUSD", "hYIELD", "syUSD", "xYIELD"];
+  const checkMarks = async (selector, symbols) => {
+    const sources = await item(selector).evaluateAll(images => images.map(img =>
+      img.getAttribute("src") || img.getAttribute("href")));
+    assert.deepEqual(sources, symbols.map(symbol => "/tokens/velorum/" + symbol + ".svg"), selector);
+  };
   const checkContracts = async ({ contracts, riskSplit, zapper }) => {
     await modal.locator("summary").click();
     const expected = [contracts.elasticVault, contracts.weUsd, contracts.crossChainRateOracle,
@@ -58,16 +65,22 @@ try {
         if (document.documentElement.scrollWidth > innerWidth) errors.push("horizontal page overflow");
         const scope = document.querySelector("dialog[open]") || document;
         if (scope instanceof HTMLDialogElement && scope.scrollWidth > scope.clientWidth + 1) errors.push("horizontal dialog overflow");
-        for (const coin of scope.querySelectorAll(".medal, .tranche-coin, .token")) {
+        for (const coin of scope.querySelectorAll(".medal, .tranche-coin, .token, .position-seal, .rs-seal")) {
           const outer = coin.getBoundingClientRect();
           if (!outer.width || !outer.height) {
             if (coin.closest(".gain-key")) errors.push("hidden gains icon");
             continue;
           }
-          const mark = coin.querySelector("img");
+          const mark = coin.matches("img") ? coin : coin.querySelector("img");
           if (!mark) { errors.push("missing logo " + coin.dataset.token); continue; }
           try { await mark.decode(); } catch { errors.push("broken logo " + mark.src); }
           const inner = mark.getBoundingClientRect();
+          if (mark.getAttribute("src") !== "/tokens/velorum/" + coin.dataset.token + ".svg") {
+            errors.push("wrong artwork for " + coin.dataset.token);
+          }
+          if (Math.abs(inner.width - inner.height) > 1 || getComputedStyle(mark).maskImage !== "none") {
+            errors.push("cropped or distorted logo " + coin.dataset.token);
+          }
           const dx = inner.left + inner.width / 2 - outer.left - outer.width / 2;
           const dy = inner.top + inner.height / 2 - outer.top - outer.height / 2;
           if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) {
@@ -213,6 +226,9 @@ try {
   const positions = item(".zap-targets");
   const lesson = item(".position-explanations [aria-hidden=false]");
   await item(".zap-receive strong").filter({ hasText: /≈ .*eUSD/ }).waitFor();
+  await checkMarks(".summary .medal img", weatherTokens.slice(0, 2));
+  await checkMarks(".vault-option img", weatherTokens);
+  await checkMarks(".position-seal img", ["eUSD"]);
   await fit("default USDC mint");
   assert.deepEqual(await positions.locator(".apy-label").allInnerTexts(),
     ["5.32% est. APY", "5.32% est. APY", "3.77% est. APY", "11.51% est. APY"]);
@@ -249,6 +265,9 @@ try {
   assert.equal(await page.title(), "Vault · Omnichain Yield · Halley");
   assert.equal(await item(".summary .optical-vault").getAttribute("data-vault"), "omnichain-yield");
   assert.match(await item(".summary h1").innerText(), /hyUSD/);
+  await checkMarks(".summary .medal img", omniTokens.slice(0, 2));
+  await checkMarks(".vault-option img", omniTokens);
+  await checkMarks(".position-seal img", ["hyUSD"]);
   assert.deepEqual(await item(".asset .token img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
     ["hSUSDAI", "hSUSDE", "hSYRUPUSDC", "deJAAA"].map(symbol => "/tokens/velorum/" + symbol + ".svg"));
   await fit("Omnichain Yield");
@@ -265,6 +284,7 @@ try {
   assert.equal(await item(".vault-list, .risk-task").count(), 0);
   assert.deepEqual(await riskCards.locator("h2").allInnerTexts(), ["All-Weather", "Omnichain Yield"]);
   assert.deepEqual(await riskCards.locator("h3").allInnerTexts(), ["sUSD", "xBASKET", "syUSD", "xYIELD"]);
+  await checkMarks(".risk-row .rs-seal", [...weatherTokens.slice(2), ...omniTokens.slice(2)]);
   assert.deepEqual(await riskCards.locator(".apy-button b").allInnerTexts(), ["3.77%", "11.51%", "4.28%", "11.42%"]);
   assert.deepEqual(await riskCards.evaluateAll(nodes => nodes.map(n => n.querySelector(".optical image").getAttribute("href"))), images);
   await fit("both risk pools");
@@ -273,6 +293,7 @@ try {
   await item(".mast .tip").filter({ hasText: "Activity" }).waitFor();
   await button("Switch to dark mode").click();
   assert.equal(await theme(), "dark");
+  await checkMarks(".risk-row .rs-seal", [...weatherTokens.slice(2), ...omniTokens.slice(2)]);
   await page.mouse.move(0, 0);
   await button("Switch to light mode").click();
   assert.equal(await theme(), "light");
@@ -297,11 +318,13 @@ try {
   await page.mouse.move(0, 0);
   await riskCards.last().locator(".apy-button").last().click();
   assert.deepEqual(await modal.locator(".apy-study tbody th").allInnerTexts(), ["hyUSD", "hYIELD", "syUSD", "xYIELD"]);
+  await checkMarks(".apy-study tbody th img", omniTokens);
   await escape();
   for (const [token, name, apy] of [["sUSD", "All-Weather", "3.77%"], ["syUSD", "Omnichain Yield", "4.28%"],
     ["xBASKET", "All-Weather", "11.51%"], ["xYIELD", "Omnichain Yield", "11.42%"]]) {
     await button("Choose " + token).click();
     await item(".rs-order-head").getByRole("heading", { name: "Mint " + token }).waitFor();
+    await checkMarks(".rs-order-head .rs-seal", [token]);
     assert.equal(await vaults.locator("[aria-current]").innerText(), name);
     await item(".risk-task :is(.rs-route, .pause-notice)").first().waitFor();
     if (!await item(".pause-notice").count()) {
@@ -324,6 +347,7 @@ try {
   await item(".rs-reference").waitFor();
   assert.equal(await vaults.locator("[aria-current]").innerText(), "Omnichain Yield");
   assert.deepEqual(await item(".rs-option h2").allInnerTexts(), ["syUSD", "xYIELD"]);
+  await checkMarks(".rs-option .rs-seal", omniTokens.slice(2));
   await button("Back to positions").click();
   await button("Pool guide for Omnichain Yield").click();
   await item(".rs-learn").waitFor();
@@ -331,7 +355,14 @@ try {
   await fit("Omnichain Yield risk split");
   await open("Simulator");
   await button("Simulate hSYRUPUSDC only").waitFor();
+  await checkMarks(".sim-rows .effect-row .medal img", omniTokens.slice(0, 2));
   await fit("Omnichain Yield simulator");
+  await open("Proofs");
+  await item(".proof-topics").getByRole("button", { name: "Wrap" }).click();
+  await checkMarks(".proof-plate image", omniTokens.slice(0, 2));
+  await item(".proof-topics").getByRole("button", { name: "Tranches" }).click();
+  await item(".proof-answer h2").filter({ hasText: "xYIELD absorbs the first loss" }).waitFor();
+  await checkMarks(".proof-plate image", omniTokens.slice(1));
   await open("Overview");
   await enterVault("omnichain-yield").click();
   await item(".summary .total").waitFor();
@@ -347,6 +378,7 @@ try {
   await escape();
   await unit("eUSD").press("ArrowRight");
   assert.ok(await unit("weUSD").isChecked());
+  await checkMarks(".position-seal img", ["weUSD"]);
   await unit("weUSD").press("ArrowLeft");
   assert.ok(await unit("eUSD").isChecked());
   await item("html").evaluate(el => { el.style.fontSize = "200%"; });
@@ -892,9 +924,7 @@ try {
   await button("Explore All-Weather").click();
   await button("How the tokens connect").click();
   await modal.getByText("Bigger price swings").waitFor();
-  const protocolLogos = ["eUSD", "weUSD", "sUSD", "xBASKET"].map(symbol => "/tokens/velorum/" + symbol + ".svg");
-  assert.deepEqual(await item(".token-map :is(.medal, .tranche-coin) img")
-    .evaluateAll(images => images.map(img => img.getAttribute("src"))), protocolLogos);
+  await checkMarks(".token-map :is(.medal, .tranche-coin) img", weatherTokens);
   await fit("token map");
   await modal.getByRole("button", { name: "Compare risks" }).click();
   await button("Pool guide for All-Weather").click();
@@ -1045,6 +1075,7 @@ try {
     assert.equal(await item(".proof-question[aria-pressed=true]").count(), 1);
   }
   await button("What does 115% coverage mean?").click();
+  await checkMarks(".proof-plate image", weatherTokens.slice(1));
   assert.equal(await item(".proof-reference").count(), 3);
   await fit("coverage proofs");
   await capture("proofs-risk");

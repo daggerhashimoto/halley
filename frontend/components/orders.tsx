@@ -5,6 +5,7 @@ import { assetsFor, dollarValue, formatUnits, quantity, SHARES, sharesFor, short
 import { syncExplanationFor } from "@/lib/simulation";
 import { epochExplanationFor, riskMintToken } from "@/lib/risk";
 import { RiskMintReview } from "./risk-confirmation";
+import { PositionSeal } from "./vault-positions";
 import { Optical } from "./optical";
 import { useVault } from "./vault-context";
 import { Breakdown, Pair, PrecisionToggle } from "./instruments";
@@ -236,7 +237,7 @@ export function Review({ order, context, confirm, close }: {
     {hasAmounts && <PrecisionToggle exact={exact} setExact={setExact} />}
     <div className="signer">
       <Icon name="wallet" />
-      <span>{action.method !== "faucet_usdc" && cfg.name + " · "}{order.wallet.kind === "demo" ? "Browser wallet" : "Varial"} · {shortId(order.wallet.address)}
+      <span>{action.method !== "faucet_usdc" && cfg.name + " · "}{order.wallet.kind === "demo" ? "Browser wallet" : "Varial"} · <bdi>{shortId(order.wallet.address)}</bdi>
         <small>{order.wallet.kind === "demo" ? "Your browser signs on Stellar Testnet" : "Sign in Varial on Stellar Testnet"}</small>
       </span>
     </div>
@@ -248,7 +249,11 @@ export function Review({ order, context, confirm, close }: {
       <button className="secondary large" onClick={close}>Back to latest amounts</button>
     </>}
   </>;
-  return <Panel title={"Review " + title} close={close} illustration={position && <Optical scene={position} />}>
+  const illustration = position && <div className="rs-review-art" aria-hidden="true">
+    <Optical scene="vault" />
+    <PositionSeal token={position} />
+  </div>;
+  return <Panel title={"Review " + title} close={close} illustration={illustration}>
     {position ? <div className="rs-confirm rs-review" data-symbol={position}>{contents}</div> : contents}
   </Panel>;
 }

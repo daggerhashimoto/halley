@@ -11,14 +11,9 @@
 }
 .optical > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 [data-theme="dark"] .optical .on-light, [data-theme="light"] .optical .on-dark { display: none; }
-[data-theme="light"] :is(.risk-main, .optical) { mix-blend-mode: multiply; }
+[data-theme="light"] .optical { mix-blend-mode: multiply; }
 .optical-floor { opacity: .78; }
 [data-theme="dark"] .optical-floor { opacity: .72; }
-[data-theme="dark"] .rs-seal {
-  mix-blend-mode: normal;
-  mask: url(/optical/seal.svg) center / contain no-repeat;
-}
-[data-theme="dark"] .rs-option .rs-seal { filter: brightness(1.17); }
 .optical :is(.optical-piece, .optical-callout) {
   --shift: 0px;
   --depth: 1;
@@ -79,7 +74,7 @@
   }
   .optical-orbit [data-layer="core"] { --depth: -.45; }
   .optical-orbit[data-lit] [data-layer="core"] { --lift: -3px; }
-  :is(.optical-sUSD, .optical-xBASKET)[data-lit] .optical-piece { --lift: -18px; }
+  .rs-review-art:hover .optical-vault { --close: .1; }
   .optical-split[data-lit="upper"] [data-layer="sUSD"],
   .risk:has(.rs-option[data-symbol="sUSD"]:is(:hover, :focus-within)) .optical-split [data-layer="sUSD"] { --lift: -18px; --gleam: .48; }
   .optical-split[data-lit="lower"] [data-layer="xBASKET"],
@@ -116,12 +111,10 @@
   .proof-plate g:nth-child(2) image { transition-delay: 30ms; }
   .proof-plate g:nth-child(3) image { transition-delay: 60ms; }
   .proof-plate g:nth-child(4) image { transition-delay: 90ms; }
-  .position-seal:is([data-token$="USD"], [data-token="xBASKET"])::after {
+  .position-seal[data-position]::after {
     content: "";
-    position: absolute;
-    inset: 0;
     pointer-events: none;
-    mask: url(/tokens/velorum/eUSD.svg) center / contain no-repeat;
+    clip-path: circle(48.4%);
     background: linear-gradient(112deg, transparent 41%, #c5e2ff45 48%, #fff9 50%, transparent 55%) 0% 50% / 260% 100%;
     animation: seal-glint .56s var(--move);
   }
@@ -141,7 +134,6 @@
     .optical-vault .optical-piece, .optical-split .optical-piece, .optical-split .optical-callout {
       transform: translateY(calc(var(--shift) * .95));
     }
-    dialog .optical-piece { transform: translateY(23px); }
     .rs-simulation .rs-seal { transform: translateY(6px); }
     .optical .optical-floor { opacity: 0; }
   }

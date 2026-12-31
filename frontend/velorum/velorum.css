@@ -468,6 +468,8 @@ h1 {
 }
 .summary .tip-host {
   margin: -10px;
+  /* Keep the full hit area above the balance while moving into the tooltip. */
+  z-index: 1;
 }
 .info {
   width: var(--target);

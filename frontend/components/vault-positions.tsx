@@ -71,8 +71,11 @@ export function positionPurpose(token: ZapTarget) {
 }
 
 export function PositionSeal({ token }: { token: ZapTarget | SymbolName | "USDC" }) {
-  return <div key={token} className="position-seal" aria-hidden="true" data-token={token}>
-    <TokenArt symbol={token} />
+  const cfg = useVault();
+  const symbol = tokenLabel(cfg, token);
+  return <div key={symbol} className="position-seal" aria-hidden="true" data-token={symbol}
+    data-position={token in cfg.tokens ? token : undefined}>
+    <TokenArt symbol={symbol} />
   </div>;
 }
 

@@ -25,15 +25,7 @@ const split = {
   ],
 } as const;
 
-function product(token: "xBASKET" | "sUSD") {
-  return {
-    width: 800, height: 450, file: token === "sUSD" ? "chrome" : "blue",
-    floor: "M0 232L70 244Q70 254 92 265L257 348Q296 363 333 347L736 169 800 170V450H0Z",
-    plates: [[token, "M70 206Q70 193 94 184L519 23Q552 11 584 26L724 104Q739 113 738 125L737 158Q737 169 718 177L333 346Q298 362 257 346L88 262Q70 254 70 241Z"]],
-  } as const;
-}
-
-type Scene = "vault" | "split" | "xBASKET" | "sUSD";
+type Scene = "vault" | "split";
 
 // Observe the host, never the moving surfaces. This keeps pointer and keyboard
 // targets stationary, and leaves touch scrolling and the underlying controls alone.
@@ -142,8 +134,7 @@ export function Optical({ scene }: { scene: Scene }) {
       </svg>
     </div>;
   }
-  const { width, height, file, plates, floor } = scene === "split" ? split :
-    scene === "sUSD" || scene === "xBASKET" ? product(scene) : vault;
+  const { width, height, file, plates, floor } = scene === "split" ? split : vault;
   const view = scene === "split" ? "0 -60 800 720" : `0 0 ${width} ${height}`;
   const photo = <image href={`/optical/${file}.webp`} width={width} height={height} />;
   return <div className={`optical optical-${scene}`} data-vault={config.id} ref={ref} aria-hidden="true">

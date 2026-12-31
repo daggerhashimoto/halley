@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="144" height="144">
+  <title>hyUSD</title>
+  <circle cx="50" cy="50" r="48.4" fill="#4af4c8" stroke="#061325" stroke-width="1.25" stroke-opacity=".2"/>
+  <g transform="translate(50 50) scale(0.96) translate(-50 -50)">
+    <path fill="#002f32" d="M32 16H50L44 42Q52 33 63 33 83 33 78 55L73 78H55L60 55Q62 47 55 47 43 47 40 61L36 78H18Z"/>
+    <circle cx="70" cy="22" r="7.2" fill="#002f32"/>
+  </g>
+</svg>

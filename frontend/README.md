@@ -32,6 +32,18 @@ positions for USDC or the wrapped token from the same comparison.
 Use the top vault switcher (or `?vault=omnichain-yield`) to switch between **All-Weather** and
 **Omnichain Yield**. Omnichain Yield has no starter basket faucet; use USDC zaps to mint or redeem.
 
+## Token artwork
+
+Each vault has four distinct marks in [public/tokens/velorum](public/tokens/velorum).
+Each SVG filename matches the displayed ticker in [lib/vaults.ts](lib/vaults.ts), including case.
+Pass the protocol role to `Coin` inside the appropriate `VaultProvider`. The UI resolves the
+vault’s ticker for the image while orders and balances keep their original role identifiers.
+
+| Vault | Base | Wrapped | Senior | Junior |
+| --- | --- | --- | --- | --- |
+| All-Weather | eUSD | weUSD | sUSD | xBASKET |
+| Omnichain Yield | hyUSD | hYIELD | syUSD | xYIELD |
+
 ## Estimated APY
 
 The [All-Weather estimates](verification/all-weather-apy.json) come from `opt4_gold` in the

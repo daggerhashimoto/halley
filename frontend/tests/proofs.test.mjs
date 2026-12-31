@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import report from "../verification/proofs.json" with { type: "json" };
-import { proofGuide } from "../lib/proof-guide.ts";
+import { proofGuideFor } from "../lib/proof-guide.ts";
+import { allWeatherVault, omnichainYieldVault } from "../lib/vaults.ts";
 import { collectProofs } from "../scripts/proofs.mjs";
 
 const { entries, summary } = collectProofs();
@@ -35,7 +36,7 @@ test("each viewer entry starts on the linked theorem and contains the complete d
 
 test("all proof guide links resolve to unique theorem names in the archive", () => {
   const names = new Set(entries.map(entry => entry.name));
-  for (const group of Object.values(proofGuide)) {
+  for (const group of Object.values(proofGuideFor(allWeatherVault))) {
     assert.ok(group.length);
     for (const { question, proofs } of group) {
       assert.ok(proofs.length, question);
@@ -43,4 +44,14 @@ test("all proof guide links resolve to unique theorem names in the archive", () 
       for (const name of proofs) assert.ok(names.has(name), name);
     }
   }
+});
+
+test("Omnichain diagrams and their guide share tickers while keeping the checked theorem references", () => {
+  const guide = Object.values(proofGuideFor(omnichainYieldVault)).flat();
+  const original = Object.values(proofGuideFor(allWeatherVault)).flat();
+  assert.deepEqual(guide.map(q => q.proofs), original.map(q => q.proofs));
+  const copy = guide.map(q => [q.question, q.title, q.answer, q.limit].join(" ")).join(" ");
+  for (const token of Object.values(omnichainYieldVault.tokens)) assert.ok(copy.includes(token));
+  assert.doesNotMatch(copy, /\b(eUSD|weUSD|sUSD|xBASKET)\b/);
+  assert.match(copy, /syUSD can earn 75%/);
 });

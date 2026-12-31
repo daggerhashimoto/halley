@@ -6,7 +6,7 @@ import { formatUnits, SHARES, shortId, USD } from "@/lib/units";
 import { useVault } from "./vault-context";
 import { Coin, ExplorerLink, Icon } from "./ui";
 import { Pair, PrecisionToggle, ReceiptAmount } from "./instruments";
-import { Optical } from "./optical";
+import { PositionSeal } from "./vault-positions";
 import { RiskSeal } from "./risk-positions";
 
 function Purchases({ amounts, exact, review = false }: { amounts: bigint[]; exact: boolean; review?: boolean }) {
@@ -39,14 +39,14 @@ export function RiskMintReview({ action, token, exact }: {
   return <>
     <div className="rs-legs">
       <div className="rs-leg">
-        <Coin symbol="USDC" size={40} />
-        <div>You pay<strong>≈ {fmt(action.quotedUsdcIn, USD)} <span>USDC</span></strong></div>
+        <Coin symbol="USDC" size={32} />
+        <div className="rs-quote"><span>You pay</span><strong>≈ {fmt(action.quotedUsdcIn, USD)} <span>USDC</span></strong></div>
         <div className="rs-bound">At most<b>{maximum} USDC</b></div>
       </div>
       <Icon name="vertical" size={21} className="rs-connector" />
       <div className="rs-leg">
-        <RiskSeal token={token} size={40} />
-        <div>You receive<strong>≈ {fmt(action.quotedTargetOut, SHARES)} <span>{senior ? sUSD + " shares" : shown}
+        <RiskSeal token={token} size={32} />
+        <div className="rs-quote"><span>You receive</span><strong>≈ {fmt(action.quotedTargetOut, SHARES)} <span>{senior ? sUSD + " shares" : shown}
           {senior && <button type="button" className="icon-button" aria-label={`What are ${sUSD} shares?`}
             aria-expanded={help} aria-controls={id} onClick={() => setHelp(!help)}><Icon name="info" size={17} /></button>}
         </span></strong></div>
@@ -77,7 +77,7 @@ export function RiskMintReceipt({ token, item, follow, time, wallet }: {
   const amount = nominal ?? units;
   return <section className="rs-confirm rs-slip receipt" data-symbol={token}>
     <div className="rs-success receipt-title" role="status">
-      <Optical scene={token} />
+      <PositionSeal token={token} />
       <span className="receipt-action">Added to your wallet</span>
       <ReceiptAmount amount={amount !== undefined ? fmt(BigInt(amount), nominal === undefined ? SHARES : decimals) : undefined}
         unit={shown + (senior && nominal === undefined && units !== undefined ? " shares" : "")} />

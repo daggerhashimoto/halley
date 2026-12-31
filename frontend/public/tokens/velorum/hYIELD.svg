@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="144" height="144">
+  <title>hYIELD</title>
+  <circle cx="50" cy="50" r="48.4" fill="#063544" stroke="#ffffff" stroke-width="1.25" stroke-opacity=".2"/>
+  <g transform="translate(50 50) scale(0.9) translate(-50 -50)">
+    <g transform="rotate(37 50 50)">
+      <path fill="#66f3ff" d="M26 44V34A24 24 0 0 1 74 34V44H58V34A8 8 0 0 0 42 34V44Z"/>
+      <path fill="#66f3ff" d="M74 56V66A24 24 0 0 1 26 66V56H42V66A8 8 0 0 0 58 66V56Z"/>
+      <path fill="#66f3ff" d="M44 37Q50 31 56 37V63Q50 69 44 63Z" stroke="#063544" stroke-width="2.4"/>
+    </g>
+  </g>
+</svg>

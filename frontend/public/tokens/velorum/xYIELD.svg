@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="144" height="144">
+  <title>xYIELD</title>
+  <circle cx="50" cy="50" r="48.4" fill="#fc93c0" stroke="#061325" stroke-width="1.25" stroke-opacity=".2"/>
+  <path fill="#38112a" d="M17 25H35L47 43 64 25H85L56 55 51 78H32L38 54Z"/>
+  <circle cx="50" cy="23" r="6.6" fill="#38112a"/>
+</svg>

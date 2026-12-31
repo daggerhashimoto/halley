@@ -216,6 +216,7 @@ try {
   await panel.getByRole("button", { name: /Minted 993.47 sUSD/ }).click();
   await panel.getByText("Mint confirmed").waitFor();
   assert.equal(await panel.locator(".receipt-title .receipt-value").textContent(), "993.47 sUSD");
+  assert.equal(await panel.locator(".receipt-title img").getAttribute("src"), "/tokens/velorum/sUSD.svg");
   await panel.getByText("1,118.87 sUSD").waitFor();
   await panel.getByText("125.4 sUSD").waitFor();
   await panel.getByText("4.98 USDC").waitFor();
@@ -235,6 +236,7 @@ try {
   await btn("Back to activity", panel).click();
   await panel.getByRole("button", { name: /Minted 2 xBASKET/ }).click();
   await panel.getByText("2.04 weUSD").waitFor();
+  assert.equal(await panel.locator(".receipt-title img").getAttribute("src"), "/tokens/velorum/xBASKET.svg");
   await audit("risk-junior-receipt");
   await btn("Back to activity", panel).click();
   await panel.getByRole("button", { name: /Redeemed eUSD Tokens set aside/ }).click();
@@ -247,6 +249,7 @@ try {
   await lastReceipt.press("Enter");
   await panel.getByText("Transaction failed").first().waitFor();
   assert.equal(await panel.locator(".receipt-value").textContent(), "12 eUSD");
+  assert.equal(await panel.locator(".receipt-title img").getAttribute("src"), "/tokens/velorum/eUSD.svg");
   await audit("failed-receipt");
   await btn("Back to activity", panel).press("Enter");
   await panel.locator(".history-item:focus").waitFor();
@@ -738,6 +741,7 @@ try {
   await audit("risk-both-vaults");
   await btn("Redeem syUSD", omniRisk).click();
   await page.locator(".rs-order-head h2").filter({ hasText: "Redeem syUSD" }).waitFor();
+  assert.equal(await page.locator(".rs-order-head .rs-seal").getAttribute("src"), "/tokens/velorum/syUSD.svg");
   assert.equal(await page.locator(".vault-list [aria-current]").innerText(), omni.name);
   await page.locator(".risk-task :is(.rs-route, .pause-notice)").first().waitFor();
   if (!await page.locator(".risk-task .pause-notice").count()) {
@@ -759,6 +763,7 @@ try {
     await btn("Review mint").click();
     await btn("Confirm sUSD mint", panel).waitFor();
     assert.equal(await panel.locator(".rs-purchases[open] dt").count(), 4);
+    assert.equal(await panel.locator(".position-seal img").getAttribute("src"), "/tokens/velorum/sUSD.svg");
     await panel.getByText("At most").waitFor();
     await panel.getByText("At least").waitFor();
     await audit("risk-usdc-review");
@@ -948,6 +953,9 @@ try {
   const allocation = id => page.locator('.pf-allocation-list > [data-vault="' + id + '"] > strong');
   const omniRow = page.locator('.pf-list[data-vault="omnichain-yield"] .pf-entry[data-symbol=eUSD]');
   await omniRow.waitFor();
+  assert.equal(await omniRow.locator("img").getAttribute("src"), "/tokens/velorum/hyUSD.svg");
+  assert.equal(await page.locator('.pf-list[data-vault="all-weather"] .pf-entry[data-symbol=eUSD] img').getAttribute("src"),
+    "/tokens/velorum/eUSD.svg");
   assert.equal(await page.locator(".pf-total").innerText(), dollarValue(combined));
   assert.equal(await allocation("all-weather").innerText(), dollarValue(expected.positions));
   assert.equal(await allocation(omni.id).innerText(), dollarValue(combined - expected.positions));
@@ -967,6 +975,7 @@ try {
   await escape();
   await omniRow.click();
   await page.locator(".pf-summary h2").filter({ hasText: "hyUSD" }).waitFor();
+  assert.equal(await page.locator(".pf-intro .position-seal img").getAttribute("src"), "/tokens/velorum/hyUSD.svg");
   assert.match(page.url(), /vault=omnichain-yield#portfolio/);
   await btn("Mint more").click();
   await page.locator(".pf-editor h2").filter({ hasText: "Mint hyUSD" }).waitFor();

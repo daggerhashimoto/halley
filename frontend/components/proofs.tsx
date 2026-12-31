@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
-import { proofGuide, type ProofTopic, type ProofQuestion } from "@/lib/proof-guide";
+import { proofGuideFor, type ProofTopic, type ProofQuestion } from "@/lib/proof-guide";
 import report from "@/verification/proofs.json";
 import { Icon, Panel, Ticket } from "./ui";
 import { Star } from "@/velorum/marks";
 import { ProofLibrary, ProofSource, proofRepo, useProofSource, wrapIdentifier } from "./proof-library";
 import { ProofPlate } from "./proof-plate";
+import { useVault } from "./vault-context";
 
-const topics = Object.keys(proofGuide) as ProofTopic[];
 const replays = Object.values(report.replay).reduce((sum, n) => sum + n, 0);
 const format = (n: number) => n.toLocaleString("en-US");
 
@@ -68,7 +68,10 @@ export default function Proofs({ library }: { library: boolean }) {
   const [method, setMethod] = useState(false);
   const [theorem, setTheorem] = useState<string>();
   const source = useProofSource(library || !!theorem);
-  const questions = proofGuide[topic];
+  const cfg = useVault();
+  const guide = proofGuideFor(cfg);
+  const topics = Object.keys(guide) as ProofTopic[];
+  const questions = guide[topic];
 
   useEffect(() => {
     setTheorem(undefined);
@@ -104,7 +107,9 @@ export default function Proofs({ library }: { library: boolean }) {
               <Icon name="info" size={17} />How we check
             </button>
           </div>
-          <p>See how Halley calculates balances, shares gains and handles withdrawals. Lean 4 checks these rules in a model of the contracts.</p>
+          <p>See how Halley calculates balances, shares gains and handles withdrawals. {cfg.id === "all-weather"
+            ? "Lean 4 checks these rules in a model of the contracts."
+            : `Examples use ${cfg.name} tickers and a ${cfg.seniorShare}% senior share. The Lean model uses All-Weather tickers and a 65% share.`}</p>
           <div className="proof-evidence">
             <a href="#proofs/library"><b>{format(report.theorems)}</b> theorems checked <Icon name="right" size={15} /></a>
             <button onClick={() => setMethod(true)} aria-haspopup="dialog">

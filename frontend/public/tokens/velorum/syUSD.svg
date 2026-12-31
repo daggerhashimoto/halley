@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="144" height="144">
+  <title>syUSD</title>
+  <circle cx="50" cy="50" r="48.4" fill="#d7f85a" stroke="#061325" stroke-width="1.25" stroke-opacity=".2"/>
+  <g transform="rotate(-11 50 50)">
+    <path fill="#1f3617" d="M22 53V42Q22 23 42 23H79L66 37H44Q38 37 38 43H61L51 53Z M78 47V58Q78 77 58 77H21L34 63H56Q62 63 62 57H39L49 47Z"/>
+  </g>
+</svg>

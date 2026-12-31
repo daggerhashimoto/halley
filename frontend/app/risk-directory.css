@@ -61,10 +61,8 @@
 }
 .risk-name .rs-seal {
   grid-row: span 2;
-  width: 5.5cqw;
+  width: clamp(28px, 3.6cqw, 52px);
   height: auto;
-  margin-left: -0.5cqw;
-  aspect-ratio: 1.78;
 }
 .risk-name h3, .risk-row .apy-button b { font: 660 2.375cqw/1.12 var(--face); letter-spacing: -.035em; }
 .risk-name p, .risk-row .apy-button, .risk-no-apy {
@@ -126,7 +124,6 @@
 @container (max-width: 972px) {
   .risk-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px; }
   .risk-name h3, .risk-row .apy-button b { font-size: 3.25cqw; }
-  .risk-name .rs-seal { width: 7cqw; }
   .risk-row .rs-go { grid-column: 1 / -1; }
   .risk-balance { margin-top: 0; }
 }
@@ -144,8 +141,8 @@
 }
 @container (max-width: 600px) {
   .risk-row { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-block: 14px; }
-  .risk-name { gap: 3px 0.75cqw; grid-template-columns: auto 1fr; }
-  .risk-name .rs-seal { width: min(10.5cqw, 52px); grid-row: 1; }
+  .risk-name { gap: 3px 6px; grid-template-columns: auto 1fr; }
+  .risk-name .rs-seal { width: clamp(22px, 7cqw, 29px); grid-row: 1; }
   .risk-name h3 { font-size: clamp(15px, 5.3cqw, 23px); }
   .risk-name p { grid-column: 1 / -1; font-size: clamp(13px, 3.95cqw, 16px); }
   .risk-row .apy-button { font-size: 13px; gap: 1px 4px; }
@@ -170,6 +167,6 @@
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .risk-row { transition: background-color .18s; }
   .risk-card:is(:hover, :focus-within) .optical-vault { --close: .06; }
-  .risk-name .rs-seal { transition: transform .32s var(--move), filter .32s; }
-  .risk-row:is(:hover, :focus-within) .rs-seal { transform: translateY(-3px) rotate(-5deg); filter: brightness(1.16); }
+  .risk-name .rs-seal { transition: transform .32s var(--move); }
+  .risk-row:is(:hover, :focus-within) .rs-seal { transform: translateY(-3px) rotate(-5deg); }
 }

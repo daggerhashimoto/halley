@@ -47,16 +47,12 @@ export function Logo() {
 }
 export const palette = symbols.map(symbol => assets[symbol].color);
 
-const artAliases = {
-  hyUSD: 'eUSD',
-  hYIELD: 'weUSD',
-  syUSD: 'sUSD',
-  xYIELD: 'xBASKET',
-};
+export function tokenArtSrc(symbol) {
+  return `/tokens/velorum/${symbol}.svg`;
+}
 
 export function TokenArt({ symbol }) {
-  const file = artAliases[symbol] || symbol;
-  return <img className="token-art" src={`/tokens/velorum/${file}.svg`} alt="" draggable={false} />;
+  return <img className="token-art" src={tokenArtSrc(symbol)} alt="" draggable={false} />;
 }
 
 export function Token({ symbol, size = 36 }) {
@@ -67,8 +63,7 @@ export function Token({ symbol, size = 36 }) {
     </span>
   );
 }
-export function Coin({ size = 26, wrapped = false, shared = false }) {
-  const symbol = wrapped ? 'weUSD' : 'eUSD';
+export function Coin({ symbol, size = 26, shared = false }) {
   return (
     <motion.span
       layoutId={shared ? 'order-coin' : undefined}

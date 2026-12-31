@@ -48,7 +48,7 @@ export function Summary({ vault, config = defaultVault, connected, balances, ope
           title={balances ? fmt(balances.eusd) + ' ' + eUSD + ' · Open portfolio' : 'Open portfolio'}
           data-do="liquid"
         >
-          <Coin size="var(--balance-size)" />
+          <Coin symbol={eUSD} size="var(--balance-size)" />
           <span>
             <small>Your {eUSD}</small>
             <b id="liquid">
@@ -61,7 +61,7 @@ export function Summary({ vault, config = defaultVault, connected, balances, ope
           title={balances ? fmt(balances.wrapped, SHARES) + ' ' + weUSD + ' · Open portfolio' : 'Open portfolio'}
           data-do="locked"
         >
-          <Coin wrapped size="var(--balance-size)" />
+          <Coin symbol={weUSD} size="var(--balance-size)" />
           <span>
             <small>Your {weUSD}</small>
             <b id="locked">
@@ -72,11 +72,11 @@ export function Summary({ vault, config = defaultVault, connected, balances, ope
       </div> : (
         <button className="token-difference" onClick={() => open('about')} aria-haspopup="dialog">
           <span>
-            <Coin size="var(--balance-size)" />
+            <Coin symbol={eUSD} size="var(--balance-size)" />
             <span><b>1 {eUSD} = $1.00</b><small>Your balance adjusts</small></span>
           </span>
           <span>
-            <Coin wrapped size="var(--balance-size)" />
+            <Coin symbol={weUSD} size="var(--balance-size)" />
             <span><b>{wrappedRate}</b><small>The token price adjusts</small></span>
           </span>
           <Icon name="diagonal" size={15} />

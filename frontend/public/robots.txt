@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 
+Sitemap: https://halley.finance/sitemap.xml
+
 # LLM-readable protocol summary and documentation index
 # https://halley.finance/llms.txt

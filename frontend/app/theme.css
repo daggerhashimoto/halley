@@ -89,17 +89,71 @@
 .mast .controls { gap: clamp(6px, 1vw, 15px); }
 .mast .appearance { margin-right: clamp(-15px, -1vw, -6px); }
 .appearance .tip-placement { right: 50%; transform: translateX(50%); }
+.proofs-nav { position: relative; display: flex; }
+.mast .proofs-trigger { gap: 5px; }
+.mast .proofs-trigger[aria-expanded=true] { color: var(--accent); }
+.proofs-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.proofs-links {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  padding: 6px;
+  width: 258px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: 0 3px 6px #0b1a3a0a, 0 15px 36px -9px #081c4938;
+}
+.mast .proofs-links button {
+  width: 100%; gap: 12px; padding: 10px 12px; border-radius: var(--r);
+  text-align: left; justify-content: flex-start; white-space: normal;
+  font-size: 1rem; line-height: 1.3; font-weight: 620;
+}
+.proofs-links button > svg { color: var(--accent); }
+.proofs-links button > svg:last-child { margin-left: auto; }
+.proofs-links small { display: block; margin-top: 3px; font-size: .84rem; letter-spacing: -.01em; }
+.mast .proofs-links button:is(:focus-visible, :hover, [aria-current]) {
+  background: var(--light); color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .proofs-trigger svg { transition: transform .2s var(--move); }
+  .proofs-links { animation: proofs-appear .2s var(--move); }
+}
+@keyframes proofs-appear {
+  from { opacity: 0; transform: translateY(-5px); }
+}
+.mast .docs-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  min-height: var(--target); font-weight: 560; position: relative; isolation: isolate;
+}
+.mast .docs-link:is(:hover, :focus-visible) { color: var(--accent); }
+.mast .docs-link:focus-visible { outline-offset: -2px; border-radius: var(--r); }
+.mast .docs-link svg { margin-top: -3px; }
+.mast.opening .docs-link { margin-left: 16px; }
 @media (min-width: 861px) and (max-width: 1210px) {
   .mast { gap: 2.2vw; }
   .mast nav { gap: 1.8vw; }
   .mast .controls { gap: 6px; }
   .mast .appearance { margin-right: -6px; }
 }
+@media (min-width: 861px) and (max-width: 960px) {
+  .mast nav .docs-link { font-size: min(var(--detail), 1.66vw); }
+}
 @media (max-width: 860px) {
+  .mast nav { position: relative; }
+  .proofs-nav { position: static; flex: 1 0 auto; }
+  .proofs-links { left: auto; right: 0; translate: none; width: min(258px, 100%); }
+  .mast nav .docs-link { flex: 1 0 auto; min-width: var(--target); }
   /* Keep the Activity tooltip clear of the adjacent theme switch. */
   .mast .controls .tip-placement { right: 50%; transform: translateX(50%); top: 100%; padding: 5px 0 0; }
 }
 @media (max-width: 490px) {
+  .mast nav .docs-link { font-size: min(var(--text), 4vw); }
+  .mast .proofs-trigger { gap: 2px; }
+  .proofs-trigger svg { width: 12px; }
+  .mast nav .docs-link svg { display: none; }
   .mast .controls { gap: 0; }
   .mast .wallet { font-size: 13px; }
   .mast .appearance { margin: 0; }
@@ -111,6 +165,7 @@
 }
 @media (max-width: 330px) {
   .mast .wallet svg { display: none; }
+  .mast .wallet { padding-inline: 6px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .theme-switch svg { transition: transform .36s var(--move); }

@@ -1,4 +1,4 @@
-import { Logo } from "@/velorum/marks";
+import { Icon, Logo } from "@/velorum/marks";
 import { Optical } from "./optical";
 
 export function OpeningHeader() {
@@ -6,6 +6,9 @@ export function OpeningHeader() {
     <div className="shell mast opening">
       <div className="brand"><Logo /><span>Halley</span></div>
       <span className="smallprint">Stellar Testnet</span>
+      <a className="docs-link" href="/docs" target="_blank" rel="noopener" title="Open documentation in a new tab">
+        Docs <Icon name="diagonal" size={14} />
+      </a>
     </div>
   </header>;
 }

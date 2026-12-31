@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright";
+import { openAction } from "./navigation.mjs";
 import { scValToNative, TransactionBuilder } from "@stellar/stellar-sdk/base";
 import { contracts, networkPassphrase, rpcUrl } from "../lib/model.ts";
 import { address } from "../lib/rpc.ts";
@@ -50,7 +51,7 @@ try {
     await route.continue();
   });
   const button = name => page.getByRole("button", { name, exact: typeof name === "string" }).first();
-  const open = key => page.locator('[data-do="' + key + '"]').click();
+  const open = key => openAction(page, key);
   const see = locator => locator.waitFor();
   const gone = locator => locator.waitFor({ state: "hidden" });
   const refresh = () => page.locator("footer button").click();

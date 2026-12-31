@@ -32,6 +32,20 @@ positions for USDC or the wrapped token from the same comparison.
 Use the top vault switcher (or `?vault=omnichain-yield`) to switch between **All-Weather** and
 **Omnichain Yield**. Omnichain Yield has no starter basket faucet; use USDC zaps to mint or redeem.
 
+Open the **Proofs** menu to browse the proofs or choose **Simulator**. You can also
+link directly to `/#simulator` for local previews or `/#simulator/shared` for Shared Testnet.
+
+## Documentation site
+
+Open [Halley Docs](http://localhost:3000/docs) locally. The app opens Docs in a new tab to keep
+unfinished orders in place. The site shares the app’s theme and builds with the same Worker.
+Its pages, search and worked examples need no wallet connection or live market data.
+
+To add a topic, add an article to the relevant group in `app/docs/articles/`. Give its sections
+stable IDs for shared links. The article list drives the sidebar, previous and next links,
+static routes, search index and sitemap. Use `terms` for text inside generated tables and
+`aliases` for exact searches such as token tickers.
+
 ## Token artwork
 
 Each vault has four distinct marks in [public/tokens/velorum](public/tokens/velorum).
@@ -90,6 +104,7 @@ Browser tests need a running app at `APP_URL`, and `pnpm exec playwright install
 
 ```sh
 pnpm test:ui         # layout, keyboard and accessibility; add webkit or firefox
+pnpm test:docs       # documentation, links, search, illustrations and accessibility
 pnpm test:states     # claims, price holds, stale quotes; add webkit or firefox
 pnpm test:recovery   # failed reads and blocked storage
 ```

@@ -36,7 +36,10 @@ export function displayBound(value: bigint, decimals: number, side: "max" | "min
 // Mirror tranche-vault's senior_yield and payable_senior_yield. Only a rise
 // above the paid high counts. A partial payment advances the mark in whole
 // rate units, so it may be a few stroops below the available headroom.
-export function settlement(pool: TrancheState, rate: bigint, backing: bigint, cfg: VaultConfig = defaultVault) {
+export function settlement(
+  pool: Pick<TrancheState, "senior_nav_usd" | "hwm_rate">,
+  rate: bigint, backing: bigint, cfg: VaultConfig = defaultVault,
+) {
   const { senior_nav_usd: claim, hwm_rate: high } = pool;
   const eligible = (next: bigint) => next > high && high > 0n
     ? claim * (next - high) * BigInt(cfg.seniorShare) / (high * 100n) : 0n;

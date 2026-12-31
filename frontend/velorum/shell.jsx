@@ -1,10 +1,103 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { toggleTheme } from '@/lib/theme';
 import { Icon, Logo } from './marks.jsx';
 import { Magnetic, HoverEffect, AnimatedTooltip } from './components/ui/atelier.jsx';
 
-export const screens = { Overview: 'Vaults', Risk: 'Tranches', Portfolio: 'Portfolio', Simulator: 'Simulator', Proofs: 'Proofs' };
+const mainScreens = { Overview: 'Vaults', Risk: 'Tranches', Portfolio: 'Portfolio' };
+export const screens = { ...mainScreens, Proofs: 'Proofs', Simulator: 'Simulator' };
+
+function NavLine() {
+  const reduce = useReducedMotion();
+  return <motion.span
+    layoutId={reduce ? undefined : 'nav-line'}
+    transition={{ type: 'spring', bounce: 0.18, duration: 0.44 }}
+    className="nav-line"
+  />;
+}
+
+const proofLinks = [
+  { key: 'Proofs', icon: 'book', hint: 'Explore the vault math' },
+  { key: 'Simulator', icon: 'sliders', hint: 'Preview a price move' },
+];
+
+function ProofsMenu({ view, go, hover, setHover }) {
+  const [expanded, setExpanded] = useState(false);
+  const group = useRef(null);
+  const trigger = useRef(null);
+  const focusOnOpen = useRef(null);
+  const active = proofLinks.some(item => item.key === view);
+
+  useEffect(() => {
+    if (!expanded) return;
+    focusOnOpen.current?.focus();
+    focusOnOpen.current = null;
+    const close = () => setExpanded(false);
+    function outside(event) {
+      if (!group.current?.contains(event.target)) close();
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    window.addEventListener('hashchange', close);
+    window.addEventListener('popstate', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      window.removeEventListener('hashchange', close);
+      window.removeEventListener('popstate', close);
+    };
+  }, [expanded]);
+
+  function dismiss() {
+    setExpanded(false);
+    trigger.current.focus({ preventScroll: true });
+  }
+
+  function onKeyDown(event) {
+    if (event.key === 'Escape' && expanded) {
+      event.preventDefault();
+      dismiss();
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const next = event.key === 'ArrowDown';
+    const items = [...group.current.querySelectorAll('.proofs-links button')];
+    const current = items.indexOf(event.target);
+    const index = current < 0 ? (next ? 0 : items.length - 1)
+      : (current + (next ? 1 : -1) + items.length) % items.length;
+    if (expanded) items[index].focus();
+    else {
+      focusOnOpen.current = items[index];
+      setExpanded(true);
+    }
+  }
+
+  return <div className="proofs-nav" ref={group} onKeyDown={onKeyDown}
+    onPointerEnter={event => { if (event.pointerType !== 'touch') setHover('Proofs'); }}>
+    <button type="button" ref={trigger} className="proofs-trigger" title="Proofs and simulator"
+      aria-expanded={expanded} aria-controls="proofs-links"
+      aria-current={active && !expanded ? 'true' : undefined}
+      onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        setExpanded(!expanded);
+      }}>
+      <HoverEffect active={hover === 'Proofs'} id="nav-hover" />
+      <span>Proofs</span><Icon name="chevron" size={14} />
+      {active && <NavLine />}
+    </button>
+    <div id="proofs-links" className="proofs-links" hidden={!expanded} role="group" aria-label="Proofs and simulator">
+      {proofLinks.map(({ key, icon, hint }) => (
+        <button type="button" key={key} data-do={key}
+          aria-current={expanded && view === key ? 'page' : undefined}
+          onClick={() => { dismiss(); go(key); }}>
+          <Icon name={icon} size={20} />
+          <span>{screens[key]}<small>{hint}</small></span>
+          {view === key && <Icon name="check" size={17} />}
+        </button>
+      ))}
+    </div>
+  </div>;
+}
 
 function ThemeSwitch() {
   const label = <><span className="show-sun">Switch to light mode</span><span className="show-moon">Switch to dark mode</span></>;
@@ -19,7 +112,6 @@ function ThemeSwitch() {
 
 export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
   const [hover, setHover] = useState(null);
-  const reduce = useReducedMotion();
   return (
     <header>
       <a className="skip-link" href="#main" onClick={event => {
@@ -33,7 +125,7 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
           <span>Halley</span>
         </button>
         <nav aria-label="Main navigation" onPointerLeave={() => setHover(null)}>
-          {Object.entries(screens).map(([key, title]) => (
+          {Object.entries(mainScreens).map(([key, title]) => (
             <button
               key={key}
               data-do={key}
@@ -43,15 +135,15 @@ export function Header({ view, go, open, hasActivity, pending, walletLabel }) {
             >
               <HoverEffect active={key === hover} id="nav-hover" />
               <span>{title}</span>
-              {key === view && (
-                <motion.span
-                  layoutId={reduce ? undefined : 'nav-line'}
-                  transition={{ type: 'spring', bounce: 0.18, duration: 0.44 }}
-                  className="nav-line"
-                />
-              )}
+              {key === view && <NavLine />}
             </button>
           ))}
+          <ProofsMenu view={view} go={go} hover={hover} setHover={setHover} />
+          <a className="docs-link" href="/docs" target="_blank" rel="noopener" title="Open documentation in a new tab"
+            onPointerEnter={event => { if (event.pointerType !== 'touch') setHover('Docs'); }}>
+            <HoverEffect active={hover === 'Docs'} id="nav-hover" />
+            Docs <Icon name="diagonal" size={14} />
+          </a>
         </nav>
         <div className="controls">
           <span className="network">

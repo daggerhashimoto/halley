@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { openAction } from "./navigation.mjs";
 import { scValToNative, TransactionBuilder } from "@stellar/stellar-sdk/base";
 import { assets, contracts, symbols, reference, epochs, explorer, networkPassphrase, outcomes, rpcUrl, riskSplit, zapper } from "../lib/model.ts";
 import { targetCodes } from "../lib/zapper.ts";
@@ -42,7 +43,7 @@ async function chooseUnit(page, name) {
   await btn(page, name === "Shares" ? /by shares$/ : /by eUSD$/).click();
 }
 async function nav(page, key) {
-  await page.locator('[data-do="' + key + '"]').click();
+  await openAction(page, key);
   if (key === "Overview") await page.locator('.vault-card[data-vault="all-weather"] a').click();
 }
 const position = (page, token) => page.locator('.pf-list[data-vault="all-weather"] .pf-entry[data-symbol="' + token + '"]');

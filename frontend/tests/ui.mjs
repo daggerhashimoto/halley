@@ -6,6 +6,7 @@ import report from "../verification/proofs.json" with { type: "json" };
 import allWeather from "../lib/testnet.json" with { type: "json" };
 import omnichain from "../lib/omnichain-yield.json" with { type: "json" };
 import { chromium, firefox, webkit } from "playwright";
+import { openAction } from "./navigation.mjs";
 
 const base = process.env.APP_URL || "http://127.0.0.1:3000";
 const name = process.argv[2] || "chromium";
@@ -30,7 +31,7 @@ try {
   const tab = type => page.getByRole("tab", { name: type, exact: true });
   const unit = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: typeof name === "string" }).first();
-  const open = target => item('[data-do="' + target + '"]').click();
+  const open = target => openAction(page, target);
   const modal = page.getByRole("dialog");
   const weatherTokens = ["eUSD", "weUSD", "sUSD", "xBASKET"];
   const omniTokens = ["hyUSD", "hYIELD", "syUSD", "xYIELD"];
@@ -150,6 +151,9 @@ try {
   const cards = item(".vault-card");
   const enterVault = id => item('.vault-card[data-vault="' + id + '"] .vault-entry');
   await cards.last().waitFor();
+  const docs = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Docs" });
+  assert.equal(await docs.getAttribute("href"), "/docs");
+  assert.equal(await docs.getAttribute("target"), "_blank");
   const theme = () => item("html").evaluate(root => getComputedStyle(root).colorScheme);
   assert.equal(await theme(), "light", "start in light mode even on a dark system");
   await button("Switch to dark mode").press("Enter");
@@ -178,6 +182,19 @@ try {
   const images = await cards.evaluateAll(nodes => nodes.map(n => n.querySelector(".optical image").getAttribute("href")));
   assert.equal(new Set(images).size, 2);
   await fit("vault comparison");
+  const proofMenu = item(".proofs-trigger");
+  const proofLinks = item("#proofs-links");
+  await proofMenu.press("ArrowDown");
+  await proofLinks.locator('[data-do="Proofs"]:focus').waitFor();
+  await page.keyboard.press("ArrowDown");
+  await proofLinks.locator('[data-do="Simulator"]:focus').waitFor();
+  await page.keyboard.press("Escape");
+  await item(".proofs-trigger:focus").waitFor();
+  assert.equal(await proofMenu.getAttribute("aria-expanded"), "false");
+  await proofMenu.click();
+  await fit("Proofs dropdown");
+  await item("main h1").click({ position: { x: 10, y: 12 } });
+  await proofLinks.waitFor({ state: "hidden" });
   for (const width of [320, 390, 700, 701, 1024, 1440]) {
     await page.setViewportSize({ width, height: 810 });
     const [a, b] = await cards.evaluateAll(nodes => nodes.map(card => {
@@ -238,6 +255,7 @@ try {
   await button("About APY").press("Enter");
   await modal.locator(".apy-study summary").click();
   await modal.getByText(/3,000 one-year/).waitFor();
+  assert.equal(await modal.locator('a[href^="/docs/"]').getAttribute("href"), "/docs/apy#all-weather");
   assert.deepEqual(await modal.locator("td:last-child").allInnerTexts(),
     ["$1,053.20", "$1,053.20", "$1,037.70", "$1,115.10"]);
   await fit("APY methodology");
@@ -319,6 +337,7 @@ try {
   await riskCards.last().locator(".apy-button").last().click();
   assert.deepEqual(await modal.locator(".apy-study tbody th").allInnerTexts(), ["hyUSD", "hYIELD", "syUSD", "xYIELD"]);
   await checkMarks(".apy-study tbody th img", omniTokens);
+  assert.equal(await modal.locator('a[href^="/docs/"]').getAttribute("href"), "/docs/apy#omnichain-yield");
   await escape();
   for (const [token, name, apy] of [["sUSD", "All-Weather", "3.77%"], ["syUSD", "Omnichain Yield", "4.28%"],
     ["xBASKET", "All-Weather", "11.51%"], ["xYIELD", "Omnichain Yield", "11.42%"]]) {
@@ -355,9 +374,15 @@ try {
   await fit("Omnichain Yield risk split");
   await open("Simulator");
   await button("Simulate hSYRUPUSDC only").waitFor();
+  assert.equal(new URL(page.url()).hash, "#simulator");
+  assert.equal(await proofMenu.getAttribute("aria-expanded"), "false");
   await checkMarks(".sim-rows .effect-row .medal img", omniTokens.slice(0, 2));
   await fit("Omnichain Yield simulator");
+  await proofMenu.click();
+  assert.equal(await proofLinks.locator("[aria-current=page]").getAttribute("data-do"), "Simulator");
   await open("Proofs");
+  assert.equal(new URL(page.url()).hash, "#proofs");
+  await proofLinks.waitFor({ state: "hidden" });
   await item(".proof-topics").getByRole("button", { name: "Wrap" }).click();
   await checkMarks(".proof-plate image", omniTokens.slice(0, 2));
   await item(".proof-topics").getByRole("button", { name: "Tranches" }).click();
@@ -931,7 +956,7 @@ try {
   await item(".rs-learn").waitFor();
   await page.waitForFunction(() => document.title.startsWith("Tranches · "));
   assert.equal(await item('nav [aria-current="page"]').innerText(), "Tranches");
-  assert.deepEqual(await item("nav button").allInnerTexts(), ["Vaults", "Tranches", "Portfolio", "Simulator", "Proofs"]);
+  assert.deepEqual(await item("nav button:visible").allInnerTexts(), ["Vaults", "Tranches", "Portfolio", "Proofs"]);
   assert.equal(await item(".risk .ticket, .risk .risk-chart, .risk .result-track").count(), 0);
   assert.equal(await item(".rs-description").count(), 2);
   assert.equal(await item('.rs-source image[href="/halley.svg"]').count(), 1);

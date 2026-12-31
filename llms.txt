@@ -26,6 +26,12 @@ Core accounting conventions:
 
 ## Documentation
 
+- [Halley Docs](https://halley.finance/docs) explains both Testnet vaults and all eight positions.
+- [Your first mint](https://halley.finance/docs/quickstart) covers funding, minting and redeeming.
+- [Tranches and coverage](https://halley.finance/docs/tranches) includes a worked example with gains and losses.
+- [Estimated APY](https://halley.finance/docs/apy) compares the assumptions for the two vaults.
+- [Prices and limits](https://halley.finance/docs/prices) explains holds, syncs and exit rules.
+- [Testnet contracts](https://halley.finance/docs/contracts) lists the addresses used by the app.
 - [README](https://raw.githubusercontent.com/kimbotai1337/elastic/main/README.md): Protocol overview, token roles, architecture diagram, 60-second walkthrough, and Testnet addresses
 - [Protocol and accounting spec](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/protocol.md): Fixed-point U256 math, rounding rules, locked seed, tranche epoch formulas, storage TTLs, and error codes
 - [Oracles, circuit breakers, and threat model](https://raw.githubusercontent.com/kimbotai1337/elastic/main/docs/oracles-and-safety.md): SEP-40 reading validation, median filter, 15-minute confirmation state machine, non-Live gating, and security assumptions

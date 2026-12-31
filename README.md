@@ -153,6 +153,11 @@ cd proofs && ./check.sh                   # Lean 4 proofs
 
 ## Documentation
 
+Start with [Halley Docs](https://halley.finance/docs) for the
+[first mint walkthrough](https://halley.finance/docs/quickstart), [vault comparison](https://halley.finance/docs/vaults),
+[interactive tranche example](https://halley.finance/docs/tranches#example) and
+[Testnet contract directory](https://halley.finance/docs/contracts).
+
 - [docs/protocol.md](docs/protocol.md): accounting math, rounding rules, tranche settlement, storage layout, and contract errors
 - [docs/oracles-and-safety.md](docs/oracles-and-safety.md): SEP-40 pricing, circuit breaker state machine, non-`Live` gating, and threat model
 - [docs/omnichain.md](docs/omnichain.md): LayerZero V2 OFT and rate oracle architecture, 6-dec lossless bridging, and Mainnet migration path

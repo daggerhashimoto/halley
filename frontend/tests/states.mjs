@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { mkdir } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
+import { openAction } from "./navigation.mjs";
 import { Keypair, nativeToScVal, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { activeWalletKey, assets, contracts, networkPassphrase, rpcUrl, riskSplit, zapper } from "../lib/model.ts";
 import { omnichainYieldVault as omni } from "../lib/vaults.ts";
@@ -620,7 +621,7 @@ try {
   console.log("Partial, paused and tripped fixtures passed with and without a pending snapshot. No transactions submitted.");
 
   status = 0;
-  const open = view => page.locator('[data-do="' + view + '"]').click();
+  const open = view => openAction(page, view);
   const pick = async token => {
     await btn("Change").click();
     await btn(new RegExp(token), page.locator(".rs-picker")).click();

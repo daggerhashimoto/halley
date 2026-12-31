@@ -62,14 +62,16 @@ A candidate snapshot triggers the breaker (`trip`) if **any** of the following h
 2. **Per-asset deviation breach:** Any fresh asset price satisfies `deviates_beyond(accepted_price, reading_price, asset.max_deviation_bps)`.
 3. **Aggregate NAV breach:** Comparing live quantities at `accepted.prices` vs `candidate.prices` satisfies `deviates_beyond(old_nav, new_nav, 1_500)` or overflows `i128`. Using live quantities on both sides ensures direct donations, splits, or clawbacks are never misclassified as price moves.
 
-### Deployed Per-Asset Limits (Testnet)
+### Testnet deployment settings
+
+The [All-Weather script](../frontend/scripts/deploy-all-weather.mjs) uses 36 hours and calculates each bound from the launch price rounded down to seven decimals. The lower bound rounds down again after division by ten. The [Omnichain Yield script](../scripts/deploy-omnichain-tranched-testnet.mjs) uses 24 hours and fixed bounds. The administrator can update oracle settings after launch.
 
 | Vault | Asset | `max_deviation_bps` | `max_staleness_secs` | Hard Bounds (USD) | Oracle Source |
 | --- | --- | --- | --- | --- | --- |
-| All-Weather | `deJAAA` | `300` (3%) | `86400` | `$0.50` – `$2.00` | `StressOracle` (14d) / RedStone Mainnet |
-| All-Weather | `deJTRSY` | `200` (2%) | `86400` | `$0.50` – `$2.00` | `StressOracle` (14d) / RedStone Mainnet |
-| All-Weather | `CETES` | `500` (5%) | `86400` | `$0.01` – `$0.25` | `StressOracle` (14d) / RedStone Mainnet |
-| All-Weather | `XAUM` | `1000` (10%) | `86400` | `$500` – `$10,000` | `StressOracle` (14d) / RedStone Mainnet |
+| All-Weather | `deJAAA` | `300` (3%) | `129600` | 0.1× – 10× launch price | `StressOracle` (14 decimals) |
+| All-Weather | `deJTRSY` | `200` (2%) | `129600` | 0.1× – 10× launch price | `StressOracle` (14 decimals) |
+| All-Weather | `CETES` | `500` (5%) | `129600` | 0.1× – 10× launch price | `StressOracle` (14 decimals) |
+| All-Weather | `XAUM` | `1000` (10%) | `129600` | 0.1× – 10× launch price | `StressOracle` (14 decimals) |
 | Omnichain Yield | `hSUSDAI` | `300` (3%) | `86400` | `$0.50` – `$3.00` | `CrossChainRateOracle` (8d, LZ V2) |
 | Omnichain Yield | `hSUSDE` | `300` (3%) | `86400` | `$0.50` – `$3.00` | `CrossChainRateOracle` (8d, LZ V2) |
 | Omnichain Yield | `hSYRUPUSDC` | `300` (3%) | `86400` | `$0.50` – `$3.00` | `CrossChainRateOracle` (8d, LZ V2) |

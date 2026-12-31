@@ -29,6 +29,9 @@ function Estimates({ close }: { close: () => void }) {
         {est.sourceUrl && est.sourceLabel &&
           <a className="link" href={est.sourceUrl} target="_blank" rel="noreferrer">{est.sourceLabel} <Icon name="external" size={16} /></a>}
       </details>
+      <a className="link" href={`/docs/apy#${cfg.id}`} target="_blank" rel="noopener">
+        Compare APY methods in Docs <Icon name="external" size={16} />
+      </a>
     </div>
   </Panel>;
 }
